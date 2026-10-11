@@ -49,7 +49,7 @@ members = [
   "./crates/freya-material-design",
   "./crates/freya-plotters-backend",
   "./crates/freya-query",
-  "./crates/freya-persisted",
+  "./crates/freya-persist",
   "./crates/freya-html",
   "./crates/freya-terminal",
   "./crates/freya-code-editor",
@@ -104,7 +104,7 @@ freya-sdk = { path = "./crates/freya-sdk", version = "0.6.0-alpha.2" }
 freya-material-design = { path = "./crates/freya-material-design", version = "0.6.0-alpha.2" }
 freya-plotters-backend = { path = "./crates/freya-plotters-backend", version = "0.6.0-alpha.2" }
 freya-query = { path = "./crates/freya-query", version = "0.6.0-alpha.2" }
-freya-persisted = { path = "./crates/freya-persisted", version = "0.6.0-alpha.2" }
+freya-persist = { path = "./crates/freya-persist", version = "0.6.0-alpha.2" }
 freya-html = { path = "./crates/freya-html", version = "0.6.0-alpha.2" }
 freya-terminal = { path = "./crates/freya-terminal", version = "0.6.0-alpha.2", default-features = false }
 freya-code-editor = { path = "./crates/freya-code-editor", version = "0.6.0-alpha.2" }
