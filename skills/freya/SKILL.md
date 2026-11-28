@@ -361,28 +361,25 @@ rect().on_pointer_press(on_save).child("Save")
 
 ## Share actions across input paths
 
-Use `on_press` for ordinary activation. Share the action when a field can submit independently.
+Route field submission and button activation through the same action.
 
 **CORRECT:** Validate both paths through `save_if_valid`
 
 ```rust
-let on_submit = save_if_valid;
 let on_save = move |_: Event<PressEventData>| {
     let value = draft.peek().clone();
     save_if_valid(value);
 };
 
 rect()
-    .child(Input::new(draft).on_submit(on_submit))
+    .child(Input::new(draft).on_submit(save_if_valid))
     .child(Button::new().on_press(on_save).child("Save"))
 ```
 
 **WRONG:** Skip validation when the field submits
 
 ```rust
-let on_submit = persist;
-
-Input::new(draft).on_submit(on_submit)
+Input::new(draft).on_submit(persist)
 ```
 
 ## Make custom controls accessible
@@ -519,7 +516,7 @@ let preferred_theme = Platform::get().current_window().preferred_theme;
 use_init_theme(|| preferred_theme.peek().to_theme());
 ```
 
-The initializer runs once. The `peek()` call takes a snapshot, while `read()` inside the effect subscribes to changes and reruns the effect to update the app theme. If a component only needs the preference for its own rendering, read it directly in `render` without an effect.
+`peek()` takes a startup snapshot. `read()` subscribes the effect. For local styling, read the preference in `render` without an effect.
 
 See [`examples/theme_preference.rs`](../../examples/theme_preference.rs).
 
@@ -1052,44 +1049,18 @@ Keep state local with `use_state` and use context for shared dependencies
 
 ## Give children only the state access they need
 
-Use `Readable<T>` for display, `Writable<T>` for direct mutation, and `WritableSetter<T>` when the parent controls how a replacement is applied
+Choose props by what the child needs: `Readable<T>` to display, `Writable<T>` to edit, or `WritableSetter<T>` to replace through a setter.
 
-Convert at the call site or in the constructor so the child does not depend on how the parent stores the value
-
-**CORRECT:** Give a display component a `Readable<T>` and turn a derived `State<T>` into a readable prop with `.into_readable()`
+**CORRECT:** Pass a read-only handle to the title view
 
 ```rust
 #[derive(PartialEq)]
 struct TitleView {
     title: Readable<String>,
-    key: DiffKey,
 }
 
-impl KeyExt for TitleView {
-    fn key_mut(&mut self) -> &mut DiffKey {
-        &mut self.key
-    }
-}
-
-impl Component for TitleView {
-    fn render(&self) -> impl IntoElement {
-        rect().child(self.title.read().clone())
-    }
-
-    fn render_key(&self) -> DiffKey {
-        self.key.clone().or(self.default_key())
-    }
-}
-
-fn app() -> impl IntoElement {
-    let document_name = use_state(|| "Draft".to_string());
-    let title = use_derived(move || format!("Editing {}", document_name.read()));
-
-    TitleView {
-        title: title.into_readable(),
-        key: DiffKey::None,
-    }
-}
+let title = use_state(|| "Draft".to_owned());
+let view = TitleView { title: title.into_readable() };
 ```
 
 **WRONG:** Give a display component write access it never uses
@@ -1157,7 +1128,7 @@ fn app() -> impl IntoElement {
 }
 ```
 
-**WRONG:** Require `State<T>` in a reusable component even though it only needs to read and edit the value
+**WRONG:** Require local state and rule out writable Radio slices
 
 ```rust
 #[derive(PartialEq)]
@@ -1379,17 +1350,20 @@ fn is_valid_name(name: &str) -> bool {
 }
 
 let name = use_state(String::new);
+
+let on_submit = |value: String| {
+    if is_valid_name(&value) {
+        save_name(value);
+    }
+};
+
 let show_hint = {
     let draft = name.read();
     !draft.is_empty() && !is_valid_name(&draft)
 };
 
 rect()
-    .child(Input::new(name).on_submit(|value: String| {
-        if is_valid_name(&value) {
-            save_name(value);
-        }
-    }))
+    .child(Input::new(name).on_submit(on_submit))
     .maybe_child(show_hint.then_some("Enter at least three characters"))
 ```
 
@@ -1638,32 +1612,15 @@ Enable the `query` feature and reuse the same query capability and key for the s
 
 ```rust
 let user_name = use_query(Query::new(user_id, FetchUserName));
-
-let caption = match &*user_name.read().state() {
-    QueryStateData::Settled { res: Ok(name), .. }
-    | QueryStateData::Loading { res: Some(Ok(name)) } => name.clone(),
-    QueryStateData::Settled { res: Err(_), .. } => "Could not load user".to_string(),
-    _ => "Loading".to_string(),
-};
-
-label().text(caption)
 ```
 
 **WRONG:** Start a separate request for the same user in every view
 
 ```rust
 let user_name = use_future(move || async move { fetch_user_name(user_id).await });
-
-let caption = match &*user_name.read() {
-    FutureState::Fulfilled(Ok(name)) => name.clone(),
-    FutureState::Fulfilled(Err(_)) => "Could not load user".to_string(),
-    _ => "Loading".to_string(),
-};
-
-label().text(caption)
 ```
 
-After a successful mutation, call `QueriesStorage::<FetchUserName>::invalidate_matching(user_id).await` in `MutationCapability::on_settled`
+After a successful mutation, invalidate the affected query. `invalidate_matching` uses `QueryCapability::matches`, which matches every cached query of that capability by default. Use a query handle's `invalidate()` to refresh one entry.
 
 ## Keep cached data visible during refresh
 
@@ -1677,7 +1634,7 @@ let caption = {
     let state = query.state();
     if let Some(name) = state.ok() {
         name.clone()
-    } else if matches!(&*state, QueryStateData::Settled { res: Err(_), .. }) {
+    } else if state.is_err() {
         "Could not load user".to_string()
     } else {
         "Loading".to_string()
@@ -1784,27 +1741,13 @@ See [`examples/feature_router_complex.rs`](../../examples/feature_router_complex
 
 ## Open external URLs through Freya
 
-### Display a link
-
-**CORRECT:** Use `Link` when the `router` feature is enabled and the control only navigates
+**CORRECT:** Use `Link` for navigation with the `router` feature
 
 ```rust
 Link::new("https://freyaui.dev").child("Freya docs")
 ```
 
-**WRONG:** Wire a custom handler just to reproduce the same link
-
-```rust
-let on_open_docs = move |_: Event<PressEventData>| {
-    Platform::get().open_url("https://freyaui.dev");
-};
-
-rect().on_press(on_open_docs).child("Freya docs")
-```
-
-### Open a URL from an action
-
-**CORRECT:** Use `Platform::get().open_url(...)` in a custom handler or when the `router` feature is disabled
+**CORRECT:** Use `Platform::open_url` from an action or without the router
 
 ```rust
 let on_open_docs = move |_: Event<PressEventData>| {
@@ -1818,12 +1761,7 @@ Button::new().on_press(on_open_docs).child("Open docs")
 **WRONG:** Add a separate opener dependency for the same action
 
 ```rust
-let on_open_docs = move |_: Event<PressEventData>| {
-    close_help_menu();
-    let _ = open::that("https://freyaui.dev");
-};
-
-Button::new().on_press(on_open_docs).child("Open docs")
+let _ = open::that("https://freyaui.dev");
 ```
 
 ## Translate complete messages
