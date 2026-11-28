@@ -11,7 +11,7 @@ description: Apply Freya best practices when writing or reviewing Rust GUI compo
 * **Components:** [Separate UI from logic](#separate-ui-from-logic), [Organize growing apps by feature](#organize-growing-apps-by-feature), [Use structs for reusable components](#use-structs-for-reusable-components), [Require values in component constructors](#require-values-in-component-constructors), [Keep builder chains declarative](#keep-builder-chains-declarative), [Pass plain text directly](#pass-plain-text-directly), [Let layout adapt](#let-layout-adapt)
 * **Events:** [Bind event handlers before the UI](#bind-event-handlers-before-the-ui), [Use pointer events for gestures](#use-pointer-events-for-gestures), [Use press for activation](#use-press-for-activation), [Make custom controls accessible](#make-custom-controls-accessible), [Cancel the right event](#cancel-the-right-event)
 * **State:** [Call hooks in a stable order](#call-hooks-in-a-stable-order), [Derive values instead of syncing state](#derive-values-instead-of-syncing-state), [Derive values without PartialEq](#derive-values-without-partialeq), [Keep side effects out of render](#keep-side-effects-out-of-render), [Give children only the state access they need](#give-children-only-the-state-access-they-need), [Share dependencies through context](#share-dependencies-through-context), [Scope shared state with Freya Radio](#scope-shared-state-with-freya-radio), [Bind inputs directly](#bind-inputs-directly), [Let users type incomplete values](#let-users-type-incomplete-values)
-* **Styling:** [Use existing theme colors](#use-existing-theme-colors), [Use the OS theme preference](#use-the-os-theme-preference), [Preserve theme scales when switching palettes](#preserve-theme-scales-when-switching-palettes), [Create a custom app theme](#create-a-custom-app-theme), [Override individual theme fields](#override-individual-theme-fields), [Animate changes in state](#animate-changes-in-state)
+* **Styling:** [Use existing theme colors](#use-existing-theme-colors), [Bundle fonts the app depends on](#bundle-fonts-the-app-depends-on), [Use the OS theme preference](#use-the-os-theme-preference), [Preserve theme scales when switching palettes](#preserve-theme-scales-when-switching-palettes), [Create a custom app theme](#create-a-custom-app-theme), [Override individual theme fields](#override-individual-theme-fields), [Animate changes in state](#animate-changes-in-state)
 * **Performance:** [Key lists by item ID](#key-lists-by-item-id), [Virtualize large lists](#virtualize-large-lists), [Downsample images for display](#downsample-images-for-display), [Choose an image sampling filter](#choose-an-image-sampling-filter), [Tune asset cache retention](#tune-asset-cache-retention), [Rasterize complex SVGs in the background](#rasterize-complex-svgs-in-the-background), [Reuse compiled shader fills](#reuse-compiled-shader-fills), [Cache expensive calculations with use_memo](#cache-expensive-calculations-with-use_memo), [Subscribe where values are displayed](#subscribe-where-values-are-displayed), [Skip unchanged state writes](#skip-unchanged-state-writes), [Share remote data with Freya Query](#share-remote-data-with-freya-query), [Keep cached data visible during refresh](#keep-cached-data-visible-during-refresh)
 * **App:** [Load data outside render](#load-data-outside-render), [Show honest loading progress](#show-honest-loading-progress), [Spawn tasks from event handlers](#spawn-tasks-from-event-handlers), [Release state guards before awaiting](#release-state-guards-before-awaiting), [Build the Tokio runtime manually](#build-the-tokio-runtime-manually), [Use the router for page navigation](#use-the-router-for-page-navigation), [Organize routed pages and subpages](#organize-routed-pages-and-subpages), [Open external URLs through Freya](#open-external-urls-through-freya), [Translate complete messages](#translate-complete-messages), [Respect Android system bars and cutouts](#respect-android-system-bars-and-cutouts), [Test through the UI](#test-through-the-ui)
 
@@ -451,6 +451,32 @@ The initializer runs once. The `peek()` call takes a snapshot, while `read()` in
 
 See [`examples/theme_preference.rs`](../../examples/theme_preference.rs).
 
+## Bundle fonts the app depends on
+
+Use system fonts when the app should follow the platform. If the design depends on a specific family, bundle it and register it at startup. Set the default once rather than repeating `.font_family(...)` on every label. Use `.font_family(...)` on a subtree when it needs a different family, such as a monospace editor.
+
+**CORRECT:** Register a bundled font and make it the preferred default
+
+```rust
+launch(
+    LaunchConfig::new()
+        .with_font(
+            "App Sans",
+            Bytes::from_static(include_bytes!("../assets/app-sans.ttf")),
+        )
+        .with_default_font("App Sans")
+        .with_window(WindowConfig::new(app)),
+);
+```
+
+**WRONG:** Name a font installed on your development machine and assume it will be available on every target
+
+```rust
+label().font_family("App Sans").text("Settings")
+```
+
+Register the weights and styles you use under the same family name. System fallback fonts still cover missing glyphs, so check coverage with the languages your app supports. See the [Fonts guide](../../crates/freya/src/_docs/fonts.rs) for web configuration and runtime font loading.
+
 ## Preserve theme scales when switching palettes
 
 Use semantic text roles like `.title()` and `.body()` so text follows the theme scale. Keep the user's preferred text size in settings and reapply it whenever you build a fresh theme, including when the OS preference changes.
@@ -709,6 +735,12 @@ Use `label()` when the text needs its own styling or element properties
 
 ## Let layout adapt
 
+Use `Content::Flex` to divide leftover space, `Content::Fit` to match siblings across the main axis, and `Content::wrap()` to start a new row or column when children run out of room.
+
+### Share remaining space with flex
+
+Set `Content::Flex` on the parent. Use `Size::flex(weight)` on the child's width in a horizontal layout or height in a vertical layout. Flex weights divide the space left after non-flex children and spacing. For example, weights of `1.` and `2.` give the second child twice as much of the remaining space as the first.
+
 **CORRECT:** Give the main pane the remaining width of a flex row
 
 ```rust
@@ -729,6 +761,43 @@ rect()
     .child(rect().width(Size::px(220.)).child("Sidebar"))
     .child(rect().width(Size::px(800.)).child("Content"))
 ```
+
+### Match sibling sizes with fit
+
+Use `Content::Fit` on an auto-sized parent and `Size::fill_minimum()` on the children that should match. In a column this matches the widest sibling. In a row it matches the tallest sibling.
+
+**CORRECT:** Let a button column size itself to its longest label
+
+```rust
+rect()
+    .vertical()
+    .content(Content::Fit)
+    .child(Button::new().width(Size::fill_minimum()).child("Open"))
+    .child(Button::new().width(Size::fill_minimum()).child("Save as template"))
+```
+
+**WRONG:** Give every button a fixed width measured from today's labels. Longer translations or larger text can outgrow it.
+
+### Wrap children within the available space
+
+Give the parent a bounded size on its main axis so it knows when to wrap. A horizontal parent wraps onto new rows. A vertical parent wraps into new columns. Use `.spacing(...)` between children and `Content::wrap_spacing(...)` to also set a gap between rows or columns.
+
+**CORRECT:** Let filters flow onto new rows as the window narrows
+
+```rust
+rect()
+    .horizontal()
+    .width(Size::fill())
+    .spacing(8.)
+    .content(Content::wrap_spacing(8.))
+    .children(filters.iter().map(|filter| {
+        Button::new().key(filter.id).child(filter.label.clone())
+    }))
+```
+
+**WRONG:** Measure the viewport and manually split filters into groups of three. Items can have different widths even at the same viewport size.
+
+See the [flex](../../examples/layout_content_flex.rs), [fit](../../examples/layout_content_fit.rs), and [wrap](../../examples/layout_content_wrap.rs) examples.
 
 ## Call hooks in a stable order
 
