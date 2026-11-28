@@ -8,9 +8,9 @@ description: Apply Freya best practices when writing or reviewing Rust GUI compo
 ## Index
 
 * **General:** [Choose the cleanup scope](#choose-the-cleanup-scope), [Reuse existing Freya APIs](#reuse-existing-freya-apis)
-* **Components:** [Separate UI from logic](#separate-ui-from-logic), [Organize growing apps by feature](#organize-growing-apps-by-feature), [Use structs for reusable components](#use-structs-for-reusable-components), [Require values in component constructors](#require-values-in-component-constructors), [Keep builder chains declarative](#keep-builder-chains-declarative), [Pass plain text directly](#pass-plain-text-directly), [Let layout adapt](#let-layout-adapt)
-* **Events:** [Bind event handlers before the UI](#bind-event-handlers-before-the-ui), [Use pointer events for gestures](#use-pointer-events-for-gestures), [Use press for activation](#use-press-for-activation), [Make custom controls accessible](#make-custom-controls-accessible), [Cancel the right event](#cancel-the-right-event)
-* **State:** [Call hooks in a stable order](#call-hooks-in-a-stable-order), [Derive values instead of syncing state](#derive-values-instead-of-syncing-state), [Derive values without PartialEq](#derive-values-without-partialeq), [Keep side effects out of render](#keep-side-effects-out-of-render), [Give children only the state access they need](#give-children-only-the-state-access-they-need), [Share dependencies through context](#share-dependencies-through-context), [Scope shared state with Freya Radio](#scope-shared-state-with-freya-radio), [Bind inputs directly](#bind-inputs-directly), [Let users type incomplete values](#let-users-type-incomplete-values)
+* **Components:** [Separate UI from logic](#separate-ui-from-logic), [Organize growing apps by feature](#organize-growing-apps-by-feature), [Use structs for reusable components](#use-structs-for-reusable-components), [Require values in component constructors](#require-values-in-component-constructors), [Keep component equality honest](#keep-component-equality-honest), [Expose intent in callbacks](#expose-intent-in-callbacks), [Keep builder chains declarative](#keep-builder-chains-declarative), [Pass plain text directly](#pass-plain-text-directly), [Let layout adapt](#let-layout-adapt)
+* **Events:** [Bind event handlers before the UI](#bind-event-handlers-before-the-ui), [Use pointer events for gestures](#use-pointer-events-for-gestures), [Use press for activation](#use-press-for-activation), [Share actions across input paths](#share-actions-across-input-paths), [Make custom controls accessible](#make-custom-controls-accessible), [Cancel the right event](#cancel-the-right-event)
+* **State:** [Call hooks in a stable order](#call-hooks-in-a-stable-order), [Derive values instead of syncing state](#derive-values-instead-of-syncing-state), [Derive values without PartialEq](#derive-values-without-partialeq), [Keep side effects out of render](#keep-side-effects-out-of-render), [Give children only the state access they need](#give-children-only-the-state-access-they-need), [Share dependencies through context](#share-dependencies-through-context), [Scope shared state with Freya Radio](#scope-shared-state-with-freya-radio), [Model exclusive states with enums](#model-exclusive-states-with-enums), [Bind inputs directly](#bind-inputs-directly), [Give unsaved drafts an owner](#give-unsaved-drafts-an-owner), [Let users type incomplete values](#let-users-type-incomplete-values)
 * **Styling:** [Use existing theme colors](#use-existing-theme-colors), [Bundle fonts the app depends on](#bundle-fonts-the-app-depends-on), [Use the OS theme preference](#use-the-os-theme-preference), [Preserve theme scales when switching palettes](#preserve-theme-scales-when-switching-palettes), [Create a custom app theme](#create-a-custom-app-theme), [Override individual theme fields](#override-individual-theme-fields), [Animate changes in state](#animate-changes-in-state)
 * **Performance:** [Key lists by item ID](#key-lists-by-item-id), [Virtualize large lists](#virtualize-large-lists), [Downsample images for display](#downsample-images-for-display), [Choose an image sampling filter](#choose-an-image-sampling-filter), [Tune asset cache retention](#tune-asset-cache-retention), [Rasterize complex SVGs in the background](#rasterize-complex-svgs-in-the-background), [Reuse compiled shader fills](#reuse-compiled-shader-fills), [Cache expensive calculations with use_memo](#cache-expensive-calculations-with-use_memo), [Subscribe where values are displayed](#subscribe-where-values-are-displayed), [Skip unchanged state writes](#skip-unchanged-state-writes), [Share remote data with Freya Query](#share-remote-data-with-freya-query), [Keep cached data visible during refresh](#keep-cached-data-visible-during-refresh)
 * **App:** [Load data outside render](#load-data-outside-render), [Show honest loading progress](#show-honest-loading-progress), [Spawn tasks from event handlers](#spawn-tasks-from-event-handlers), [Release state guards before awaiting](#release-state-guards-before-awaiting), [Build the Tokio runtime manually](#build-the-tokio-runtime-manually), [Use the router for page navigation](#use-the-router-for-page-navigation), [Organize routed pages and subpages](#organize-routed-pages-and-subpages), [Open external URLs through Freya](#open-external-urls-through-freya), [Translate complete messages](#translate-complete-messages), [Respect Android system bars and cutouts](#respect-android-system-bars-and-cutouts), [Test through the UI](#test-through-the-ui)
@@ -221,6 +221,52 @@ fn app() -> impl IntoElement {
 }
 ```
 
+## Keep component equality honest
+
+Include behavior as well as appearance in prop equality. `EventHandler` compares unequal so changed callbacks are not skipped.
+
+**CORRECT:** Derive `PartialEq`
+
+```rust
+#[derive(PartialEq)]
+struct RowAction {
+    label: String,
+    on_activate: EventHandler<()>,
+}
+```
+
+**WRONG:** Ignore a callback that may target a different record
+
+```rust
+impl PartialEq for RowAction {
+    fn eq(&self, other: &Self) -> bool {
+        self.label == other.label
+    }
+}
+```
+
+## Expose intent in callbacks
+
+**CORRECT:** Report the decision and handle input inside the dialog
+
+```rust
+#[derive(PartialEq)]
+struct DeleteDialog {
+    on_confirm: EventHandler<()>,
+    on_cancel: EventHandler<()>,
+}
+```
+
+**WRONG:** Make callers decode how the dialog was used
+
+```rust
+#[derive(PartialEq)]
+struct DeleteDialog {
+    on_delete_press: EventHandler<Event<PressEventData>>,
+    on_key_down: EventHandler<Event<KeyboardEventData>>,
+}
+```
+
 ## Bind event handlers before the UI
 
 Never inline an event handler, even for one line
@@ -311,6 +357,32 @@ Button::new().on_press(on_save).child("Save")
 let on_save = move |_: Event<PointerEventData>| save_draft();
 
 rect().on_pointer_press(on_save).child("Save")
+```
+
+## Share actions across input paths
+
+Use `on_press` for ordinary activation. Share the action when a field can submit independently.
+
+**CORRECT:** Validate both paths through `save_if_valid`
+
+```rust
+let on_submit = save_if_valid;
+let on_save = move |_: Event<PressEventData>| {
+    let value = draft.peek().clone();
+    save_if_valid(value);
+};
+
+rect()
+    .child(Input::new(draft).on_submit(on_submit))
+    .child(Button::new().on_press(on_save).child("Save"))
+```
+
+**WRONG:** Skip validation when the field submits
+
+```rust
+let on_submit = persist;
+
+Input::new(draft).on_submit(on_submit)
 ```
 
 ## Make custom controls accessible
@@ -1210,6 +1282,38 @@ label().text(format!("Unread: {unread_count}"))
 
 Write through the channel that matches the change and use a `DataReducer` when several actions must enforce the same model rules
 
+## Model exclusive states with enums
+
+Use enums for exclusive states or modes. Keep booleans for independent flags.
+
+**CORRECT:** Model an editor's save status and mode with named variants
+
+```rust
+#[derive(PartialEq)]
+enum SaveStatus {
+    Idle,
+    Saving,
+    Failed(String),
+}
+
+#[derive(PartialEq)]
+enum EditorMode {
+    ReadOnly,
+    Editable,
+}
+```
+
+**WRONG:** Allow contradictory flags
+
+```rust
+struct EditorState {
+    saving: bool,
+    failed: bool,
+    read_only: bool,
+    editable: bool,
+}
+```
+
 ## Bind inputs directly
 
 Use `WritableSetter::new` when edits must pass through a reducer
@@ -1232,6 +1336,36 @@ use_side_effect(move || name.set(edit.read().clone()));
 
 Input::new(edit)
 ```
+
+## Give unsaved drafts an owner
+
+Save applies the draft. Cancel unmounts the editor without changing saved state.
+
+**CORRECT:** Bind the input to an editor-local draft
+
+```rust
+let mut saved_name = self.saved_name;
+let draft = use_state(|| saved_name.peek().clone());
+
+let on_save = move |_: Event<PressEventData>| {
+    let name = draft.peek().clone();
+    if is_valid_name(&name) {
+        saved_name.set(name);
+    }
+};
+
+rect()
+    .child(Input::new(draft))
+    .child(Button::new().on_press(on_save).child("Save"))
+```
+
+**WRONG:** Write to saved state on every keystroke
+
+```rust
+Input::new(saved_name)
+```
+
+Key the editor by record ID to reset the draft when switching records. To preserve drafts across switches, store them by ID outside the editor. Do not let background refreshes overwrite drafts.
 
 ## Let users type incomplete values
 
