@@ -8,12 +8,12 @@ description: Apply Freya best practices when writing or reviewing Rust GUI compo
 ## Index
 
 * **General:** [Choose the cleanup scope](#choose-the-cleanup-scope), [Reuse existing Freya APIs](#reuse-existing-freya-apis)
-* **Components:** [Separate UI from logic](#separate-ui-from-logic), [Use structs for reusable components](#use-structs-for-reusable-components), [Require values in component constructors](#require-values-in-component-constructors), [Keep builder chains declarative](#keep-builder-chains-declarative), [Pass plain text directly](#pass-plain-text-directly), [Let layout adapt](#let-layout-adapt)
+* **Components:** [Separate UI from logic](#separate-ui-from-logic), [Organize growing apps by feature](#organize-growing-apps-by-feature), [Use structs for reusable components](#use-structs-for-reusable-components), [Require values in component constructors](#require-values-in-component-constructors), [Keep builder chains declarative](#keep-builder-chains-declarative), [Pass plain text directly](#pass-plain-text-directly), [Let layout adapt](#let-layout-adapt)
 * **Events:** [Bind event handlers before the UI](#bind-event-handlers-before-the-ui), [Use pointer events for gestures](#use-pointer-events-for-gestures), [Use press for activation](#use-press-for-activation), [Make custom controls accessible](#make-custom-controls-accessible), [Cancel the right event](#cancel-the-right-event)
 * **State:** [Call hooks in a stable order](#call-hooks-in-a-stable-order), [Derive values instead of syncing state](#derive-values-instead-of-syncing-state), [Derive values without PartialEq](#derive-values-without-partialeq), [Keep side effects out of render](#keep-side-effects-out-of-render), [Give children only the state access they need](#give-children-only-the-state-access-they-need), [Share dependencies through context](#share-dependencies-through-context), [Scope shared state with Freya Radio](#scope-shared-state-with-freya-radio), [Bind inputs directly](#bind-inputs-directly), [Let users type incomplete values](#let-users-type-incomplete-values)
 * **Styling:** [Use existing theme colors](#use-existing-theme-colors), [Use the OS theme preference](#use-the-os-theme-preference), [Preserve theme scales when switching palettes](#preserve-theme-scales-when-switching-palettes), [Create a custom app theme](#create-a-custom-app-theme), [Override individual theme fields](#override-individual-theme-fields), [Animate changes in state](#animate-changes-in-state)
 * **Performance:** [Key lists by item ID](#key-lists-by-item-id), [Virtualize large lists](#virtualize-large-lists), [Downsample images for display](#downsample-images-for-display), [Choose an image sampling filter](#choose-an-image-sampling-filter), [Tune asset cache retention](#tune-asset-cache-retention), [Rasterize complex SVGs in the background](#rasterize-complex-svgs-in-the-background), [Reuse compiled shader fills](#reuse-compiled-shader-fills), [Cache expensive calculations with use_memo](#cache-expensive-calculations-with-use_memo), [Subscribe where values are displayed](#subscribe-where-values-are-displayed), [Skip unchanged state writes](#skip-unchanged-state-writes), [Share remote data with Freya Query](#share-remote-data-with-freya-query), [Keep cached data visible during refresh](#keep-cached-data-visible-during-refresh)
-* **App:** [Load data outside render](#load-data-outside-render), [Show honest loading progress](#show-honest-loading-progress), [Spawn tasks from event handlers](#spawn-tasks-from-event-handlers), [Release state guards before awaiting](#release-state-guards-before-awaiting), [Build the Tokio runtime manually](#build-the-tokio-runtime-manually), [Use the router for page navigation](#use-the-router-for-page-navigation), [Open external URLs through Freya](#open-external-urls-through-freya), [Translate complete messages](#translate-complete-messages), [Respect Android system bars and cutouts](#respect-android-system-bars-and-cutouts), [Test through the UI](#test-through-the-ui)
+* **App:** [Load data outside render](#load-data-outside-render), [Show honest loading progress](#show-honest-loading-progress), [Spawn tasks from event handlers](#spawn-tasks-from-event-handlers), [Release state guards before awaiting](#release-state-guards-before-awaiting), [Build the Tokio runtime manually](#build-the-tokio-runtime-manually), [Use the router for page navigation](#use-the-router-for-page-navigation), [Organize routed pages and subpages](#organize-routed-pages-and-subpages), [Open external URLs through Freya](#open-external-urls-through-freya), [Translate complete messages](#translate-complete-messages), [Respect Android system bars and cutouts](#respect-android-system-bars-and-cutouts), [Test through the UI](#test-through-the-ui)
 
 ## Choose the cleanup scope
 
@@ -89,6 +89,16 @@ fn render(&self) -> impl IntoElement {
     Button::new().on_press(move |_: Event<PressEventData>| count.set(reset_value)).child(format!("Reset count ({})", count.read()))
 }
 ```
+
+## Organize growing apps by feature
+
+Start in one file. Split when a feature has distinct responsibilities, not when it reaches a line count. Keep the app root focused on wiring windows, routes, and shared context.
+
+**CORRECT:** Keep a feature's screen, draft state, and private controls together. For example, a preferences editor can keep `draft.rs` and `preview.rs` next to its screen. Move a control into shared `ui/` when another feature needs it.
+
+**WRONG:** Scatter one feature across app-wide `components/`, `hooks/`, and `state/` folders just because the files contain different kinds of code.
+
+Extract a `Component` when a subtree needs its own hooks, identity, or reactive subscriptions. Use a stateless helper when the subtree just needs a name.
 
 ## Use structs for reusable components
 
@@ -1528,6 +1538,46 @@ rect()
     .child(Button::new().on_press(on_settings).child("Settings"))
     .child(content)
 ```
+
+## Organize routed pages and subpages
+
+As routes grow, keep the `Routable` enum in `routes.rs` and put page components in `pages/`. Start with one file per page. When a page gains subpages, group them and any shared layout in a subdirectory.
+
+**CORRECT:** Keep the route table together and group related pages in the filesystem
+
+```text
+src/
+├── main.rs
+├── routes.rs
+└── pages/
+    ├── mod.rs
+    ├── home.rs
+    └── settings/
+        ├── mod.rs
+        ├── layout.rs
+        ├── overview.rs
+        └── appearance.rs
+```
+
+Declare the page modules in `mod.rs` and import their route components into `routes.rs`. File paths are for organization. `#[nest]` defines the shared URL prefix, and `#[layout]` wraps the pages in a component whose `Outlet::<Route>::new()` renders the active child.
+
+```rust
+#[derive(Routable, Clone, PartialEq)]
+enum Route {
+    #[route("/")]
+    Home,
+    #[nest("/settings")]
+    #[layout(SettingsLayout)]
+    #[route("/")]
+    SettingsOverview,
+    #[route("/appearance")]
+    SettingsAppearance,
+}
+```
+
+**WRONG:** Assume putting `appearance.rs` under `pages/settings/` creates `/settings/appearance`, or duplicate settings navigation in every subpage instead of using a layout.
+
+See [`examples/feature_router_complex.rs`](../../examples/feature_router_complex.rs) for nested routes and layouts.
 
 ## Open external URLs through Freya
 
