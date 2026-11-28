@@ -12,7 +12,7 @@ description: Apply Freya best practices when writing or reviewing Rust GUI compo
 * **Events:** [Bind event handlers before the UI](#bind-event-handlers-before-the-ui), [Use pointer events for gestures](#use-pointer-events-for-gestures), [Use press for activation](#use-press-for-activation), [Make custom controls accessible](#make-custom-controls-accessible), [Cancel the right event](#cancel-the-right-event)
 * **State:** [Call hooks in a stable order](#call-hooks-in-a-stable-order), [Derive values instead of syncing state](#derive-values-instead-of-syncing-state), [Derive values without PartialEq](#derive-values-without-partialeq), [Keep side effects out of render](#keep-side-effects-out-of-render), [Give children only the state access they need](#give-children-only-the-state-access-they-need), [Share dependencies through context](#share-dependencies-through-context), [Scope shared state with Freya Radio](#scope-shared-state-with-freya-radio), [Bind inputs directly](#bind-inputs-directly), [Let users type incomplete values](#let-users-type-incomplete-values)
 * **Styling:** [Use existing theme colors](#use-existing-theme-colors), [Use the OS theme preference](#use-the-os-theme-preference), [Preserve theme scales when switching palettes](#preserve-theme-scales-when-switching-palettes), [Create a custom app theme](#create-a-custom-app-theme), [Override individual theme fields](#override-individual-theme-fields), [Animate changes in state](#animate-changes-in-state)
-* **Performance:** [Key lists by item ID](#key-lists-by-item-id), [Virtualize large lists](#virtualize-large-lists), [Downsample images for display](#downsample-images-for-display), [Choose an image sampling filter](#choose-an-image-sampling-filter), [Tune asset cache retention](#tune-asset-cache-retention), [Rasterize complex SVGs in the background](#rasterize-complex-svgs-in-the-background), [Cache expensive calculations with use_memo](#cache-expensive-calculations-with-use_memo), [Subscribe where values are displayed](#subscribe-where-values-are-displayed), [Skip unchanged state writes](#skip-unchanged-state-writes), [Share remote data with Freya Query](#share-remote-data-with-freya-query), [Keep cached data visible during refresh](#keep-cached-data-visible-during-refresh)
+* **Performance:** [Key lists by item ID](#key-lists-by-item-id), [Virtualize large lists](#virtualize-large-lists), [Downsample images for display](#downsample-images-for-display), [Choose an image sampling filter](#choose-an-image-sampling-filter), [Tune asset cache retention](#tune-asset-cache-retention), [Rasterize complex SVGs in the background](#rasterize-complex-svgs-in-the-background), [Reuse compiled shader fills](#reuse-compiled-shader-fills), [Cache expensive calculations with use_memo](#cache-expensive-calculations-with-use_memo), [Subscribe where values are displayed](#subscribe-where-values-are-displayed), [Skip unchanged state writes](#skip-unchanged-state-writes), [Share remote data with Freya Query](#share-remote-data-with-freya-query), [Keep cached data visible during refresh](#keep-cached-data-visible-during-refresh)
 * **App:** [Load data outside render](#load-data-outside-render), [Show honest loading progress](#show-honest-loading-progress), [Spawn tasks from event handlers](#spawn-tasks-from-event-handlers), [Release state guards before awaiting](#release-state-guards-before-awaiting), [Build the Tokio runtime manually](#build-the-tokio-runtime-manually), [Use the router for page navigation](#use-the-router-for-page-navigation), [Open external URLs through Freya](#open-external-urls-through-freya), [Translate complete messages](#translate-complete-messages), [Respect Android system bars and cutouts](#respect-android-system-bars-and-cutouts), [Test through the UI](#test-through-the-ui)
 
 ## Choose the cleanup scope
@@ -612,6 +612,48 @@ SvgViewer::new(include_bytes!("./map.svg"))
     .width(Size::px(800.))
     .height(Size::px(600.))
 ```
+
+## Reuse compiled shader fills
+
+Compile fixed SkSL once per component with `use_hook` and reuse the whole `ShaderFill`. Freya compares shader fills by the identity of their compiled effect and uniform provider, so cloning an existing fill preserves its identity while rebuilding it does not.
+
+**CORRECT:** Reuse the fill and supply the current bounds as a uniform when drawing
+
+```rust
+use freya::engine::prelude::{Data, RuntimeEffect};
+
+const SHADER: &str = r#"
+    uniform float width;
+
+    half4 main(float2 position) {
+        half shade = half(clamp(position.x / max(width, 1.0), 0.0, 1.0));
+        return half4(shade, shade, shade, 1.0);
+    }
+"#;
+
+fn make_shader_fill() -> ShaderFill {
+    let effect = RuntimeEffect::make_for_shader(SHADER, None)
+        .expect("the built-in shader must compile");
+    ShaderFill::new(SHADER, effect, |effect, bounds| {
+        effect.make_shader(Data::new_copy(&bounds.width().to_le_bytes()), &[], None)
+    })
+}
+
+fn app() -> impl IntoElement {
+    let fill = use_hook(make_shader_fill);
+    rect().expanded().background(fill)
+}
+```
+
+**WRONG:** Recompile the same SkSL and recreate the fill on every render
+
+```rust
+fn app() -> impl IntoElement {
+    rect().expanded().background(make_shader_fill())
+}
+```
+
+Recompile when the SkSL source changes, not when uniforms like time or bounds change. Request redraws while a time-based shader animates, but do not start a continuous redraw loop for a static fill. See [`examples/style_shader_fill.rs`](../../examples/style_shader_fill.rs) for animated uniforms and redraws.
 
 ## Keep builder chains declarative
 
