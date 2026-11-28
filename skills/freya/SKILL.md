@@ -10,8 +10,8 @@ description: Apply Freya best practices when writing or reviewing Rust GUI compo
 * **General:** [Choose the cleanup scope](#choose-the-cleanup-scope), [Reuse existing Freya APIs](#reuse-existing-freya-apis)
 * **Components:** [Separate UI from logic](#separate-ui-from-logic), [Use structs for reusable components](#use-structs-for-reusable-components), [Require values in component constructors](#require-values-in-component-constructors), [Keep builder chains declarative](#keep-builder-chains-declarative), [Pass plain text directly](#pass-plain-text-directly), [Let layout adapt](#let-layout-adapt)
 * **Events:** [Bind event handlers before the UI](#bind-event-handlers-before-the-ui), [Use pointer events for gestures](#use-pointer-events-for-gestures), [Use press for activation](#use-press-for-activation), [Make custom controls accessible](#make-custom-controls-accessible), [Cancel the right event](#cancel-the-right-event)
-* **State:** [Call hooks in a stable order](#call-hooks-in-a-stable-order), [Derive values instead of syncing state](#derive-values-instead-of-syncing-state), [Derive values without PartialEq](#derive-values-without-partialeq), [Keep side effects out of render](#keep-side-effects-out-of-render), [Give children only the state access they need](#give-children-only-the-state-access-they-need), [Share dependencies through context](#share-dependencies-through-context), [Scope shared state with Freya Radio](#scope-shared-state-with-freya-radio), [Bind inputs directly](#bind-inputs-directly)
-* **Styling:** [Use existing theme colors](#use-existing-theme-colors), [Use the OS theme preference](#use-the-os-theme-preference), [Create a custom app theme](#create-a-custom-app-theme), [Override individual theme fields](#override-individual-theme-fields), [Animate changes in state](#animate-changes-in-state)
+* **State:** [Call hooks in a stable order](#call-hooks-in-a-stable-order), [Derive values instead of syncing state](#derive-values-instead-of-syncing-state), [Derive values without PartialEq](#derive-values-without-partialeq), [Keep side effects out of render](#keep-side-effects-out-of-render), [Give children only the state access they need](#give-children-only-the-state-access-they-need), [Share dependencies through context](#share-dependencies-through-context), [Scope shared state with Freya Radio](#scope-shared-state-with-freya-radio), [Bind inputs directly](#bind-inputs-directly), [Let users type incomplete values](#let-users-type-incomplete-values)
+* **Styling:** [Use existing theme colors](#use-existing-theme-colors), [Use the OS theme preference](#use-the-os-theme-preference), [Preserve theme scales when switching palettes](#preserve-theme-scales-when-switching-palettes), [Create a custom app theme](#create-a-custom-app-theme), [Override individual theme fields](#override-individual-theme-fields), [Animate changes in state](#animate-changes-in-state)
 * **Performance:** [Key lists by item ID](#key-lists-by-item-id), [Virtualize large lists](#virtualize-large-lists), [Downsample images for display](#downsample-images-for-display), [Choose an image sampling filter](#choose-an-image-sampling-filter), [Tune asset cache retention](#tune-asset-cache-retention), [Rasterize complex SVGs in the background](#rasterize-complex-svgs-in-the-background), [Cache expensive calculations with use_memo](#cache-expensive-calculations-with-use_memo), [Subscribe where values are displayed](#subscribe-where-values-are-displayed), [Skip unchanged state writes](#skip-unchanged-state-writes), [Share remote data with Freya Query](#share-remote-data-with-freya-query), [Keep cached data visible during refresh](#keep-cached-data-visible-during-refresh)
 * **App:** [Load data outside render](#load-data-outside-render), [Show honest loading progress](#show-honest-loading-progress), [Spawn tasks from event handlers](#spawn-tasks-from-event-handlers), [Release state guards before awaiting](#release-state-guards-before-awaiting), [Build the Tokio runtime manually](#build-the-tokio-runtime-manually), [Use the router for page navigation](#use-the-router-for-page-navigation), [Open external URLs through Freya](#open-external-urls-through-freya), [Translate complete messages](#translate-complete-messages), [Respect Android system bars and cutouts](#respect-android-system-bars-and-cutouts), [Test through the UI](#test-through-the-ui)
 
@@ -440,6 +440,32 @@ use_init_theme(|| preferred_theme.peek().to_theme());
 The initializer runs once. The `peek()` call takes a snapshot, while `read()` inside the effect subscribes to changes and reruns the effect to update the app theme. If a component only needs the preference for its own rendering, read it directly in `render` without an effect.
 
 See [`examples/theme_preference.rs`](../../examples/theme_preference.rs).
+
+## Preserve theme scales when switching palettes
+
+Use semantic text roles like `.title()` and `.body()` so text follows the theme scale. Keep the user's preferred text size in settings and reapply it whenever you build a fresh theme, including when the OS preference changes.
+
+**CORRECT:** Apply the saved text size to the new palette before installing it
+
+```rust
+fn theme_for(preference: PreferredTheme, text_size: f32) -> Theme {
+    let mut theme = preference.to_theme();
+    TypographyScale {
+        base_size: text_size,
+        ..TypographyScale::default()
+    }
+    .apply_to(&mut theme.variables);
+    theme
+}
+```
+
+**WRONG:** Replace the customized theme with a stock theme and lose the user's text size
+
+```rust
+theme.set(preference.to_theme());
+```
+
+See [`examples/theme_scales.rs`](../../examples/theme_scales.rs) for applying other scales, such as density and corner radius.
 
 ## Create a custom app theme
 
@@ -1086,6 +1112,40 @@ use_side_effect(move || name.set(edit.read().clone()));
 Input::new(edit)
 ```
 
+## Let users type incomplete values
+
+Use `Input::on_validate` to reject edits the field should never accept. For ordinary form validation, allow incomplete drafts, derive feedback from the bound value, and check the submitted value before saving.
+
+**CORRECT:** Let users enter a name one character at a time and validate on submit
+
+```rust
+fn is_valid_name(name: &str) -> bool {
+    name.trim().chars().count() >= 3
+}
+
+let name = use_state(String::new);
+let show_hint = {
+    let draft = name.read();
+    !draft.is_empty() && !is_valid_name(&draft)
+};
+
+rect()
+    .child(Input::new(name).on_submit(|value: String| {
+        if is_valid_name(&value) {
+            save_name(value);
+        }
+    }))
+    .maybe_child(show_hint.then_some("Enter at least three characters"))
+```
+
+**WRONG:** Require the final value to be valid on every edit, so a user cannot type the first character
+
+```rust
+Input::new(name).on_validate(|validator: InputValidator| {
+    validator.set_valid(is_valid_name(&validator.text()));
+})
+```
+
 ## Key lists by item ID
 
 **CORRECT:** Use a stable model ID unique among siblings
@@ -1218,9 +1278,17 @@ rect().maybe_child((!is_loading).then(|| {
 
 ## Spawn tasks from event handlers
 
-`spawn` attaches work to the current scope and cancels it when that scope unmounts
+Use the shortest task lifetime that matches who owns the work.
 
-Use `EventHandler::new_current` when work should follow the component that creates the handler rather than the button that receives the event
+| API | Lifetime | Example |
+| --- | --- | --- |
+| `spawn` | Cancelled when the owning component unmounts | Refresh data for the current screen |
+| `spawn_in_window` | Survives component unmount and is cancelled when the window closes | Save a window's draft after its editor is dismissed |
+| `spawn_global` | Survives window closure when the runtime provides a global task scope | Flush an app-wide queue using app-owned state |
+
+Do not capture component-owned state in a window task that can outlive it, or window-owned state in a global task. A `State` handle being `Copy` does not extend the lifetime of its owner.
+
+Use `EventHandler::new_current` when work should follow the component that creates the handler rather than the button that receives the event.
 
 **CORRECT:** Start the refresh on press and tie it to the component that owns the status
 
