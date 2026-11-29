@@ -1,13 +1,13 @@
 [package]
 name = "freya-persist"
 description = "Transport and format agnostic state persistence for Freya"
-version = "0.5.0-rc.9"
+version = "0.6.0-alpha.2"
 edition = "2024"
 license = "MIT"
 authors = ["Marc Espín <mespinsanz@gmail.com>"]
 readme = "../../README.md"
 homepage = "https://freyaui.dev/"
-repository = "https://github.com/marc2332/freya"
+repository = "https://github.com/freya-rs/freya"
 keywords = ["freya", "persisted", "state", "persistence"]
 categories = ["gui", "data-structures"]
 
