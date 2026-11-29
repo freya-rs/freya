@@ -1,5 +1,9 @@
 use freya_core::prelude::*;
-use torin::prelude::*;
+use torin::prelude::{
+    Alignment,
+    Direction,
+    Gaps,
+};
 
 use crate::{
     define_theme,
@@ -79,8 +83,10 @@ impl Tile {
     }
 }
 
-impl Component for Tile {
-    fn render(&self) -> impl IntoElement {
+impl ComponentContent for Tile {
+    type Content = Rect;
+
+    fn render_content(&self) -> Self::Content {
         let theme = get_theme!(&self.theme, TileThemePreference, "tile");
         let mut status = use_state(|| TileStatus::Idle);
 
@@ -120,6 +126,12 @@ impl Component for Tile {
                     .map(|leading| rect().padding(theme.leading_padding).child(leading)),
             )
             .children(self.children.clone())
+    }
+}
+
+impl Component for Tile {
+    fn render(&self) -> impl IntoElement {
+        self.render_content()
     }
 
     fn render_key(&self) -> DiffKey {
