@@ -429,7 +429,7 @@ pub trait Component: ComponentKey + PartialEq + 'static {
 pub trait ComponentContent: Component {
     type Content: IntoElement;
 
-    /// Render the component's entire element. Follow the same hook rules as [`Component::render`].
+    /// Render the component's entire element.
     fn render_content(&self) -> Self::Content;
 }
 
