@@ -10,7 +10,7 @@ description: Apply Freya best practices when writing or reviewing Rust GUI compo
 * **General:** [Choose the cleanup scope](#choose-the-cleanup-scope), [Reuse existing Freya APIs](#reuse-existing-freya-apis)
 * **Components:** [Separate UI from logic](#separate-ui-from-logic), [Organize growing apps by feature](#organize-growing-apps-by-feature), [Use structs for reusable components](#use-structs-for-reusable-components), [Require values in component constructors](#require-values-in-component-constructors), [Keep component equality honest](#keep-component-equality-honest), [Expose intent in callbacks](#expose-intent-in-callbacks), [Keep builder chains declarative](#keep-builder-chains-declarative), [Pass plain text directly](#pass-plain-text-directly), [Let layout adapt](#let-layout-adapt)
 * **Events:** [Bind event handlers before the UI](#bind-event-handlers-before-the-ui), [Use pointer events for gestures](#use-pointer-events-for-gestures), [Use press for activation](#use-press-for-activation), [Share actions across input paths](#share-actions-across-input-paths), [Make custom controls accessible](#make-custom-controls-accessible), [Cancel the right event](#cancel-the-right-event)
-* **State:** [Call hooks in a stable order](#call-hooks-in-a-stable-order), [Derive values instead of syncing state](#derive-values-instead-of-syncing-state), [Derive values without PartialEq](#derive-values-without-partialeq), [Keep side effects out of render](#keep-side-effects-out-of-render), [Give children only the state access they need](#give-children-only-the-state-access-they-need), [Share dependencies through context](#share-dependencies-through-context), [Scope shared state with Freya Radio](#scope-shared-state-with-freya-radio), [Model exclusive states with enums](#model-exclusive-states-with-enums), [Toggle boolean state](#toggle-boolean-state), [Bind inputs directly](#bind-inputs-directly), [Give unsaved drafts an owner](#give-unsaved-drafts-an-owner), [Let users type incomplete values](#let-users-type-incomplete-values)
+* **State:** [Call hooks in a stable order](#call-hooks-in-a-stable-order), [Name custom hooks](#name-custom-hooks), [Derive values instead of syncing state](#derive-values-instead-of-syncing-state), [Derive values without PartialEq](#derive-values-without-partialeq), [Keep side effects out of render](#keep-side-effects-out-of-render), [Give children only the state access they need](#give-children-only-the-state-access-they-need), [Share dependencies through context](#share-dependencies-through-context), [Scope shared state with Freya Radio](#scope-shared-state-with-freya-radio), [Model exclusive states with enums](#model-exclusive-states-with-enums), [Toggle boolean state](#toggle-boolean-state), [Bind inputs directly](#bind-inputs-directly), [Give unsaved drafts an owner](#give-unsaved-drafts-an-owner), [Let users type incomplete values](#let-users-type-incomplete-values)
 * **Styling:** [Use existing theme colors](#use-existing-theme-colors), [Bundle fonts the app depends on](#bundle-fonts-the-app-depends-on), [Use the OS theme preference](#use-the-os-theme-preference), [Preserve theme scales when switching palettes](#preserve-theme-scales-when-switching-palettes), [Create a custom app theme](#create-a-custom-app-theme), [Override individual theme fields](#override-individual-theme-fields), [Animate changes in state](#animate-changes-in-state)
 * **Performance:** [Key lists by item ID](#key-lists-by-item-id), [Virtualize large lists](#virtualize-large-lists), [Downsample images for display](#downsample-images-for-display), [Choose an image sampling filter](#choose-an-image-sampling-filter), [Tune asset cache retention](#tune-asset-cache-retention), [Rasterize complex SVGs in the background](#rasterize-complex-svgs-in-the-background), [Reuse compiled shader fills](#reuse-compiled-shader-fills), [Cache expensive calculations with use_memo](#cache-expensive-calculations-with-use_memo), [Subscribe where values are displayed](#subscribe-where-values-are-displayed), [Skip unchanged state writes](#skip-unchanged-state-writes), [Share remote data with Freya Query](#share-remote-data-with-freya-query), [Keep cached data visible during refresh](#keep-cached-data-visible-during-refresh)
 * **App:** [Load data outside render](#load-data-outside-render), [Show honest loading progress](#show-honest-loading-progress), [Spawn tasks from event handlers](#spawn-tasks-from-event-handlers), [Release state guards before awaiting](#release-state-guards-before-awaiting), [Build the Tokio runtime manually](#build-the-tokio-runtime-manually), [Use the router for page navigation](#use-the-router-for-page-navigation), [Organize routed pages and subpages](#organize-routed-pages-and-subpages), [Open external URLs through Freya](#open-external-urls-through-freya), [Translate complete messages](#translate-complete-messages), [Respect Android system bars and cutouts](#respect-android-system-bars-and-cutouts), [Test through the UI](#test-through-the-ui)
@@ -64,7 +64,7 @@ Use this order in every `render` with exactly one blank line between nonempty gr
 
 Keep business rules and substantial state transitions in model methods or reducers
 
-**CORRECT:** Separate groups with one blank line
+**CORRECT:** Leave one empty line between each render block
 
 ```rust
 fn render(&self) -> impl IntoElement {
@@ -80,13 +80,15 @@ fn render(&self) -> impl IntoElement {
 }
 ```
 
-**WRONG:** Skip the blank lines and inline the handler and caption
+**WRONG:** Same code, no blank lines between blocks
 
 ```rust
 fn render(&self) -> impl IntoElement {
     let mut count = use_state(|| self.initial);
     let reset_value = self.initial;
-    Button::new().on_press(move |_: Event<PressEventData>| count.set(reset_value)).child(format!("Reset count ({})", count.read()))
+    let on_reset = move |_: Event<PressEventData>| count.set(reset_value);
+    let caption = format!("Reset count ({})", count.read());
+    Button::new().on_press(on_reset).child(caption)
 }
 ```
 
@@ -888,6 +890,26 @@ rect().maybe(show_editor, |el| {
 ```
 
 If the draft should reset when the editor closes, put the hook in a conditionally mounted child component
+
+## Name custom hooks
+
+Prefix custom hooks with `use_` so callers can recognize them. Leave the prefix off ordinary helpers.
+
+**CORRECT:** `use_filter_text` signals that calling it uses a hook slot
+
+```rust
+fn use_filter_text() -> State<String> {
+    use_state(String::new)
+}
+```
+
+**WRONG:** Same hook, hidden behind an ordinary function name
+
+```rust
+fn filter_text() -> State<String> {
+    use_state(String::new)
+}
+```
 
 ## Derive values instead of syncing state
 
