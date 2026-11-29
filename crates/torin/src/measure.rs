@@ -385,7 +385,7 @@ where
                 let mut parent_area = area.as_parent();
 
                 // Measure the layout of this Node's children
-                self.measure_children_in_phase(
+                self.measure_children(
                     node,
                     children,
                     &mut parent_area,
@@ -528,7 +528,7 @@ where
         };
 
         if measure_inner_children {
-            self.measure_children_in_phase(
+            self.measure_children(
                 node,
                 children,
                 &mut area,
@@ -565,31 +565,6 @@ where
     /// Measure the children layouts of a Node.
     #[allow(clippy::too_many_arguments)]
     pub fn measure_children(
-        &mut self,
-        parent_node: &Node,
-        children: &[Key],
-        parent_area: &mut AreaOf<Parent>,
-        inner_area: &mut AreaOf<Inner>,
-        available_area: &mut AreaOf<Available>,
-        inner_sizes: &mut Size2D,
-        must_cache_children: bool,
-        parent_is_dirty: bool,
-    ) {
-        self.measure_children_in_phase(
-            parent_node,
-            children,
-            parent_area,
-            inner_area,
-            available_area,
-            inner_sizes,
-            must_cache_children,
-            parent_is_dirty,
-            Phase::Final,
-        );
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn measure_children_in_phase(
         &mut self,
         parent_node: &Node,
         children: &[Key],
@@ -1290,7 +1265,8 @@ where
             available_size,
         } = match axis {
             AlignAxis::Height
-                if parent_node.height.inner_sized_in_phase(parent_phase) && is_vertical_not_start =>
+                if parent_node.height.inner_sized_in_phase(parent_phase)
+                    && is_vertical_not_start =>
             {
                 NodeData {
                     inner_origin: &mut inner_area.origin.y,
@@ -1305,7 +1281,8 @@ where
                 }
             }
             AlignAxis::Width
-                if parent_node.width.inner_sized_in_phase(parent_phase) && is_horizontal_not_start =>
+                if parent_node.width.inner_sized_in_phase(parent_phase)
+                    && is_horizontal_not_start =>
             {
                 NodeData {
                     inner_origin: &mut inner_area.origin.x,
