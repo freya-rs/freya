@@ -37,17 +37,44 @@ impl PersistLocal {
                 ));
             }
         }
+
         let directory = dirs::config_dir().ok_or_else(|| {
             io::Error::new(
                 io::ErrorKind::NotFound,
                 "OS config directory is unavailable",
             )
         })?;
+
         Ok(Self::new(directory.join(app_name).join(file_name)))
     }
 
     pub fn path(&self) -> &Path {
         &self.path
+    }
+
+    fn lock(&self) -> io::Result<fs::File> {
+        let file_name = self.path.file_name().ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidInput, "locking requires a file path")
+        })?;
+        let parent = self
+            .path
+            .parent()
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."));
+        fs::create_dir_all(parent)?;
+
+        let mut lock_name = file_name.to_os_string();
+        lock_name.push(".lock");
+
+        let lock = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(parent.join(lock_name))?;
+        lock.lock()?;
+
+        Ok(lock)
     }
 }
 
@@ -63,16 +90,45 @@ impl PersistenceTransport for PersistLocal {
     }
 
     fn save(&self, bytes: &[u8]) -> io::Result<()> {
+        self.transaction(|transport| transport.save(bytes))?
+    }
+
+    /// Hold an exclusive advisory lock on a persistent sibling `.lock` file.
+    /// Waiting is synchronous, and other writers must use the same lock.
+    fn transaction<Output>(
+        &self,
+        operation: impl FnOnce(&dyn PersistenceTransport<Error = Self::Error>) -> Output,
+    ) -> io::Result<Output> {
+        let _lock = self.lock()?;
+        Ok(operation(&LocalTransaction { local: self }))
+    }
+}
+
+struct LocalTransaction<'a> {
+    local: &'a PersistLocal,
+}
+
+impl PersistenceTransport for LocalTransaction<'_> {
+    type Error = io::Error;
+
+    fn load(&self) -> io::Result<Option<Vec<u8>>> {
+        self.local.load()
+    }
+
+    fn save(&self, bytes: &[u8]) -> io::Result<()> {
         let parent = self
+            .local
             .path
             .parent()
             .filter(|parent| !parent.as_os_str().is_empty())
             .unwrap_or_else(|| Path::new("."));
-        fs::create_dir_all(parent)?;
+
         let mut file = tempfile::NamedTempFile::new_in(parent)?;
         file.write_all(bytes)?;
         file.as_file().sync_all()?;
-        file.persist(&self.path).map_err(|error| error.error)?;
+        file.persist(&self.local.path)
+            .map_err(|error| error.error)?;
+
         Ok(())
     }
 }

@@ -30,7 +30,7 @@ impl Default for Settings {
 }
 
 impl Settings {
-    fn migrate(document: serde_json::Value) -> serde_json::Result<serde_json::Value> {
+    fn migrate(document: serde_json::Value) -> serde_json::Result<Migration<serde_json::Value>> {
         let mut settings: serde_json::Map<String, serde_json::Value> =
             serde_json::from_value(document)?;
         let version: u32 =
@@ -41,11 +41,11 @@ impl Settings {
                 settings.insert("schema_version".to_string(), 1.into());
                 settings.entry("step_size".to_string()).or_insert(1.into());
             }
-            1 => {}
+            1 => return Ok(Migration::Unchanged(settings.into())),
             _ => return Err(serde_json::Error::custom("unsupported schema version")),
         }
 
-        Ok(settings.into())
+        Ok(Migration::Changed(settings.into()))
     }
 }
 

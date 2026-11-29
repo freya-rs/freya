@@ -30,7 +30,10 @@ fn save_and_reload_state() {
     let persisted = Persist::new(PersistLocal::new(&path), PersistJson);
     let mut state = State::create_global(1u32);
     assert!(!persisted.reload_state(&mut state).unwrap());
+    assert_eq!(*state.peek(), 0);
+    assert!(!path.exists());
 
+    state.set(1);
     persisted.save_state(&state).unwrap();
     state.set(2);
     assert!(persisted.reload_state(&mut state).unwrap());
@@ -41,13 +44,18 @@ fn save_and_reload_state() {
     persisted.save_state(&writable).unwrap();
     assert_eq!(persisted.load::<u32>().unwrap(), Some(3));
 
-    fs::write(path, "invalid json").unwrap();
+    fs::write(&path, "invalid json").unwrap();
     assert!(persisted.reload_state(&mut writable).is_err());
     assert_eq!(*state.peek(), 3);
+
+    fs::remove_file(&path).unwrap();
+    assert!(!persisted.reload_state(&mut writable).unwrap());
+    assert_eq!(*state.peek(), 0);
+    assert!(!path.exists());
 }
 
 #[test]
-fn migration_decodes_legacy_data_without_overwriting_it() {
+fn migration_validates_and_saves_only_changed_data() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("settings.json");
     let legacy = br#"{"step":3}"#;
@@ -57,9 +65,26 @@ fn migration_decodes_legacy_data_without_overwriting_it() {
     assert!(persisted.load::<u32>().is_err());
     assert_eq!(
         persisted
-            .load_migrated::<u32, io::Error>(|raw| Ok(raw["step"].clone()))
+            .load_migrated::<u32, io::Error>(|raw| Ok(Migration::Changed(raw["step"].clone())))
             .unwrap(),
         Some(3)
     );
-    assert_eq!(fs::read(path).unwrap(), legacy);
+    assert_eq!(persisted.load::<u32>().unwrap(), Some(3));
+    fs::write(&path, b" 3\n").unwrap();
+    assert_eq!(
+        persisted
+            .load_migrated::<u32, io::Error>(|raw| Ok(Migration::Unchanged(raw)))
+            .unwrap(),
+        Some(3)
+    );
+    assert_eq!(fs::read(&path).unwrap(), b" 3\n");
+
+    assert!(
+        persisted
+            .load_migrated::<u32, io::Error>(|_| {
+                Ok(Migration::Changed(serde_json::Value::Null))
+            })
+            .is_err()
+    );
+    assert_eq!(fs::read(path).unwrap(), b" 3\n");
 }

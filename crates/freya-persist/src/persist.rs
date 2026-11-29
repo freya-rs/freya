@@ -1,4 +1,5 @@
 use crate::{
+    Migration,
     PersistenceError,
     PersistenceFormat,
     PersistenceMigrationError,
@@ -28,29 +29,49 @@ impl<Transport: PersistenceTransport, Format> Persist<Transport, Format> {
             .transpose()
     }
 
-    /// Transform the format's raw value before typed decoding without overwriting storage.
+    /// Check and migrate fresh data in a transport transaction, saving only `Migration::Changed` results.
+    /// Decoding and encoding must succeed before storage is replaced.
     pub fn load_migrated<T, MigrationError: std::error::Error + 'static>(
         &self,
-        migrate: impl FnOnce(Format::Raw) -> Result<Format::Raw, MigrationError>,
+        migrate: impl FnOnce(Format::Raw) -> Result<Migration<Format::Raw>, MigrationError>,
     ) -> Result<Option<T>, PersistenceMigrationError<Transport::Error, Format::Error, MigrationError>>
     where
         Format: PersistenceFormat<T>,
     {
-        let Some(bytes) = self.transport.load().map_err(PersistenceError::Transport)? else {
-            return Ok(None);
-        };
+        self.transport
+            .transaction(|transport| {
+                let Some(bytes) = transport.load().map_err(PersistenceError::Transport)? else {
+                    return Ok(None);
+                };
 
-        let raw = self
-            .format
-            .decode_raw(&bytes)
-            .map_err(PersistenceError::Format)?;
-        let raw = migrate(raw).map_err(PersistenceMigrationError::Migration)?;
+                let raw = self
+                    .format
+                    .decode_raw(&bytes)
+                    .map_err(PersistenceError::Format)?;
+                let (raw, changed) =
+                    match migrate(raw).map_err(PersistenceMigrationError::Migration)? {
+                        Migration::Unchanged(raw) => (raw, false),
+                        Migration::Changed(raw) => (raw, true),
+                    };
 
-        self.format
-            .decode_value(raw)
-            .map(Some)
-            .map_err(PersistenceError::Format)
-            .map_err(PersistenceMigrationError::Persist)
+                let value = self
+                    .format
+                    .decode_value(raw)
+                    .map_err(PersistenceError::Format)?;
+
+                if changed {
+                    let bytes = self
+                        .format
+                        .encode(&value)
+                        .map_err(PersistenceError::Format)?;
+                    transport
+                        .save(&bytes)
+                        .map_err(PersistenceError::Transport)?;
+                }
+
+                Ok(Some(value))
+            })
+            .map_err(PersistenceError::Transport)?
     }
 
     /// Encode and save a value without requiring reactive state.

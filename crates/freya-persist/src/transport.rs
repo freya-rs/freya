@@ -6,4 +6,16 @@ pub trait PersistenceTransport {
 
     /// Replace the stored data.
     fn save(&self, bytes: &[u8]) -> Result<(), Self::Error>;
+
+    /// Run storage operations under a backend-defined lock without rollback.
+    /// The default implementation does not lock.
+    fn transaction<Output>(
+        &self,
+        operation: impl FnOnce(&dyn PersistenceTransport<Error = Self::Error>) -> Output,
+    ) -> Result<Output, Self::Error>
+    where
+        Self: Sized,
+    {
+        Ok(operation(self))
+    }
 }

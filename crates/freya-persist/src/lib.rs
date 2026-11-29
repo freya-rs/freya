@@ -9,7 +9,7 @@
 //!
 //! - `fs`: `PersistLocal` stores files at an explicit path or in the OS config directory.
 //! - `json`: `PersistJson` encodes types implementing Serde's serialize and deserialize traits.
-//! - `fs-watch`: file change notifications, including creation and atomic replacement.
+//! - `fs-watch`: file change notifications, including creation, removal and atomic replacement.
 //! - `radio`: save selected Radio state and merge reloads with channel notifications.
 //!
 //! # Save and load
@@ -37,18 +37,23 @@
 //! # fn main() {}
 //! ```
 //!
-//! Missing data returns `None`. Storage and decoding failures return errors.
+//! `load` and `load_migrated` return `None` for missing data. Storage and decoding failures return errors.
 //! Local writes create parent directories and atomically replace files. Use `PersistLocal::new` for custom paths.
 //!
 //! [`PersistStateExt`] adds `save_state(&state)` and `reload_state(&mut state)` for `State<T>` and `Writable<T>`.
-//! `load_migrated` transforms raw data before decoding without writing it back. Save explicitly to persist a migration.
+//! Reloading missing data replaces the state with its default without writing to storage.
+//!
+//! `load_migrated` checks raw data inside a transport transaction. Return [`Migration::Changed`] to validate and save it.
+//! Return [`Migration::Unchanged`] for current data to avoid rewriting. Missing data is not migrated or saved.
 //!
 //! # Radio and file watching
 //!
 //! With `radio`, `PersistRadioExt::save_radio(station, to)` borrows selected data through `to`.
 //! `reload_radio(station, from)` merges decoded data and returns the channel selected by `from`, or `None` for silence.
 //!
-//! Missing data returns `None`, and failed loads leave state unchanged. Use `reload_radio_migrated` for migrations.
+//! Missing data passes `Stored::default()` to `from`, resetting persisted fields without writing to storage.
+//! Failed loads leave state unchanged. `reload_radio_migrated` migrates existing data and uses defaults for missing data.
+//!
 //! Pass the station and mapper on each call. Different files can save different parts of the same station.
 //!
 //! Change state through Radio. For autosaving, subscribe an effect to a dedicated save channel with `read_channel`.
@@ -57,11 +62,15 @@
 //! `PersistLocal::watch` coalesces pending file notifications without loading data.
 //! Receive events and reload explicitly. Dropping the watcher stops watching.
 //!
+//! Local migrations and saves share a persistent sibling `.lock` file. Migration reads occur after acquiring the lock.
+//! Lock waits block the caller. Locks are advisory, so other writers must cooperate. Custom transports define their own transactions.
+//!
 //! Examples: [application-wide persistence](https://github.com/marc2332/freya/blob/main/examples/state_persisted.rs)
 //! and [per-window persistence](https://github.com/marc2332/freya/blob/main/examples/state_persisted_per_window.rs).
 
 mod error;
 mod format;
+mod migration;
 mod persist;
 mod state;
 mod transport;
@@ -76,6 +85,7 @@ pub mod prelude {
     #[cfg(feature = "radio")]
     pub use crate::PersistRadioExt;
     pub use crate::{
+        Migration,
         Persist,
         PersistStateExt,
         PersistenceError,
@@ -91,6 +101,7 @@ pub use crate::{
         PersistenceMigrationError,
     },
     format::PersistenceFormat,
+    migration::Migration,
     persist::Persist,
     state::PersistStateExt,
     transport::PersistenceTransport,

@@ -11,11 +11,14 @@ pub trait PersistStateExt<Value: 'static> {
     type TransportError: std::error::Error + 'static;
     type FormatError: std::error::Error + 'static;
 
-    /// Replace and notify state after a successful load, returning whether data existed.
+    /// Replace and notify state with stored data, or defaults when storage is missing.
+    /// Returns whether data existed in storage.
     fn reload_state(
         &self,
         state: &mut impl WritableUtils<Value>,
-    ) -> Result<bool, PersistenceError<Self::TransportError, Self::FormatError>>;
+    ) -> Result<bool, PersistenceError<Self::TransportError, Self::FormatError>>
+    where
+        Value: Default;
 
     /// Save state without subscribing to its changes.
     fn save_state(
@@ -35,13 +38,14 @@ where
     fn reload_state(
         &self,
         state: &mut impl WritableUtils<Value>,
-    ) -> Result<bool, PersistenceError<Self::TransportError, Self::FormatError>> {
-        let Some(value) = self.load()? else {
-            return Ok(false);
-        };
-
-        state.set(value);
-        Ok(true)
+    ) -> Result<bool, PersistenceError<Self::TransportError, Self::FormatError>>
+    where
+        Value: Default,
+    {
+        let value = self.load()?;
+        let existed = value.is_some();
+        state.set(value.unwrap_or_default());
+        Ok(existed)
     }
 
     fn save_state(

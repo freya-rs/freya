@@ -51,8 +51,10 @@ fn projected_autosave_and_reload() {
     let mut station = RadioStation::create_global(AppState { count: 0, step: 1 });
     assert_eq!(
         storage.reload_radio(station, AppState::apply_step).unwrap(),
-        None
+        Some(Channel::Reloaded)
     );
+    assert_eq!(station.peek().step, 0);
+    assert!(!path.exists());
 
     let globals = GlobalContexts::register();
     let tasks = globals.insert_context(GlobalTasks::new(Waker::noop().clone()));
@@ -101,18 +103,43 @@ fn projected_autosave_and_reload() {
             .reload_radio_migrated(
                 station,
                 AppState::apply_step,
-                |raw| -> io::Result<serde_json::Value> { Ok(raw["step"].clone()) }
+                |raw| -> io::Result<Migration<serde_json::Value>> {
+                    Ok(Migration::Changed(raw["step"].clone()))
+                }
             )
             .unwrap(),
         Some(Channel::Reloaded)
     );
     tasks.poll();
     assert_eq!((station.peek().count, station.peek().step), (7, 4));
+    assert_eq!(storage.load::<u32>().unwrap(), Some(4));
     assert_eq!(saves.get(), 2);
 
-    fs::write(path, "invalid json").unwrap();
+    fs::write(&path, "invalid json").unwrap();
     assert!(storage.reload_radio(station, AppState::apply_step).is_err());
     assert_eq!((station.peek().count, station.peek().step), (7, 4));
+
+    fs::remove_file(&path).unwrap();
+    assert_eq!(
+        storage
+            .reload_radio_migrated(
+                station,
+                AppState::apply_step,
+                |_| -> io::Result<Migration<serde_json::Value>> {
+                    panic!("missing data does not need migration")
+                },
+            )
+            .unwrap(),
+        Some(Channel::Reloaded)
+    );
+    assert_eq!(
+        storage.reload_radio(station, AppState::apply_step).unwrap(),
+        None
+    );
+    tasks.poll();
+    assert_eq!((station.peek().count, station.peek().step), (7, 0));
+    assert_eq!(saves.get(), 2);
+    assert!(!path.exists());
 
     effect.cancel();
     globals.unregister();

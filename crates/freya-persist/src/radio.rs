@@ -4,6 +4,7 @@ use freya_radio::prelude::{
 };
 
 use crate::{
+    Migration,
     Persist,
     PersistenceError,
     PersistenceFormat,
@@ -25,28 +26,30 @@ pub trait PersistRadioExt<Stored> {
     where
         Channel: RadioChannel<Value>;
 
-    /// Merge stored data and return the channel selected by `from`.
-    /// Returns `None` when storage is missing or `from` chooses silence.
+    /// Merge stored data or defaults when storage is missing, returning the channel selected by `from`.
+    /// Returns `None` when `from` chooses silence.
     fn reload_radio<Value, Channel>(
         &self,
         station: RadioStation<Value, Channel>,
         from: impl FnOnce(&mut Value, Stored) -> Option<Channel>,
     ) -> Result<Option<Channel>, PersistenceError<Self::TransportError, Self::FormatError>>
     where
-        Channel: RadioChannel<Value>;
+        Channel: RadioChannel<Value>,
+        Stored: Default;
 
-    /// Migrate before decoding and merging, leaving storage unchanged until save.
+    /// Migrate and save changed data before merging, using defaults when storage is missing.
     fn reload_radio_migrated<Value, Channel, MigrationError>(
         &self,
         station: RadioStation<Value, Channel>,
         from: impl FnOnce(&mut Value, Stored) -> Option<Channel>,
-        migrate: impl FnOnce(Self::Raw) -> Result<Self::Raw, MigrationError>,
+        migrate: impl FnOnce(Self::Raw) -> Result<Migration<Self::Raw>, MigrationError>,
     ) -> Result<
         Option<Channel>,
         PersistenceMigrationError<Self::TransportError, Self::FormatError, MigrationError>,
     >
     where
         Channel: RadioChannel<Value>,
+        Stored: Default,
         MigrationError: std::error::Error + 'static;
 }
 
@@ -78,10 +81,9 @@ where
     ) -> Result<Option<Channel>, PersistenceError<Self::TransportError, Self::FormatError>>
     where
         Channel: RadioChannel<Value>,
+        Stored: Default,
     {
-        let Some(stored) = self.load()? else {
-            return Ok(None);
-        };
+        let stored = self.load()?.unwrap_or_default();
 
         Ok(station.write_with_channel(|value| from(value, stored)))
     }
@@ -90,18 +92,17 @@ where
         &self,
         mut station: RadioStation<Value, Channel>,
         from: impl FnOnce(&mut Value, Stored) -> Option<Channel>,
-        migrate: impl FnOnce(Self::Raw) -> Result<Self::Raw, MigrationError>,
+        migrate: impl FnOnce(Self::Raw) -> Result<Migration<Self::Raw>, MigrationError>,
     ) -> Result<
         Option<Channel>,
         PersistenceMigrationError<Self::TransportError, Self::FormatError, MigrationError>,
     >
     where
         Channel: RadioChannel<Value>,
+        Stored: Default,
         MigrationError: std::error::Error + 'static,
     {
-        let Some(stored) = self.load_migrated(migrate)? else {
-            return Ok(None);
-        };
+        let stored = self.load_migrated(migrate)?.unwrap_or_default();
 
         Ok(station.write_with_channel(|value| from(value, stored)))
     }
