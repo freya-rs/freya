@@ -7,7 +7,8 @@ use crate::scrollviews::{
     ScrollVector,
 };
 
-const DRAG_THRESHOLD: f64 = 2.0;
+/// Touch movement in logical pixels allowed on either axis before a drag starts.
+const DRAG_THRESHOLD: f64 = 8.0;
 
 #[derive(Clone, Copy, PartialEq)]
 struct Candidate {
@@ -166,7 +167,12 @@ impl TouchDrag {
             return None;
         }
 
-        let from = self.last.peek().unwrap_or(origin);
+        // Start from the slop so the content does not jump.
+        let slop = ScrollVector::splat(DRAG_THRESHOLD);
+        let from = self
+            .last
+            .peek()
+            .unwrap_or_else(|| origin + (coords - origin).clamp(-slop, slop));
         self.last.set_if_modified(Some(coords));
         Some(from - coords)
     }
