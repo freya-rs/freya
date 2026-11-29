@@ -571,8 +571,11 @@ where
         parent_area: &mut AreaOf<Parent>,
         inner_area: &mut AreaOf<Inner>,
         available_area: &mut AreaOf<Available>,
+        // Accumulated sizes in both axis in the Node
         inner_sizes: &mut Size2D,
+        // Whether to cache the measurements of this Node's children
         must_cache_children: bool,
+        // Parent Node is dirty.
         parent_is_dirty: bool,
         parent_phase: Phase,
     ) {
