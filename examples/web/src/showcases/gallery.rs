@@ -175,6 +175,15 @@ demos! {
             }))
     }
 
+    ComboBoxDemo => "ComboBox" {
+        let language = use_state(String::new);
+        let languages = ["Rust", "Ruby", "Python", "TypeScript"].map(String::from).to_vec();
+
+        ComboBox::new(language, languages)
+            .placeholder("Choose or type a language")
+            .width(Size::px(220.))
+    }
+
     MenuDemo => "Menu" {
         let mut selected = use_state(|| 0usize);
 
@@ -440,8 +449,6 @@ demos! {
     }
 
     SvgViewerDemo => "SvgViewer" {
-        let color = use_theme().read().colors.text_primary;
-
         rect()
             .horizontal()
             .spacing(14.)
@@ -454,7 +461,7 @@ demos! {
                 ]
                 .map(|icon| {
                     SvgViewer::new(icon())
-                        .stroke(color)
+                        .theme_stroke()
                         .width(Size::px(28.))
                         .height(Size::px(28.))
                 }),
