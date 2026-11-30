@@ -11,14 +11,19 @@ use accesskit_xplat::WindowEvent as AccessibilityWindowEvent;
 use freya_clipboard::prelude::ClipboardError;
 use freya_components::cache::AssetCacher;
 use freya_core::{
+    damage::Damage,
     integration::*,
     metrics::Metrics,
     prelude::GlobalTasks,
 };
 use freya_engine::prelude::{
+    BlendMode,
     FontCollection,
     FontMgr,
+    Paint,
+    SamplingOptions,
     SkData,
+    SkRect,
     TypefaceFontProvider,
     register_font_typeface,
 };
@@ -82,6 +87,7 @@ use crate::{
     },
     window::{
         AppWindow,
+        KeptFrame,
         frame_interval,
     },
     winit_mappings::{
@@ -328,6 +334,8 @@ impl ApplicationHandler for WinitRenderer {
     #[cfg(target_os = "android")]
     fn destroy_surfaces(&mut self, _active_event_loop: &dyn ActiveEventLoop) {
         for app in self.windows.values_mut() {
+            // The kept frame is a target of the context about to go, let go of it first.
+            app.drop_kept_frame();
             drop(app.driver.take());
         }
     }
@@ -387,6 +395,8 @@ impl ApplicationHandler for WinitRenderer {
                     continue;
                 }
 
+                // The kept frame is a target of the context being replaced, let go of it first.
+                app_window.drop_kept_frame();
                 let (new_driver, new_window) = GraphicsDriver::new(
                     active_event_loop,
                     app_window.window_attributes.clone(),
@@ -543,6 +553,8 @@ impl WinitRenderer {
                     app.process_layout_on_next_render = true;
                     app.tree.layout.reset();
                     app.tree.text_cache.reset();
+                    // Text drawn with the fonts of before is in a kept frame (partial redraw).
+                    app.tree.invalidate_paint();
                     app.window.request_redraw();
                 }
             }
@@ -749,11 +761,26 @@ impl WinitRenderer {
 
     fn update_control_flow(&mut self, event_loop: &dyn ActiveEventLoop) {
         self.process_pending_updates(event_loop);
+        // A window that rests gives back the memory of the frame it kept (see `freya_core::damage`).
+        let now = Instant::now();
+        for app in self.windows.values_mut() {
+            if app
+                .kept_frame_release()
+                .is_some_and(|release| release <= now)
+            {
+                app.drop_kept_frame();
+            }
+        }
         if !matches!(event_loop.control_flow(), ControlFlow::Poll) {
             let deadline = self
                 .windows
                 .values()
                 .filter_map(|app| app.event_buffer.deadline())
+                .chain(
+                    self.windows
+                        .values()
+                        .filter_map(|app| app.kept_frame_release()),
+                )
                 .min();
             event_loop.set_control_flow(match deadline {
                 Some(deadline) => ControlFlow::WaitUntil(deadline),
@@ -1040,6 +1067,9 @@ impl WinitRenderer {
                             PluginHandle::new(&self.proxy),
                         );
 
+                        // Partial redraw, see `freya_core::damage`.
+                        let damage = app.frame_damage(scale_factor);
+
                         let Some(driver) = app.driver.as_mut() else {
                             return;
                         };
@@ -1058,16 +1088,114 @@ impl WinitRenderer {
                                     PluginHandle::new(&self.proxy),
                                 );
 
-                                let render_pipeline = RenderPipeline {
-                                    font_collection: &mut self.font_collection,
-                                    font_manager: &self.font_manager,
-                                    tree: &app.tree,
-                                    canvas: surface.canvas(),
-                                    scale_factor,
-                                    background: app.background,
-                                };
-
-                                render_pipeline.render();
+                                // While the window keeps drawing, the frame is kept in a target of its own and only its damage
+                                // is drawn again; the target goes on the screen whole. A target that cannot be had draws the
+                                // frame whole on the screen.
+                                let kept = damage.and_then(|damage| {
+                                    let (width, height) = (surface.width(), surface.height());
+                                    let fresh = app.kept_frame.as_ref().is_none_or(|kept| {
+                                        (kept.whole.width(), kept.whole.height()) != (width, height)
+                                    });
+                                    if fresh {
+                                        app.kept_frame = surface
+                                            .new_surface_with_dimensions((width, height))
+                                            .map(|whole| KeptFrame { whole, part: None });
+                                    }
+                                    match app.kept_frame.as_mut() {
+                                        Some(kept) => Some((
+                                            kept,
+                                            if fresh { Damage::Everything } else { damage },
+                                        )),
+                                        None => {
+                                            app.paint_memory.forget(&mut app.tree);
+                                            None
+                                        }
+                                    }
+                                });
+                                match kept {
+                                    Some((kept, damage)) => {
+                                        let mut copy = Paint::default();
+                                        copy.set_blend_mode(BlendMode::Src);
+                                        match damage {
+                                            Damage::Nothing => {}
+                                            Damage::Everything => RenderPipeline {
+                                                font_collection: &mut self.font_collection,
+                                                font_manager: &self.font_manager,
+                                                tree: &app.tree,
+                                                canvas: kept.whole.canvas(),
+                                                scale_factor,
+                                                background: app.background,
+                                            }
+                                            .render(),
+                                            Damage::Area(area) => {
+                                                // The damage is drawn on a target of the window's size and only its own
+                                                // rectangle is put in the kept frame (see `RenderPipeline::render_area`).
+                                                if kept.part.is_none() {
+                                                    kept.part =
+                                                        kept.whole.new_surface_with_dimensions((
+                                                            kept.whole.width(),
+                                                            kept.whole.height(),
+                                                        ));
+                                                }
+                                                match kept.part.as_mut() {
+                                                    Some(part) => {
+                                                        RenderPipeline {
+                                                            font_collection: &mut self
+                                                                .font_collection,
+                                                            font_manager: &self.font_manager,
+                                                            tree: &app.tree,
+                                                            canvas: part.canvas(),
+                                                            scale_factor,
+                                                            background: app.background,
+                                                        }
+                                                        .render_area(area, &app.paint_memory);
+                                                        let rect = SkRect::new(
+                                                            area.min_x(),
+                                                            area.min_y(),
+                                                            area.max_x(),
+                                                            area.max_y(),
+                                                        );
+                                                        // A plain copy of pixels: this clip cuts through no rounded clip.
+                                                        let canvas = kept.whole.canvas();
+                                                        let layer = canvas.save();
+                                                        canvas.clip_rect(rect, None, false);
+                                                        part.draw(
+                                                            canvas,
+                                                            (0, 0),
+                                                            SamplingOptions::default(),
+                                                            Some(&copy),
+                                                        );
+                                                        canvas.restore_to_count(layer);
+                                                    }
+                                                    None => RenderPipeline {
+                                                        font_collection: &mut self.font_collection,
+                                                        font_manager: &self.font_manager,
+                                                        tree: &app.tree,
+                                                        canvas: kept.whole.canvas(),
+                                                        scale_factor,
+                                                        background: app.background,
+                                                    }
+                                                    .render(),
+                                                }
+                                            }
+                                        }
+                                        kept.whole.draw(
+                                            surface.canvas(),
+                                            (0, 0),
+                                            SamplingOptions::default(),
+                                            Some(&copy),
+                                        );
+                                    }
+                                    None => RenderPipeline {
+                                        font_collection: &mut self.font_collection,
+                                        font_manager: &self.font_manager,
+                                        tree: &app.tree,
+                                        canvas: surface.canvas(),
+                                        scale_factor,
+                                        background: app.background,
+                                    }
+                                    .render(),
+                                }
 
                                 let cached_assets = app.runner.with_root_context(|| {
                                     AssetCacher::try_get()
@@ -1421,6 +1549,8 @@ impl WinitRenderer {
         }
 
         if needs_recovery && let Some(app) = self.windows.get_mut(&window_id) {
+            // The kept frame is a target of the context about to go, let go of it first.
+            app.drop_kept_frame();
             drop(app.driver.take());
             let driver = GraphicsDriver::recover_reusing_window(
                 event_loop,

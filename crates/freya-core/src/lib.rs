@@ -2,6 +2,7 @@ pub mod accessibility;
 pub mod animation_clock;
 pub mod command;
 pub mod current_context;
+pub mod damage;
 pub mod data;
 pub mod data_transfer;
 pub mod debug;

@@ -15,6 +15,7 @@ use rustc_hash::FxHashMap;
 use torin::prelude::Area;
 
 use crate::{
+    damage::PaintMemory,
     data::EffectState,
     element::{
         ClipContext,
@@ -42,19 +43,8 @@ pub struct RenderPipeline<'a> {
 }
 
 impl RenderPipeline<'_> {
-    fn scale_transformed_area(&self, mut area: Area, scale_node_ids: &[NodeId]) -> Area {
-        for node_id in scale_node_ids {
-            let layout_node = self.tree.layout.get(node_id).unwrap();
-            let effect = self.tree.effect_state.get(node_id).unwrap();
-            let node_area = layout_node.visible_area();
-            let origin = effect.transform_origin.origin(&node_area);
-            let scale = effect.scale.unwrap();
-
-            area = area.translate(-origin.to_vector());
-            area = area.scale(scale.x, scale.y);
-            area = area.translate(origin.to_vector());
-        }
-        area
+    fn scale_transformed_area(&self, area: Area, scale_node_ids: &[NodeId]) -> Area {
+        crate::damage::scale_transformed_area(self.tree, area, scale_node_ids)
     }
 
     fn apply_rotations(&self, effect_state: &EffectState) {
@@ -138,13 +128,29 @@ impl RenderPipeline<'_> {
     }
 
     #[cfg_attr(feature = "hotpath", hotpath::measure)]
-    pub fn render(mut self) {
+    pub fn render(self) {
         self.canvas.clear(self.background);
+        self.render_nodes(None);
+    }
+
+    /// Draw on a canvas the size of the window only the nodes `memory` says may paint in `area`
+    /// (device pixels). Inside `area` the canvas then holds exactly what [`RenderPipeline::render`] would draw there;
+    /// outside it, whatever the nodes drawn left. See `crate::damage`.
+    ///
+    /// Nothing clips the drawing to `area`: a clip rectangle, or a canvas smaller than the window, cut through the
+    /// rounded clips of the nodes and made the GPU backend antialias their corners differently from the whole frame
+    /// (a window corner differed by up to 50 of 255 when the two were compared pixel by pixel).
+    #[cfg_attr(feature = "hotpath", hotpath::measure)]
+    pub fn render_area(self, area: Area, memory: &PaintMemory) {
+        self.canvas.clear(self.background);
+        self.render_nodes(Some((&area, memory)));
+    }
+
+    fn render_nodes(mut self, only: Option<(&Area, &PaintMemory)>) {
         let base_matrix = self.canvas.local_to_device();
 
         let mut clip_areas: FxHashMap<NodeId, Area> = FxHashMap::default();
 
-        // TODO: Use incremental rendering
         for i16 in itertools::sorted(self.tree.layers.keys()) {
             let nodes = self.tree.layers.get(i16).unwrap();
             'rendering: for node_id in nodes {
@@ -158,6 +164,12 @@ impl RenderPipeline<'_> {
                 let element = self.tree.elements.get(node_id).unwrap();
                 if !element.paints_content()
                     && effect_state.is_none_or(|effect| effect.blur.is_none())
+                {
+                    continue 'rendering;
+                }
+
+                if let Some((area, memory)) = only
+                    && !memory.reaches(node_id, area)
                 {
                     continue 'rendering;
                 }

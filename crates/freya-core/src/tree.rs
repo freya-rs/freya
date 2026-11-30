@@ -82,6 +82,13 @@ use crate::{
     tree_layout_adapter::TreeAdapterFreya,
 };
 
+/// The nodes whose drawing changed, and the roots of the subtrees that changed as a whole.
+#[derive(Default)]
+struct PaintChanges {
+    nodes: FxHashSet<NodeId>,
+    subtrees: FxHashSet<NodeId>,
+}
+
 #[derive(Default)]
 pub struct Tree {
     pub parents: FxHashMap<NodeId, NodeId>,
@@ -110,6 +117,10 @@ pub struct Tree {
     pub layers: Layers,
     pub text_cache: TextCache,
     font_size_converter: Option<FontSizeConverter>,
+
+    // What changed in the drawing since a frame last asked, see `crate::damage`. Noted only between two frames that
+    // ask: `None` when nobody does, or when everything is to be drawn again anyway.
+    paint_changes: Option<PaintChanges>,
 
     // Accessibility
     pub accessibility_groups: AccessibilityGroups,
@@ -145,7 +156,26 @@ impl Tree {
             self.font_size_converter = converter;
             self.layout.reset();
             self.text_cache.reset();
+            self.invalidate_paint();
         }
+    }
+
+    /// Everything drawn so far is stale for a reason no mutation tells, such as text shaped with other fonts or at
+    /// another size in boxes that did not move: the next damage is the whole window. See [`crate::damage`].
+    pub fn invalidate_paint(&mut self) {
+        self.paint_changes = None;
+    }
+
+    /// The nodes whose drawing changed since this was last asked, a changed subtree counted node by node; `None`
+    /// when everything has to be drawn again, as it is the first time this is asked. Changes are noted from this
+    /// call until [`Self::invalidate_paint`], so a tree nobody asks notes nothing. See [`crate::damage`].
+    pub(crate) fn take_paint_changes(&mut self) -> Option<FxHashSet<NodeId>> {
+        let PaintChanges {
+            mut nodes,
+            subtrees,
+        } = self.paint_changes.replace(PaintChanges::default())?;
+        nodes.extend(crate::damage::with_descendants(self, subtrees));
+        Some(nodes)
     }
 
     /// Rescale every layout node.
@@ -461,18 +491,24 @@ impl Tree {
                     self.layout.invalidate(node_id);
                 }
 
-                if !needs_render
-                    && (flags.intersects(
-                        DiffModifies::STYLE
-                            | DiffModifies::LAYER
-                            | DiffModifies::EFFECT
-                            | DiffModifies::TEXT_STYLE
-                            | DiffModifies::LAYOUT
-                            | DiffModifies::INNER_LAYOUT
-                            | DiffModifies::REORDER_LAYOUT,
-                    ))
-                {
+                if flags.intersects(
+                    DiffModifies::STYLE
+                        | DiffModifies::LAYER
+                        | DiffModifies::EFFECT
+                        | DiffModifies::TEXT_STYLE
+                        | DiffModifies::LAYOUT
+                        | DiffModifies::INNER_LAYOUT
+                        | DiffModifies::REORDER_LAYOUT,
+                ) {
                     needs_render = true;
+                    // What a partial redraw has to draw again (see `crate::damage`). Children put in another order
+                    // may now cover each other the other way round, so their whole subtree counts.
+                    if let Some(changes) = self.paint_changes.as_mut() {
+                        changes.nodes.insert(node_id);
+                        if flags.contains(DiffModifies::REORDER_LAYOUT) {
+                            changes.subtrees.insert(node_id);
+                        }
+                    }
                 }
 
                 if !needs_accessibility && (flags.intersects(DiffModifies::ACCESSIBILITY)) {
@@ -560,6 +596,18 @@ impl Tree {
                 }
             }
         });
+
+        // A cascade computes the layer, effects or text style of a whole subtree again, and with them how every node
+        // under its root is drawn (see `crate::damage`).
+        if let Some(changes) = self.paint_changes.as_mut() {
+            changes.subtrees.extend(
+                layer_cascades
+                    .iter()
+                    .chain(&effects_cascades)
+                    .chain(&text_style_cascades)
+                    .copied(),
+            );
+        }
 
         hotpath::measure_block!("layer cascade", {
             // Run the layer state

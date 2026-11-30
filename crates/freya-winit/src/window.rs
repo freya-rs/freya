@@ -16,6 +16,10 @@ use freya_components::{
     integration::integration,
 };
 use freya_core::{
+    damage::{
+        Damage,
+        PaintMemory,
+    },
     integration::*,
     prelude::{
         Color,
@@ -98,9 +102,23 @@ use crate::{
 
 pub type RenderCallback = Box<dyn FnOnce(&mut SkiaSurface)>;
 
+/// The frame a window keeps while it keeps drawing frame after frame, see [`freya_core::damage`].
+pub(crate) struct KeptFrame {
+    /// The frame as it is on the screen.
+    pub(crate) whole: SkiaSurface,
+    /// Where a damage is drawn before its rectangle is copied into `whole`, made at the first one. It is kept
+    /// between frames because the graphics context does not reuse a target made from a surface: making one for
+    /// every frame cost about 150 µs a frame when measured.
+    pub(crate) part: Option<SkiaSurface>,
+}
+
 pub struct AppWindow {
     pub(crate) runner: Runner,
     pub(crate) tree: Tree,
+    // Partial redraw, see `freya_core::damage`. While the window keeps drawing frame after frame, the frame is drawn
+    // in `kept_frame` and only its damage is drawn again; the targets are let go once the window rests. They are
+    // targets of the driver's graphics context, so they are declared (and dropped) before the driver.
+    pub(crate) kept_frame: Option<KeptFrame>,
     pub(crate) driver: Option<GraphicsDriver>,
     pub(crate) window: Box<dyn Window>,
     pub(crate) nodes_state: NodesState<NodeId>,
@@ -150,7 +168,17 @@ pub struct AppWindow {
 
     #[cfg(feature = "hotreload")]
     pub(crate) hot_reload_pending: Arc<std::sync::atomic::AtomicBool>,
+
+    // What the kept frame holds, and when the last frame was drawn.
+    pub(crate) paint_memory: PaintMemory,
+    pub(crate) last_frame: Option<Instant>,
 }
+
+/// A frame this soon after the last one is part of a window that keeps drawing (an animation, a scroll), worth
+/// keeping the frame for.
+pub(crate) const KEEPS_DRAWING: Duration = Duration::from_millis(250);
+/// How long a kept frame outlives the last frame drawn before its memory is given back.
+pub(crate) const KEPT_FRAME_RELEASE: Duration = Duration::from_secs(1);
 
 const MIN_CUSTOM_SCALE_FACTOR: f64 = 0.25;
 const MAX_CUSTOM_SCALE_FACTOR: f64 = 5.0;
@@ -583,7 +611,47 @@ impl AppWindow {
 
             #[cfg(feature = "hotreload")]
             hot_reload_pending,
+
+            paint_memory: PaintMemory::default(),
+            kept_frame: None,
+            last_frame: None,
         }
+    }
+
+    /// What the frame about to be drawn has to draw again, `None` when it is drawn whole on the window's own target
+    /// because the window had been resting (see [`freya_core::damage`]).
+    pub(crate) fn frame_damage(&mut self, scale_factor: f64) -> Option<Damage> {
+        let now = Instant::now();
+        let keeps_drawing = self
+            .last_frame
+            .is_some_and(|last| now.duration_since(last) < KEEPS_DRAWING);
+        self.last_frame = Some(now);
+        if !keeps_drawing {
+            self.drop_kept_frame();
+            return None;
+        }
+        let size = self.window.surface_size();
+        Some(self.paint_memory.damage(
+            &mut self.tree,
+            Size2D::new(size.width as f32, size.height as f32),
+            self.background,
+            scale_factor,
+        ))
+    }
+
+    /// Let go of the kept frame and forget what it held: its graphics context is gone, or the window rests. The
+    /// next frame is drawn whole.
+    pub(crate) fn drop_kept_frame(&mut self) {
+        self.kept_frame = None;
+        self.paint_memory.forget(&mut self.tree);
+    }
+
+    /// When the kept frame is to be let go, while there is one.
+    pub(crate) fn kept_frame_release(&self) -> Option<Instant> {
+        self.kept_frame
+            .as_ref()
+            .and(self.last_frame)
+            .map(|last| last + KEPT_FRAME_RELEASE)
     }
 
     /// Resolve the cursor icon from the hovered nodes and update the window cursor if it changed.
