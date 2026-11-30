@@ -82,7 +82,7 @@ hotpath-callgrind = ["hotpath", "hotpath/hotpath-callgrind"]
 hotreload = ["dep:subsecond", "dep:dioxus-devtools"]
 debug-integrity = []
 devtools = ["serde"]
-serde = ["dep:serde", "cursor-icon/serde"]
+serde = ["dep:serde", "accesskit/serde", "cursor-icon/serde"]
 test = []
 
 [[bench]]
