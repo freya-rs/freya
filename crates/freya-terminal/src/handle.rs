@@ -147,10 +147,10 @@ pub(crate) struct TerminalInner {
 
 impl TerminalInner {
     fn invalidate(&self, platform: &PlatformWindow) {
-        platform.send(self.area.map_or(
-            WindowCommand::RequestRedraw,
-            WindowCommand::InvalidateArea,
-        ));
+        platform.send(
+            self.area
+                .map_or(WindowCommand::RequestRedraw, WindowCommand::InvalidateArea),
+        );
     }
 }
 

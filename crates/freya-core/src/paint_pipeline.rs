@@ -1,8 +1,3 @@
-#[cfg(feature = "experimental-incremental-painting")]
-use freya_engine::prelude::{
-    PathBuilder,
-    RenderRecorder,
-};
 use freya_engine::prelude::{
     BlendMode,
     Canvas,
@@ -17,6 +12,11 @@ use freya_engine::prelude::{
     SkPoint,
     SkRect,
     blur,
+};
+#[cfg(feature = "experimental-incremental-painting")]
+use freya_engine::prelude::{
+    PathBuilder,
+    RenderRecorder,
 };
 use torin::prelude::{
     Area,
@@ -339,9 +339,15 @@ impl PaintPipeline<'_> {
 
     fn apply_rotations(tree: &Tree, effect_state: &EffectState, recorder: &mut RenderCanvas<'_>) {
         for node_id in effect_state.rotations.iter() {
-            let Some(layout_node) = tree.layout.get(node_id) else { continue };
-            let Some(effect) = tree.effect_state.get(node_id) else { continue };
-            let Some(rotation) = effect.rotation else { continue };
+            let Some(layout_node) = tree.layout.get(node_id) else {
+                continue;
+            };
+            let Some(effect) = tree.effect_state.get(node_id) else {
+                continue;
+            };
+            let Some(rotation) = effect.rotation else {
+                continue;
+            };
             let origin = effect.transform_origin.origin(&layout_node.visible_area());
             let mut matrix = SkMatrix::new_identity();
             matrix.set_rotate(rotation, Some(SkPoint::new(origin.x, origin.y)));
@@ -351,8 +357,12 @@ impl PaintPipeline<'_> {
 
     fn apply_scales(tree: &Tree, effect_state: &EffectState, recorder: &mut RenderCanvas<'_>) {
         for node_id in effect_state.scales.iter() {
-            let Some(layout_node) = tree.layout.get(node_id) else { continue };
-            let Some(effect) = tree.effect_state.get(node_id) else { continue };
+            let Some(layout_node) = tree.layout.get(node_id) else {
+                continue;
+            };
+            let Some(effect) = tree.effect_state.get(node_id) else {
+                continue;
+            };
             let Some(scale) = effect.scale else { continue };
             let origin = effect.transform_origin.origin(&layout_node.visible_area());
             recorder.translate(origin.x, origin.y);
@@ -371,7 +381,11 @@ impl PaintPipeline<'_> {
         let Some(layout_node) = tree.layout.get(node_id) else {
             return;
         };
-        let Some(effect) = tree.elements.get(node_id).and_then(|element| element.effect()) else {
+        let Some(effect) = tree
+            .elements
+            .get(node_id)
+            .and_then(|element| element.effect())
+        else {
             return;
         };
         let Some(mask) = &effect.mask else { return };

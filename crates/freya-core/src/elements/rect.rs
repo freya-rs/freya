@@ -526,9 +526,13 @@ impl ElementExt for RectElement {
             let size = area.size / scale_factor as f32;
             context.recorder.save();
             if let Some(path) = &path {
-                context.recorder.clip_path(path.clone(), ClipOp::Intersect, true);
+                context
+                    .recorder
+                    .clip_path(path.clone(), ClipOp::Intersect, true);
             } else {
-                context.recorder.clip_rrect(rounded_rect, ClipOp::Intersect, true);
+                context
+                    .recorder
+                    .clip_rrect(rounded_rect, ClipOp::Intersect, true);
             }
             context.recorder.translate(area.min_x(), area.min_y());
             context
