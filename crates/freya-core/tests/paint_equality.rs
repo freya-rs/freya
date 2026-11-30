@@ -38,19 +38,31 @@ impl EqualityTest {
     }
 
     fn step(&mut self, action: impl Fn(&mut TestingRunner)) {
+        self.step_with_rgb_tolerance(0, action);
+    }
+
+    fn step_with_rgb_tolerance(&mut self, tolerance: u8, action: impl Fn(&mut TestingRunner)) {
         action(&mut self.incremental);
         action(&mut self.full);
         let incremental_pixels = self.incremental.render_pixels();
         let full_pixels = self.full.render_pixels();
-        let differing = incremental_pixels
-            .chunks(4)
-            .zip(full_pixels.chunks(4))
-            .filter(|(incremental, full)| incremental != full)
-            .count();
-        assert!(
-            differing == 0,
-            "Incremental and full painting diverged in {differing} pixels"
-        );
+        assert_eq!(incremental_pixels.len(), full_pixels.len());
+        if let Some((index, (incremental, full))) = incremental_pixels
+            .chunks_exact(4)
+            .zip(full_pixels.chunks_exact(4))
+            .enumerate()
+            .find(|(_, (incremental, full))| {
+                incremental[3] != full[3]
+                    || incremental[..3]
+                        .iter()
+                        .zip(&full[..3])
+                        .any(|(incremental, full)| incremental.abs_diff(*full) > tolerance)
+            })
+        {
+            panic!(
+                "Pixel {index} differs beyond RGB tolerance {tolerance}: incremental {incremental:?}, full {full:?}"
+            );
+        }
     }
 }
 
@@ -278,30 +290,36 @@ struct ScrollApp;
 
 impl Component for ScrollApp {
     fn render(&self) -> impl IntoElement {
-        ScrollView::new().children((0..40).map(|i| {
-            rect()
-                .width(Size::px(300.))
-                .height(Size::px(40.))
-                .background(if i % 2 == 0 {
-                    (230, 240, 250)
-                } else {
-                    (40, 50, 60)
-                })
-                .child(label().color((120, 120, 120)).text(format!("Item {i}")))
-        }))
+        ScrollView::new()
+            .auto_hide_scrollbars(false)
+            .children((0..40).map(|i| {
+                rect()
+                    .width(Size::px(300.))
+                    .height(Size::px(40.))
+                    .background(if i % 2 == 0 {
+                        (230, 240, 250)
+                    } else {
+                        (40, 50, 60)
+                    })
+                    .child(label().color((120, 120, 120)).text(format!("Item {i}")))
+            }))
     }
 }
 
 #[test]
 pub fn equality_scroll_wheel_and_scrollbar_drag() {
     let mut test = EqualityTest::new(|| ScrollApp);
-    test.step(|test| test.scroll((250., 250.), (0., -120.)));
-    test.step(|test| test.scroll((250., 250.), (0., -1000.)));
-    test.step(|test| test.scroll((250., 250.), (0., 1000.)));
-    test.step(|test| test.scroll((250., 250.), (0., -200.)));
-    test.step(|test| test.press_cursor((495., 200.)));
-    test.step(|test| test.move_cursor((495., 300.)));
-    test.step(|test| test.release_cursor((495., 300.)));
+    test.incremental.animation_clock().disable();
+    test.full.animation_clock().disable();
+
+    // Skia can round antialiased scrollbar pixels differently under a damage clip.
+    test.step_with_rgb_tolerance(1, |test| test.scroll((250., 250.), (0., -120.)));
+    test.step_with_rgb_tolerance(1, |test| test.scroll((250., 250.), (0., -1000.)));
+    test.step_with_rgb_tolerance(1, |test| test.scroll((250., 250.), (0., 1000.)));
+    test.step_with_rgb_tolerance(1, |test| test.scroll((250., 250.), (0., -200.)));
+    test.step_with_rgb_tolerance(1, |test| test.press_cursor((495., 200.)));
+    test.step_with_rgb_tolerance(1, |test| test.move_cursor((495., 300.)));
+    test.step_with_rgb_tolerance(1, |test| test.release_cursor((495., 300.)));
 }
 
 #[derive(PartialEq)]
