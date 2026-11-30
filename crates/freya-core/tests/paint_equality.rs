@@ -95,7 +95,7 @@ fn area_invalidation_refreshes_previously_empty_drawing() {
         move || Element::Element {
             key: DiffKey::None,
             element: Rc::new(ConditionalDrawing(visible.clone())),
-            elements: Vec::new(),
+            elements: Default::default(),
         }
     });
     runner.sync_and_update();
