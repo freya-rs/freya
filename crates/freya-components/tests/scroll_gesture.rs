@@ -100,12 +100,12 @@ fn android_touch_fling() {
             controller.scroll_to_y(2250.);
             test.sync_and_update();
 
-            test.press_touch((100., 250.));
+            test.press_touch_at((100., 250.));
             for step in 1..=3 {
-                test.move_touch((100., 250. + direction * step as f64 * 10.));
+                test.move_touch_to((100., 250. + direction * step as f64 * 10.));
             }
             let before_release = position(&test, controller).0;
-            test.release_touch((100., 250. + direction * 30.));
+            test.release_touch_at((100., 250. + direction * 30.));
 
             let (rendered, target) = position(&test, controller);
             assert_eq!(rendered, before_release);
@@ -175,9 +175,9 @@ fn setup_buttons(virtualized: bool) -> (TestingRunner, State<usize>, ScrollContr
 fn touch_tap_wobble_presses_without_scrolling() {
     for virtualized in [false, true] {
         let (mut test, presses, controller) = setup_buttons(virtualized);
-        test.press_touch((40., 75.));
-        test.move_touch((42., 70.));
-        test.release_touch((42., 70.));
+        test.press_touch_at((40., 75.));
+        test.move_touch_to((42., 70.));
+        test.release_touch_at((42., 70.));
         assert_eq!(*presses.peek(), 1);
         assert_eq!(position(&test, controller), (0., 0.));
     }
@@ -187,11 +187,11 @@ fn touch_tap_wobble_presses_without_scrolling() {
 fn touch_drag_starts_from_the_slop() {
     for virtualized in [false, true] {
         let (mut test, controller) = setup(virtualized, TargetPlatform::Android);
-        test.press_touch((100., 250.));
-        test.move_touch((100., 240.));
+        test.press_touch_at((100., 250.));
+        test.move_touch_to((100., 240.));
         assert_eq!(position(&test, controller).1, 2.);
-        test.move_touch((100., 200.));
+        test.move_touch_to((100., 200.));
         assert_eq!(position(&test, controller).1, 42.);
-        test.release_touch((100., 200.));
+        test.release_touch_at((100., 200.));
     }
 }

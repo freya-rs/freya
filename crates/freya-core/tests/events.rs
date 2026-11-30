@@ -146,8 +146,8 @@ fn preventing_capture_pointer_up_preserves_other_capture_handlers() {
         1.,
     );
     test.sync_and_update();
-    test.press_touch((15., 15.));
-    test.release_touch((15., 15.));
+    test.press_touch_at((15., 15.));
+    test.release_touch_at((15., 15.));
 
     let mut recorded = events.peek().clone();
     recorded.sort_unstable();

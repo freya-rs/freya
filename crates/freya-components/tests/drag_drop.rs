@@ -74,8 +74,8 @@ pub fn drag_drop_with_mouse() {
 #[test]
 pub fn drag_drop_with_touch() {
     drag_and_drop(
-        TestingRunner::press_touch,
-        TestingRunner::move_touch,
-        TestingRunner::release_touch,
+        TestingRunner::press_touch_at,
+        TestingRunner::move_touch_to,
+        TestingRunner::release_touch_at,
     );
 }

@@ -592,12 +592,8 @@ impl TestingRunner {
         self.release_at(cursor);
     }
 
-    #[deprecated(note = "Use click_at instead")]
-    pub fn click_cursor(&mut self, cursor: impl Into<CursorPoint>) {
-        self.click_at(cursor);
-    }
-
-    pub fn press_touch(&mut self, location: impl Into<CursorPoint>) {
+    /// Starts a touch at the given coordinates.
+    pub fn press_touch_at(&mut self, location: impl Into<CursorPoint>) {
         self.send_event(PlatformEvent::Touch {
             name: TouchEventName::TouchStart,
             location: location.into(),
@@ -608,7 +604,8 @@ impl TestingRunner {
         self.sync_and_update();
     }
 
-    pub fn move_touch(&mut self, location: impl Into<CursorPoint>) {
+    /// Moves the touch to the given coordinates.
+    pub fn move_touch_to(&mut self, location: impl Into<CursorPoint>) {
         self.send_event(PlatformEvent::Touch {
             name: TouchEventName::TouchMove,
             location: location.into(),
@@ -619,7 +616,8 @@ impl TestingRunner {
         self.sync_and_update();
     }
 
-    pub fn release_touch(&mut self, location: impl Into<CursorPoint>) {
+    /// Ends the touch at the given coordinates.
+    pub fn release_touch_at(&mut self, location: impl Into<CursorPoint>) {
         self.send_event(PlatformEvent::Touch {
             name: TouchEventName::TouchEnd,
             location: location.into(),

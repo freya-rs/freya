@@ -41,10 +41,10 @@ fn scroll_drag_only_cancels_press_when_content_overflows() {
         );
         test.sync_and_update();
 
-        test.press_touch((40., 80.));
-        test.move_touch((40., 50.));
+        test.press_touch_at((40., 80.));
+        test.move_touch_to((40., 50.));
         assert_eq!(test.run_in(|| controller.position().y) > 0., length > 1);
-        test.release_touch((40., 50.));
+        test.release_touch_at((40., 50.));
         assert_eq!(*presses.peek(), usize::from(length == 1));
     }
 }
@@ -161,9 +161,9 @@ fn nested_scroll_drag_ownership() {
                 moved.signum() * (moved.abs() - 8).max(0)
             };
             let press = (400., 350. - page_start as f64);
-            test.press_touch(press);
+            test.press_touch_at(press);
             for step in 1..=3 {
-                test.move_touch((
+                test.move_touch_to((
                     press.0 + movement.0 * step as f64,
                     press.1 + movement.1 * step as f64,
                 ));
@@ -188,7 +188,7 @@ fn nested_scroll_drag_ownership() {
                     )
                 );
             }
-            test.release_touch((press.0 + movement.0 * 3., press.1 + movement.1 * 3.));
+            test.release_touch_at((press.0 + movement.0 * 3., press.1 + movement.1 * 3.));
 
             test.run_in(|| {
                 page.stop();
@@ -199,14 +199,14 @@ fn nested_scroll_drag_ownership() {
             // Start a new drag outside the inner view.
             let inner_before = position(&test, inner);
             let page_before = position(&test, page);
-            test.press_touch((400., 450.));
-            test.move_touch((370., 450.));
+            test.press_touch_at((400., 450.));
+            test.move_touch_to((370., 450.));
             assert_eq!(position(&test, inner), inner_before);
             assert_eq!(position(&test, page).0, page_before.0);
-            test.move_touch((370., 420.));
+            test.move_touch_to((370., 420.));
             assert_eq!(position(&test, inner), inner_before);
             assert_eq!(position(&test, page).1, page_before.1 + 30 - 8);
-            test.release_touch((370., 420.));
+            test.release_touch_at((370., 420.));
         }
     }
 }
@@ -593,9 +593,9 @@ pub fn scroll_view_drag_scrolling() {
     assert!(!content[3].is_visible());
 
     // Simulate a touch drag: press down on content, drag upward (scroll down)
-    test.press_touch((100., 400.));
-    test.move_touch((100., 100.));
-    test.release_touch((100., 100.));
+    test.press_touch_at((100., 400.));
+    test.move_touch_to((100., 100.));
+    test.release_touch_at((100., 100.));
 
     // After dragging 300px upward, first item should be hidden and last visible
     assert!(!content[0].is_visible());
@@ -620,9 +620,9 @@ pub fn scroll_view_drag_scrolling_release_stops() {
     let content = scrollview.children()[0].children()[0].children();
 
     // Drag down a small amount, then release
-    test.press_touch((100., 300.));
-    test.move_touch((100., 200.));
-    test.release_touch((100., 200.));
+    test.press_touch_at((100., 300.));
+    test.move_touch_to((100., 200.));
+    test.release_touch_at((100., 200.));
 
     // Scrolled 100px: all four items partially in view since content is 800px, viewport 500px
     assert!(content[0].is_visible());
@@ -631,7 +631,7 @@ pub fn scroll_view_drag_scrolling_release_stops() {
     assert!(!content[3].is_visible());
 
     // Move touch further after releasing, should NOT scroll further
-    test.move_touch((100., 50.));
+    test.move_touch_to((100., 50.));
 
     // Visibility should remain unchanged since drag ended on release
     assert!(content[0].is_visible());
@@ -663,9 +663,9 @@ pub fn scroll_view_drag_scrolling_horizontal() {
     assert!(!content[3].is_visible());
 
     // Drag left (scroll right) by 300px
-    test.press_touch((400., 100.));
-    test.move_touch((100., 100.));
-    test.release_touch((100., 100.));
+    test.press_touch_at((400., 100.));
+    test.move_touch_to((100., 100.));
+    test.release_touch_at((100., 100.));
 
     // After dragging 300px, first item hidden, last item visible
     assert!(!content[0].is_visible());
