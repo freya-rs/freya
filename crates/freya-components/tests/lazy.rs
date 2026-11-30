@@ -1,4 +1,5 @@
 use freya::prelude::*;
+use freya_core::elements::label::LabelElement;
 use freya_testing::prelude::*;
 
 fn lazy_app(keep_rendered: bool) -> impl IntoElement {
@@ -14,7 +15,8 @@ fn lazy_app(keep_rendered: bool) -> impl IntoElement {
 }
 
 fn is_rendered(test: &TestingRunner) -> bool {
-    test.find(|_, element| Label::try_downcast(element))
+    test.query(&find::element_type::<LabelElement>())
+        .first()
         .is_some()
 }
 

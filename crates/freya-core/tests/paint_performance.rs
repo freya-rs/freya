@@ -26,7 +26,10 @@ use freya_engine::prelude::{
     SkData,
     SkImage,
 };
-use freya_testing::TestingRunner;
+use freya_testing::{
+    TestingRunner,
+    find,
+};
 
 const ITERATIONS: usize = if cfg!(feature = "hotpath-callgrind") {
     10
@@ -363,22 +366,21 @@ impl PaintingWorkload {
     }
 
     fn buttons(&self) -> Vec<(f64, f64)> {
-        self.runner.find_many(|node, element| {
-            Rect::try_downcast(element)
-                .filter(|rect| {
-                    rect.accessibility.builder.role() == AccessibilityRole::Button
-                        && node.is_visible()
-                })
-                .map(|_| {
-                    let center = node.layout().visible_area().center();
-                    (f64::from(center.x), f64::from(center.y))
-                })
-        })
+        self.runner
+            .query(&find::role(AccessibilityRole::Button))
+            .all()
+            .into_iter()
+            .filter(|node| node.is_visible())
+            .map(|node| {
+                let center = node.layout().visible_area().center();
+                (f64::from(center.x), f64::from(center.y))
+            })
+            .collect()
     }
 }
 
 fn mount(app: impl Into<AppComponent>) -> (PaintingWorkload, Rc<Cell<usize>>) {
-    let (mut runner, count) = TestingRunner::new(
+    let (mut test, count) = TestingRunner::new(
         app,
         (900., 600.).into(),
         |runner| {
@@ -387,9 +389,9 @@ fn mount(app: impl Into<AppComponent>) -> (PaintingWorkload, Rc<Cell<usize>>) {
         },
         1.,
     );
-    runner.animation_clock().disable();
-    runner.render_to_surface();
-    (PaintingWorkload { runner }, count)
+    test.animation_clock().disable();
+    test.render_to_surface();
+    (PaintingWorkload { runner: test }, count)
 }
 
 #[cfg_attr(feature = "hotpath", hotpath::measure)]
@@ -399,7 +401,7 @@ fn small_ui() {
     assert_eq!(targets.len(), 2);
 
     workload.run(timings!("small-ui"), |runner, iteration| {
-        runner.click_cursor(targets[iteration % targets.len()]);
+        runner.click_at(targets[iteration % targets.len()]);
     });
     assert_eq!(count.get(), ITERATIONS);
 }
@@ -411,14 +413,14 @@ fn medium_ui() {
     assert_eq!(targets.len(), 12);
 
     workload.run(timings!("medium-ui"), |runner, iteration| {
-        runner.click_cursor(targets[iteration % targets.len()]);
+        runner.click_at(targets[iteration % targets.len()]);
     });
     assert_eq!(count.get(), ITERATIONS);
 }
 
 #[cfg_attr(feature = "hotpath", hotpath::measure)]
 fn large_switches() {
-    let (mut runner, count) = TestingRunner::new(
+    let (mut test, count) = TestingRunner::new(
         switches_app,
         (COLUMNS as f32 * CELL_WIDTH, ROWS as f32 * CELL_HEIGHT).into(),
         |runner| {
@@ -427,13 +429,13 @@ fn large_switches() {
         },
         1.,
     );
-    runner.animation_clock().disable();
-    runner.render_to_surface();
-    let mut workload = PaintingWorkload { runner };
+    test.animation_clock().disable();
+    test.render_to_surface();
+    let mut workload = PaintingWorkload { runner: test };
 
     workload.run(timings!("large-switches"), |runner, iteration| {
         let index = 1 + iteration * 17 % (COLUMNS * ROWS - 1);
-        runner.click_cursor((
+        runner.click_at((
             (index % COLUMNS) as f64 * f64::from(CELL_WIDTH) + 24.,
             (index / COLUMNS) as f64 * f64::from(CELL_HEIGHT) + 14.,
         ));
@@ -445,7 +447,7 @@ fn large_switches() {
 fn images_medium() {
     let bytes = Bytes::from_static(include_bytes!("../../../examples/rust_logo.png"));
     let image = SkImage::from_encoded(SkData::new_copy(&bytes)).expect("Image must decode");
-    let (mut runner, count) = TestingRunner::new(
+    let (mut test, count) = TestingRunner::new(
         images_app,
         (900., 600.).into(),
         |runner| {
@@ -455,11 +457,11 @@ fn images_medium() {
         },
         1.,
     );
-    runner.render_to_surface();
-    runner.move_cursor((-10., -10.));
-    runner.render_to_surface();
+    test.render_to_surface();
+    test.move_cursor((-10., -10.));
+    test.render_to_surface();
     count.set(0);
-    let mut workload = PaintingWorkload { runner };
+    let mut workload = PaintingWorkload { runner: test };
 
     workload.run(timings!("images-medium"), |runner, iteration| {
         let index = iteration % 10;
@@ -481,7 +483,7 @@ fn medium_text() {
         }))
     });
     workload.run(timings!("medium-text"), |runner, _| {
-        runner.click_cursor((100., 40.))
+        runner.click_at((100., 40.))
     });
     assert_eq!(count.get(), ITERATIONS);
 }
@@ -496,7 +498,7 @@ fn large_text() {
         }))
     });
     workload.run(timings!("large-text"), |runner, _| {
-        runner.click_cursor((100., 40.))
+        runner.click_at((100., 40.))
     });
     assert_eq!(count.get(), ITERATIONS);
 }
@@ -508,7 +510,7 @@ fn medium_code_editor_typing() {
         .collect::<String>();
     let source = format!("// Typing here\n{source}");
     let initial_length = source.chars().count();
-    let (mut runner, editor) = TestingRunner::new(
+    let (mut test, editor) = TestingRunner::new(
         editor_app,
         (900., 600.).into(),
         |runner| {
@@ -525,11 +527,11 @@ fn medium_code_editor_typing() {
         },
         1.,
     );
-    runner.animation_clock().disable();
-    runner.sync_and_update();
-    runner.press_key(Key::Named(NamedKey::End));
-    runner.render_to_surface();
-    let mut workload = PaintingWorkload { runner };
+    test.animation_clock().disable();
+    test.sync_and_update();
+    test.press_key(Key::Named(NamedKey::End));
+    test.render_to_surface();
+    let mut workload = PaintingWorkload { runner: test };
 
     workload.run(timings!("medium-code-editor-typing"), |runner, _| {
         runner.write_text("x")
@@ -564,7 +566,7 @@ fn medium_virtualscrolling() {
 
 #[cfg_attr(feature = "hotpath", hotpath::measure)]
 fn medium_animation() {
-    let (mut runner, changed) = TestingRunner::new(
+    let (mut test, changed) = TestingRunner::new(
         animation_app,
         (900., 600.).into(),
         |runner| {
@@ -574,9 +576,9 @@ fn medium_animation() {
         1.,
     );
     #[cfg(feature = "hotpath-callgrind")]
-    runner.animation_clock().disable();
-    runner.render_to_surface();
-    let mut workload = PaintingWorkload { runner };
+    test.animation_clock().disable();
+    test.render_to_surface();
+    let mut workload = PaintingWorkload { runner: test };
 
     workload.run_with_interval(
         timings!("medium-animation"),

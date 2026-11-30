@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use freya::prelude::*;
+use freya_core::elements::label::LabelElement;
 use freya_testing::prelude::*;
 
 #[test]
@@ -223,11 +224,11 @@ fn scroll_view_auto_hide_scrollbars() {
                 .child(rect().width(Size::px(1000.)).height(Size::px(1000.)))
         });
         test.sync_and_update();
-        let scrollbars = test.find_many(|node, element| {
-            Rect::try_downcast(element)
-                .filter(|rect| rect.relative_layer == 999.into())
-                .map(|_| node)
-        });
+        let scrollbars = test
+            .query(&find::predicate("scrollbar layer", |_, element| {
+                Rect::try_downcast(element).is_some_and(|rect| rect.relative_layer == 999.into())
+            }))
+            .all();
         assert_eq!(scrollbars.len(), 2);
         for scrollbar in &scrollbars {
             assert!(scrollbar.layout().area.width() > 0.);
@@ -267,11 +268,11 @@ fn scroll_view_mixed_auto_hide_scrollbars() {
 
     let mut test = launch_test(app);
     test.sync_and_update();
-    let scrollbars = test.find_many(|node, element| {
-        Rect::try_downcast(element)
-            .filter(|rect| rect.relative_layer == 999.into())
-            .map(|_| node)
-    });
+    let scrollbars = test
+        .query(&find::predicate("scrollbar layer", |_, element| {
+            Rect::try_downcast(element).is_some_and(|rect| rect.relative_layer == 999.into())
+        }))
+        .all();
     assert_eq!(scrollbars.len(), 2);
     test.move_cursor((495., 20.));
     test.sync_and_update();
@@ -310,13 +311,7 @@ pub fn scroll_view_wheel() {
     }
 
     let mut test = launch_test(scroll_view_wheel_app);
-    let scrollview = test
-        .find(|node, element| {
-            Rect::try_downcast(element)
-                .filter(|rect| rect.accessibility.builder.role() == AccessibilityRole::ScrollView)
-                .map(move |_| node)
-        })
-        .unwrap();
+    let scrollview = test.query(&find::role(AccessibilityRole::ScrollView)).get();
     let content = scrollview.children()[0].children()[0].children();
 
     // Only the first three items are visible
@@ -347,13 +342,7 @@ pub fn scroll_view_smooth_scrolling() {
     }
 
     let mut test = launch_test(scroll_view_smooth_scrolling_app);
-    let scrollview = test
-        .find(|node, element| {
-            Rect::try_downcast(element)
-                .filter(|rect| rect.accessibility.builder.role() == AccessibilityRole::ScrollView)
-                .map(move |_| node)
-        })
-        .unwrap();
+    let scrollview = test.query(&find::role(AccessibilityRole::ScrollView)).get();
     let content = scrollview.children()[0].children()[0].children();
 
     test.send_event(PlatformEvent::Wheel {
@@ -403,7 +392,9 @@ pub fn scroll_view_hover_updates_on_scroll() {
     let mut test = launch_test(scroll_view_hover_app);
 
     let hovered_label = |test: &TestingRunner| {
-        test.find(|_, element| Label::try_downcast(element).map(|label| label.text.to_string()))
+        test.query(&find::element_type::<LabelElement>())
+            .first()
+            .and_then(|node| node.text())
             .unwrap()
     };
 
@@ -430,13 +421,7 @@ pub fn scroll_view_scrollbar() {
 
     let mut test = launch_test(scroll_view_scrollbar_app);
     test.animation_clock().disable();
-    let scrollview = test
-        .find(|node, element| {
-            Rect::try_downcast(element)
-                .filter(|rect| rect.accessibility.builder.role() == AccessibilityRole::ScrollView)
-                .map(move |_| node)
-        })
-        .unwrap();
+    let scrollview = test.query(&find::role(AccessibilityRole::ScrollView)).get();
     let content = scrollview.children()[0].children()[0].children();
 
     // Only the first three items are visible
@@ -449,11 +434,11 @@ pub fn scroll_view_scrollbar() {
     // Simulate the user dragging the scrollbar
     test.move_cursor((495., 20.));
     test.sync_and_update();
-    test.press_cursor((495., 20.));
+    test.press_at((495., 20.));
     test.sync_and_update();
     test.move_cursor((495., 320.));
     test.sync_and_update();
-    test.release_cursor((495., 320.));
+    test.release_at((495., 320.));
     test.sync_and_update();
 
     // Only the last three items are visible
@@ -545,9 +530,9 @@ fn scroll_views_page_and_jump_along_the_scrollable_axis() {
             test.sync_and_update();
 
             let thumb = if horizontal { (20., 195.) } else { (295., 20.) };
-            test.press_cursor(thumb);
+            test.press_at(thumb);
             test.move_cursor(thumb);
-            test.release_cursor(thumb);
+            test.release_at(thumb);
 
             let (arrow, line, page) = if horizontal {
                 (NamedKey::ArrowRight, 60., 300.)
@@ -598,13 +583,7 @@ pub fn scroll_view_drag_scrolling() {
     }
 
     let mut test = launch_test(scroll_view_drag_scrolling_app);
-    let scrollview = test
-        .find(|node, element| {
-            Rect::try_downcast(element)
-                .filter(|rect| rect.accessibility.builder.role() == AccessibilityRole::ScrollView)
-                .map(move |_| node)
-        })
-        .unwrap();
+    let scrollview = test.query(&find::role(AccessibilityRole::ScrollView)).get();
     let content = scrollview.children()[0].children()[0].children();
 
     // Initial state: first three items visible
@@ -637,13 +616,7 @@ pub fn scroll_view_drag_scrolling_release_stops() {
     }
 
     let mut test = launch_test(scroll_view_drag_release_app);
-    let scrollview = test
-        .find(|node, element| {
-            Rect::try_downcast(element)
-                .filter(|rect| rect.accessibility.builder.role() == AccessibilityRole::ScrollView)
-                .map(move |_| node)
-        })
-        .unwrap();
+    let scrollview = test.query(&find::role(AccessibilityRole::ScrollView)).get();
     let content = scrollview.children()[0].children()[0].children();
 
     // Drag down a small amount, then release
@@ -680,13 +653,7 @@ pub fn scroll_view_drag_scrolling_horizontal() {
     }
 
     let mut test = launch_test(scroll_view_drag_horizontal_app);
-    let scrollview = test
-        .find(|node, element| {
-            Rect::try_downcast(element)
-                .filter(|rect| rect.accessibility.builder.role() == AccessibilityRole::ScrollView)
-                .map(move |_| node)
-        })
-        .unwrap();
+    let scrollview = test.query(&find::role(AccessibilityRole::ScrollView)).get();
     let content = scrollview.children()[0].children()[0].children();
 
     // Initial state: first three items visible (viewport 500px wide, items 200px each)
@@ -729,13 +696,7 @@ pub fn scroll_view_scrollbar_smaller_than_thumb() {
     test.scroll((100., 24.), (0., -20.));
     test.sync_and_update();
 
-    let scrollview = test
-        .find(|node, element| {
-            Rect::try_downcast(element)
-                .filter(|rect| rect.accessibility.builder.role() == AccessibilityRole::ScrollView)
-                .map(move |_| node)
-        })
-        .unwrap();
+    let scrollview = test.query(&find::role(AccessibilityRole::ScrollView)).get();
     let scrolled_before = scrollview.children()[0].children()[0].children()[0]
         .layout()
         .area
@@ -743,11 +704,11 @@ pub fn scroll_view_scrollbar_smaller_than_thumb() {
 
     test.move_cursor((192., 5.));
     test.sync_and_update();
-    test.press_cursor((192., 5.));
+    test.press_at((192., 5.));
     test.sync_and_update();
     test.move_cursor((192., 30.));
     test.sync_and_update();
-    test.release_cursor((192., 30.));
+    test.release_at((192., 30.));
     test.sync_and_update();
 
     let scrolled_after = scrollview.children()[0].children()[0].children()[0]

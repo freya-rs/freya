@@ -318,7 +318,7 @@ fn stacked_event_handlers() {
         1.,
     );
     test.sync_and_update();
-    test.click_cursor((15., 15.));
+    test.click_at((15., 15.));
     assert_eq!(&*calls.peek(), &["first", "second", "press"]);
 }
 
@@ -343,7 +343,7 @@ fn stacked_handler_clone_does_not_change_original() {
         1.,
     );
     test.sync_and_update();
-    test.click_cursor((15., 15.));
+    test.click_at((15., 15.));
     assert_eq!(&*calls.peek(), &["original", "stacked"]);
 }
 
@@ -371,7 +371,7 @@ fn stacked_handlers_share_default_prevention() {
         1.,
     );
     test.sync_and_update();
-    test.click_cursor((15., 15.));
+    test.click_at((15., 15.));
     assert_eq!(&*calls.peek(), &["stacked"]);
 }
 
@@ -416,8 +416,8 @@ fn stop_stack_skips_remaining_handlers_but_preserves_bubbling() {
         1.,
     );
     test.sync_and_update();
-    test.click_cursor((15., 15.));
-    test.click_cursor((15., 15.));
+    test.click_at((15., 15.));
+    test.click_at((15., 15.));
     assert_eq!(
         &*calls.peek(),
         &[
@@ -584,11 +584,11 @@ fn text_blocks_events_to_lower_layers() {
     test.sync_and_update();
 
     // Clicking over the text only reaches the button, not the rect behind it
-    test.click_cursor((5., 5.));
+    test.click_at((5., 5.));
     assert_eq!(*counters.0.peek(), (1, 0));
 
     // Clicking away from the button reaches the rect behind it
-    test.click_cursor((200., 200.));
+    test.click_at((200., 200.));
     assert_eq!(*counters.0.peek(), (1, 1));
 }
 

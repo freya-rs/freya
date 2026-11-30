@@ -1,4 +1,5 @@
 use freya::prelude::*;
+use freya_core::elements::label::LabelElement;
 use freya_testing::prelude::*;
 
 #[test]
@@ -19,7 +20,7 @@ pub fn menu_basic_render() {
     test.sync_and_update();
 
     // Find all menu button labels
-    let labels = test.find_many(|node, element| Label::try_downcast(element).map(|_| node));
+    let labels = test.query(&find::element_type::<LabelElement>()).all();
 
     assert_eq!(labels.len(), 3);
     assert_eq!(
@@ -60,12 +61,8 @@ pub fn menu_button_click() {
     test.sync_and_update();
 
     let status_label = test
-        .find(|node, element| {
-            Label::try_downcast(element)
-                .filter(|l| l.text.starts_with("Clicked:"))
-                .map(|_| node)
-        })
-        .unwrap();
+        .query(&find::text_matching(|text| text.starts_with("Clicked:")))
+        .get();
 
     assert_eq!(
         Label::try_downcast(&*status_label.element()).unwrap().text,
@@ -73,15 +70,11 @@ pub fn menu_button_click() {
     );
 
     // Click the "Open" button
-    test.click_cursor((50.0, 35.0));
+    test.click_at((50.0, 35.0));
 
     let status_label = test
-        .find(|node, element| {
-            Label::try_downcast(element)
-                .filter(|l| l.text.starts_with("Clicked:"))
-                .map(|_| node)
-        })
-        .unwrap();
+        .query(&find::text_matching(|text| text.starts_with("Clicked:")))
+        .get();
 
     assert_eq!(
         Label::try_downcast(&*status_label.element()).unwrap().text,
@@ -107,12 +100,8 @@ pub fn menu_close_on_global_click() {
     test.sync_and_update();
 
     let status_label = test
-        .find(|node, element| {
-            Label::try_downcast(element)
-                .filter(|l| l.text.starts_with("Menu Open:"))
-                .map(|_| node)
-        })
-        .unwrap();
+        .query(&find::text_matching(|text| text.starts_with("Menu Open:")))
+        .get();
 
     assert_eq!(
         Label::try_downcast(&*status_label.element()).unwrap().text,
@@ -122,18 +111,14 @@ pub fn menu_close_on_global_click() {
     // Click outside the menu (global mouse up should close it)
     test.move_cursor((400.0, 400.0));
     test.sync_and_update();
-    test.press_cursor((400.0, 400.0));
+    test.press_at((400.0, 400.0));
     test.sync_and_update();
-    test.release_cursor((400.0, 400.0));
+    test.release_at((400.0, 400.0));
     test.sync_and_update();
 
     let status_label = test
-        .find(|node, element| {
-            Label::try_downcast(element)
-                .filter(|l| l.text.starts_with("Menu Open:"))
-                .map(|_| node)
-        })
-        .unwrap();
+        .query(&find::text_matching(|text| text.starts_with("Menu Open:")))
+        .get();
 
     assert_eq!(
         Label::try_downcast(&*status_label.element()).unwrap().text,
@@ -164,7 +149,7 @@ pub fn menu_with_submenu() {
     test.sync_and_update();
 
     // Initially, submenu items should not be visible
-    let labels = test.find_many(|node, element| Label::try_downcast(element).map(|_| node));
+    let labels = test.query(&find::element_type::<LabelElement>()).all();
 
     let label_texts: Vec<String> = labels
         .iter()
@@ -184,7 +169,7 @@ pub fn menu_with_submenu() {
     test.sync_and_update();
 
     // Now submenu items should be visible
-    let labels = test.find_many(|node, element| Label::try_downcast(element).map(|_| node));
+    let labels = test.query(&find::element_type::<LabelElement>()).all();
 
     let label_texts: Vec<String> = labels
         .iter()
@@ -199,7 +184,7 @@ pub fn menu_with_submenu() {
     test.sync_and_update();
 
     // Submenu items should disappear
-    let labels = test.find_many(|node, element| Label::try_downcast(element).map(|_| node));
+    let labels = test.query(&find::element_type::<LabelElement>()).all();
 
     let label_texts: Vec<String> = labels
         .iter()
@@ -237,7 +222,7 @@ pub fn menu_nested_submenus() {
     test.sync_and_update();
 
     // Initially, only "Options" should be visible
-    let labels = test.find_many(|node, element| Label::try_downcast(element).map(|_| node));
+    let labels = test.query(&find::element_type::<LabelElement>()).all();
 
     let label_texts: Vec<String> = labels
         .iter()
@@ -252,7 +237,7 @@ pub fn menu_nested_submenus() {
     test.move_cursor((15.0, 15.0));
     test.sync_and_update();
 
-    let labels = test.find_many(|node, element| Label::try_downcast(element).map(|_| node));
+    let labels = test.query(&find::element_type::<LabelElement>()).all();
 
     let label_texts: Vec<String> = labels
         .iter()
@@ -268,7 +253,7 @@ pub fn menu_nested_submenus() {
     test.move_cursor((150.0, 60.0));
     test.sync_and_update();
 
-    let labels = test.find_many(|node, element| Label::try_downcast(element).map(|_| node));
+    let labels = test.query(&find::element_type::<LabelElement>()).all();
 
     let label_texts: Vec<String> = labels
         .iter()
@@ -282,7 +267,7 @@ pub fn menu_nested_submenus() {
     test.move_cursor((150.0, 20.0));
     test.sync_and_update();
 
-    let labels = test.find_many(|node, element| Label::try_downcast(element).map(|_| node));
+    let labels = test.query(&find::element_type::<LabelElement>()).all();
 
     let label_texts: Vec<String> = labels
         .iter()
@@ -299,7 +284,7 @@ pub fn menu_nested_submenus() {
     test.move_cursor((20.0, 50.0));
     test.sync_and_update();
 
-    let labels = test.find_many(|node, element| Label::try_downcast(element).map(|_| node));
+    let labels = test.query(&find::element_type::<LabelElement>()).all();
 
     let label_texts: Vec<String> = labels
         .iter()
@@ -323,7 +308,7 @@ pub fn menu_container_standalone() {
     let mut test = launch_test(menu_app);
     test.sync_and_update();
 
-    let labels = test.find_many(|node, element| Label::try_downcast(element).map(|_| node));
+    let labels = test.query(&find::element_type::<LabelElement>()).all();
 
     assert_eq!(labels.len(), 3);
     assert_eq!(

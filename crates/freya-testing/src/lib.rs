@@ -3,37 +3,41 @@
 //! Simulate your app execution in a headless environment.
 //!
 //! Use [launch_test] or [TestingRunner] to instantiate a headless testing runner.
+//! Use [TestingRunner::query] for the whole app or [TestingNode::query] for descendants.
+//! [TestingQuery::get] requires one match. [TestingQuery::find] also allows no matches.
+//! Use [TestingQuery::count] or [TestingQuery::all] when multiple matches are expected.
+//! Use [TestingRunner::wait_until] to wait for an asynchronous UI change without a fixed delay.
 //!
 //! # Examples
 //!
 //! Basic usage:
 //!
 //! ```rust,no_run
-//! use freya::prelude::*;
-//! use freya_testing::TestingRunner;
+//! use freya::prelude::Button;
+//! use freya_testing::prelude::*;
 //!
 //! fn app() -> impl IntoElement {
-//!     let mut state = use_consume::<State<i32>>();
-//!     rect().on_press(move |_| *state.write() += 1)
+//!     let mut count = use_state(|| 0);
+//!     let on_press = move |_: Event<PressEventData>| *count.write() += 1;
+//!     Button::new()
+//!         .on_press(on_press)
+//!         .child(format!("Count: {}", count.read()))
 //! }
 //!
-//! fn main() {
-//!     let (mut test, state) = TestingRunner::new(
-//!         app,
-//!         (300., 300.).into(),
-//!         |runner| runner.provide_root_context(|| State::create(0)),
-//!         1.,
-//!     );
-//!     test.sync_and_update();
-//!     // Simulate a mouse click
-//!     test.click_cursor((15., 15.));
-//!     assert_eq!(*state.peek(), 1);
-//! }
+//! let mut test = launch_test(app);
+//! let button = find::role(AccessibilityRole::Button);
+//! let button_node = test.query(&button).get();
+//! assert_eq!(button_node.query(&find::text("Count: 0")).count(), 1);
+//! test.click(&button);
+//! assert_eq!(test.query(&find::text("Count: 1")).count(), 1);
 //! ```
 //!
-//! For a runnable example see `examples/testing_events.rs` in the repository.
+//! For a runnable example see `examples/feature_testing.rs` in the repository.
+
+mod query;
 
 use std::{
+    any::Any,
     borrow::Cow,
     cell::RefCell,
     collections::HashMap,
@@ -81,6 +85,12 @@ use torin::prelude::{
     Size2D,
 };
 
+pub use crate::query::{
+    Selector,
+    TestingQuery,
+    find,
+};
+
 pub mod prelude {
     pub use freya_core::{
         events::platform::*,
@@ -88,7 +98,11 @@ pub mod prelude {
     };
 
     pub use crate::{
+        Selector,
+        TestingNode,
+        TestingQuery,
         TestingRunner,
+        find,
         launch_test,
     };
 }
@@ -436,6 +450,37 @@ impl TestingRunner {
         }
     }
 
+    /// Pumps pending tasks, events, layout, and animation ticks until `condition` returns `true`.
+    /// A zero timeout checks the current UI without pumping it.
+    ///
+    /// # Panics
+    /// Panics if the condition is still false at the timeout.
+    #[track_caller]
+    pub fn wait_until(&mut self, timeout: Duration, mut condition: impl FnMut(&Self) -> bool) {
+        let started = Instant::now();
+        if condition(self) {
+            return;
+        }
+
+        if !timeout.is_zero() {
+            loop {
+                self.ticker_sender.notify();
+                self.handle_events_immediately();
+                self.sync_and_update();
+                if condition(self) {
+                    return;
+                }
+                let remaining = timeout.saturating_sub(started.elapsed());
+                if remaining.is_zero() {
+                    break;
+                }
+                std::thread::sleep(remaining.min(Duration::from_millis(5)));
+            }
+        }
+
+        panic!("wait_until timed out after {timeout:?}");
+    }
+
     /// Resolve the [CursorIcon] for the currently hovered nodes.
     pub fn cursor_icon(&self) -> CursorIcon {
         self.tree.borrow().cursor_icon(&self.nodes_state)
@@ -497,40 +542,59 @@ impl TestingRunner {
         self.sync_and_update();
     }
 
+    /// Presses the primary mouse button at the given coordinates.
+    pub fn press_at(&mut self, cursor: impl Into<CursorPoint>) {
+        let cursor = cursor.into();
+        self.send_event(PlatformEvent::Mouse {
+            name: MouseEventName::MouseDown,
+            cursor,
+            button: Some(MouseButton::Left),
+        });
+        self.sync_and_update();
+    }
+
+    /// Releases the primary mouse button at the given coordinates.
+    pub fn release_at(&mut self, cursor: impl Into<CursorPoint>) {
+        let cursor = cursor.into();
+        self.send_event(PlatformEvent::Mouse {
+            name: MouseEventName::MouseUp,
+            cursor,
+            button: Some(MouseButton::Left),
+        });
+        self.sync_and_update();
+    }
+
+    /// Clicks at the center of the only node matching `selector` without waiting for a match.
+    /// For scoped queries, pass the matched node's center to [Self::click_at].
+    ///
+    /// # Panics
+    /// Panics if zero or multiple nodes match.
+    #[track_caller]
+    pub fn click(&mut self, selector: &Selector<'_>) {
+        let center = self.query(selector).get().center();
+        self.click_at(center);
+    }
+
+    /// Presses and releases the primary mouse button at the given coordinates.
+    pub fn click_at(&mut self, cursor: impl Into<CursorPoint>) {
+        let cursor = cursor.into();
+        self.press_at(cursor);
+        self.release_at(cursor);
+    }
+
+    #[deprecated(note = "Use press_at instead")]
     pub fn press_cursor(&mut self, cursor: impl Into<CursorPoint>) {
-        let cursor = cursor.into();
-        self.send_event(PlatformEvent::Mouse {
-            name: MouseEventName::MouseDown,
-            cursor,
-            button: Some(MouseButton::Left),
-        });
-        self.sync_and_update();
+        self.press_at(cursor);
     }
 
+    #[deprecated(note = "Use release_at instead")]
     pub fn release_cursor(&mut self, cursor: impl Into<CursorPoint>) {
-        let cursor = cursor.into();
-        self.send_event(PlatformEvent::Mouse {
-            name: MouseEventName::MouseUp,
-            cursor,
-            button: Some(MouseButton::Left),
-        });
-        self.sync_and_update();
+        self.release_at(cursor);
     }
 
+    #[deprecated(note = "Use click_at instead")]
     pub fn click_cursor(&mut self, cursor: impl Into<CursorPoint>) {
-        let cursor = cursor.into();
-        self.send_event(PlatformEvent::Mouse {
-            name: MouseEventName::MouseDown,
-            cursor,
-            button: Some(MouseButton::Left),
-        });
-        self.sync_and_update();
-        self.send_event(PlatformEvent::Mouse {
-            name: MouseEventName::MouseUp,
-            cursor,
-            button: Some(MouseButton::Left),
-        });
-        self.sync_and_update();
+        self.click_at(cursor);
     }
 
     pub fn press_touch(&mut self, location: impl Into<CursorPoint>) {
@@ -630,6 +694,13 @@ impl TestingRunner {
             .expect("Failed to save the snapshot file.");
     }
 
+    /// Searches the whole app tree with `selector`.
+    pub fn query<'a>(&'a self, selector: &'a Selector<'a>) -> TestingQuery<'a> {
+        TestingQuery::new(&self.tree, None, selector)
+    }
+
+    /// Returns the first value produced by a custom matcher.
+    /// For element queries, see [Self::query].
     pub fn find<T>(
         &self,
         matcher: impl Fn(TestingNode, &dyn ElementExt) -> Option<T>,
@@ -653,6 +724,8 @@ impl TestingRunner {
         matched
     }
 
+    /// Returns all values produced by a custom matcher.
+    /// For element queries, see [Self::query].
     pub fn find_many<T>(
         &self,
         matcher: impl Fn(TestingNode, &dyn ElementExt) -> Option<T>,
@@ -682,6 +755,28 @@ pub struct TestingNode {
 }
 
 impl TestingNode {
+    /// Searches this node's descendants, excluding the node itself.
+    pub fn query<'a>(&'a self, selector: &'a Selector<'a>) -> TestingQuery<'a> {
+        TestingQuery::new(&self.tree, Some(self.id), selector)
+    }
+
+    /// Returns the center of the node's current layout area in cursor coordinates.
+    pub fn center(&self) -> CursorPoint {
+        self.layout().area.center().to_f64()
+    }
+
+    /// Returns the current rendered element if it has type `T`.
+    pub fn downcast<T: ElementExt>(&self) -> Option<Rc<T>> {
+        let element: Rc<dyn Any> = self.tree.borrow().elements.get(&self.id)?.clone();
+        element.downcast().ok()
+    }
+
+    /// Returns the rendered text of a label or paragraph.
+    pub fn text(&self) -> Option<String> {
+        let tree = self.tree.borrow();
+        query::with_text(tree.elements.get(&self.id)?.as_ref(), str::to_owned)
+    }
+
     pub fn layout(&self) -> LayoutNode {
         self.tree.borrow().layout.get(&self.id).cloned().unwrap()
     }

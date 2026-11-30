@@ -1,8 +1,7 @@
-#[cfg(debug_assertions)]
-use std::time::Duration;
 use std::{
     cell::Cell,
     rc::Rc,
+    time::Duration,
 };
 
 use freya::prelude::Size;
@@ -52,22 +51,9 @@ fn query_basic() {
     let mut test = launch_test(app);
     test.sync_and_update();
 
-    // Wait for the query to settle
-    test.poll(
-        std::time::Duration::from_millis(10),
-        std::time::Duration::from_millis(200),
-    );
-
-    let label = test
-        .find(|node, element| Label::try_downcast(element).map(|_| node))
-        .unwrap();
-
-    assert!(
-        Label::try_downcast(&*label.element())
-            .unwrap()
-            .text
-            .contains("Settled")
-    );
+    test.wait_until(Duration::from_secs(1), |test| {
+        test.query(&find::text_includes("Settled")).find().is_some()
+    });
 }
 
 #[derive(PartialEq)]
@@ -121,7 +107,7 @@ fn query_survives_subscriber_handover() {
     );
 
     // Mount the second subscriber before the first one unmounts
-    test.click_cursor((100.0, 100.0));
+    test.click_at((100.0, 100.0));
 
     // Wait past the clean time so the wrongly scheduled clean task fires
     test.poll(
@@ -130,7 +116,7 @@ fn query_survives_subscriber_handover() {
     );
 
     // Unmounting the surviving subscriber used to panic in update_tasks
-    test.click_cursor((100.0, 100.0));
+    test.click_at((100.0, 100.0));
     test.poll(
         std::time::Duration::from_millis(10),
         std::time::Duration::from_millis(200),
@@ -172,26 +158,13 @@ fn query_reactive_subcontext_reruns_on_keys_change() {
         1.,
     );
 
-    test.sync_and_update();
-    test.poll(
-        std::time::Duration::from_millis(10),
-        std::time::Duration::from_millis(200),
-    );
-
+    test.wait_until(Duration::from_secs(1), |_| !observed.peek().is_empty());
     assert_eq!(&*observed.peek(), &[true]);
 
     // Changing the keys re-runs the query with key `1`, which fails.
-    test.click_cursor((100.0, 100.0));
-    test.poll(
-        std::time::Duration::from_millis(10),
-        std::time::Duration::from_millis(200),
-    );
-
-    assert_eq!(
-        &*observed.peek(),
-        &[true, false],
-        "the reactive context was not notified when the query re-ran"
-    );
+    test.click_at((100.0, 100.0));
+    test.wait_until(Duration::from_secs(1), |_| observed.peek().len() >= 2);
+    assert_eq!(&*observed.peek(), &[true, false]);
 }
 
 #[derive(Clone, PartialEq, Hash, Eq)]

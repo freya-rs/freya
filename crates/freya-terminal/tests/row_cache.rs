@@ -16,7 +16,10 @@ use freya_terminal::{
         TerminalId,
     },
 };
-use freya_testing::TestingRunner;
+use freya_testing::{
+    TestingRunner,
+    find,
+};
 
 struct TestBackend;
 
@@ -46,7 +49,7 @@ fn launch_terminal(
             .child(Terminal::new(handle).font_size(font_size))
     }
 
-    let (runner, (settings, handle)) = TestingRunner::new(
+    let (test, (settings, handle)) = TestingRunner::new(
         app,
         (600., 600.).into(),
         |runner| {
@@ -58,57 +61,54 @@ fn launch_terminal(
         },
         1.,
     );
-    (runner, settings, handle)
+    (test, settings, handle)
 }
 
 fn terminal_measurement(runner: &TestingRunner) -> Rc<dyn Any> {
     runner
-        .find(|node, element| {
-            if (element as &dyn Any).is::<Terminal>() {
-                node.layout().data
-            } else {
-                None
-            }
-        })
+        .query(&find::element_type::<Terminal>())
+        .get()
+        .layout()
+        .data
         .unwrap()
 }
 
 #[test]
 fn resizing_terminal_preserves_drawing() {
-    let (mut runner, mut settings, handle) = launch_terminal(240., 14.);
-    let original_drawing = runner.render();
-    let original_measurement = terminal_measurement(&runner);
+    let (mut test, mut settings, handle) = launch_terminal(240., 14.);
+    let original_drawing = test.render();
+    let original_measurement = terminal_measurement(&test);
     let original_rows = handle.term().screen_lines();
 
     settings.set((120., 14.));
-    runner.sync_and_update();
+    test.sync_and_update();
     assert!(handle.term().screen_lines() < original_rows);
     assert!(!Rc::ptr_eq(
         &original_measurement,
-        &terminal_measurement(&runner)
+        &terminal_measurement(&test)
     ));
-    let smaller_drawing = runner.render();
-    assert_eq!(smaller_drawing.as_bytes(), runner.render().as_bytes());
+    let smaller_drawing = test.render();
+    assert_eq!(smaller_drawing.as_bytes(), test.render().as_bytes());
 
     settings.set((480., 14.));
-    runner.sync_and_update();
+    test.sync_and_update();
     assert!(handle.term().screen_lines() > original_rows);
-    runner.render_to_surface();
+    test.render_to_surface();
 
     settings.set((240., 14.));
-    runner.sync_and_update();
+    test.sync_and_update();
     assert_eq!(handle.term().screen_lines(), original_rows);
-    assert_eq!(original_drawing.as_bytes(), runner.render().as_bytes());
+    assert_eq!(original_drawing.as_bytes(), test.render().as_bytes());
 }
 
 #[test]
 fn font_change_matches_fresh_drawing() {
-    let (mut runner, mut settings, _) = launch_terminal(240., 14.);
-    let original_drawing = runner.render();
+    let (mut test, mut settings, _) = launch_terminal(240., 14.);
+    let original_drawing = test.render();
 
     settings.set((240., 22.));
-    runner.sync_and_update();
-    let changed_drawing = runner.render();
+    test.sync_and_update();
+    let changed_drawing = test.render();
     assert_ne!(original_drawing.as_bytes(), changed_drawing.as_bytes());
 
     let (mut fresh_runner, _, _) = launch_terminal(240., 22.);

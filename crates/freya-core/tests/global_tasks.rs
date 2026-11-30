@@ -130,7 +130,7 @@ fn global_handles_cancel_on_unmount() {
     global_contexts.insert_context(GlobalTasks::new(noop_waker()));
     let handle = Rc::new(RefCell::new(None));
     let mut show = State::create_global(true);
-    let mut runner = launch_test({
+    let mut test = launch_test({
         let handle = handle.clone();
         move || {
             rect().maybe(*show.read(), |el| {
@@ -145,16 +145,16 @@ fn global_handles_cancel_on_unmount() {
     let handle = handle.borrow().clone().unwrap();
     assert!(!handle.is_finished());
     show.set(false);
-    runner.sync_and_update();
+    test.sync_and_update();
     assert!(handle.is_finished());
-    drop(runner);
+    drop(test);
     global_contexts.unregister();
 }
 
 #[test]
 fn global_tasks_work_in_headless_runner() {
     let completed = State::create_global(false);
-    let mut runner = launch_test(move || {
+    let mut test = launch_test(move || {
         use_hook(|| {
             let mut completed = completed;
             spawn_global(async move {
@@ -166,9 +166,9 @@ fn global_tasks_work_in_headless_runner() {
         rect()
     });
 
-    runner.poll_n(Duration::from_millis(1), 30);
+    test.poll_n(Duration::from_millis(1), 30);
     assert!(*completed.peek());
     let global_contexts = GlobalContexts::get();
-    drop(runner);
+    drop(test);
     global_contexts.unregister();
 }

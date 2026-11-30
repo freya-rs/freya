@@ -23,18 +23,12 @@ fn future_restarts_when_subscribed_state_changes() {
     }
 
     let mut test = launch_test(app);
-    test.poll(Duration::from_millis(1), Duration::from_millis(30));
+    test.wait_until(Duration::from_secs(1), |test| {
+        test.query(&find::text("2")).find().is_some()
+    });
 
-    assert!(
-        test.find(|_, element| Label::try_downcast(element).filter(|l| l.text.as_ref() == "2"))
-            .is_some()
-    );
-
-    test.click_cursor((50.0, 50.0));
-    test.poll(Duration::from_millis(1), Duration::from_millis(30));
-
-    assert!(
-        test.find(|_, element| Label::try_downcast(element).filter(|l| l.text.as_ref() == "4"))
-            .is_some()
-    );
+    test.click_at((50.0, 50.0));
+    test.wait_until(Duration::from_secs(1), |test| {
+        test.query(&find::text("4")).find().is_some()
+    });
 }

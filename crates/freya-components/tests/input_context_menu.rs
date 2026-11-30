@@ -25,14 +25,8 @@ fn input_context_menu_edits_text() {
             });
             test.sync_and_update();
         }
-        let location = test
-            .find(|node, element| {
-                Label::try_downcast(element)
-                    .filter(|label| label.text.as_ref() == item)
-                    .map(|_| node.layout().area.center().to_f64())
-            })
-            .unwrap();
-        test.click_cursor(location);
+        let location = test.query(&find::text(item)).get().center();
+        test.click_at(location);
         test.handle_events_immediately();
         test.sync_and_update();
 

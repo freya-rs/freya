@@ -1,7 +1,11 @@
 use freya_code_editor::prelude::*;
-use freya_core::prelude::*;
+use freya_core::{
+    elements::paragraph::ParagraphElement,
+    prelude::*,
+};
 use freya_testing::{
     TestingNode,
+    find,
     prelude::*,
 };
 
@@ -24,8 +28,8 @@ fn editor_app() -> impl IntoElement {
 }
 
 fn line_text(line: &TestingNode) -> String {
-    let element = line.children()[0].element();
-    let paragraph = Paragraph::try_downcast(&*element).unwrap();
+    let paragraph = line.query(&find::element_type::<ParagraphElement>()).get();
+    let paragraph = paragraph.downcast::<ParagraphElement>().unwrap();
     paragraph
         .spans
         .iter()
@@ -52,7 +56,8 @@ fn code_editor_preserves_horizontal_scroll() {
     test.sync_and_update();
 
     let paragraph_x = |test: &TestingRunner| {
-        test.find(|node, element| Paragraph::try_downcast(element).map(|_| node))
+        test.query(&find::element_type::<ParagraphElement>())
+            .first()
             .unwrap()
             .layout()
             .area
@@ -89,31 +94,13 @@ pub fn code_editor_scrolls_to_cursor() {
     test.sync_and_update();
 
     let scrollview = test
-        .find(|node, element| {
-            let containers = node.children();
-            let contents = containers.first().map(TestingNode::children);
-            let lines = contents
-                .as_ref()
-                .and_then(|content| content.first())
-                .map(TestingNode::children);
-            let has_paragraph = lines
-                .as_ref()
-                .and_then(|lines| lines.first())
-                .map(|line| {
-                    let children = line.children();
-                    children
-                        .first()
-                        .map(|paragraph| Paragraph::try_downcast(&*paragraph.element()).is_some())
-                        .unwrap_or(false)
-                })
-                .unwrap_or(false);
-
-            Rect::try_downcast(element)
-                .filter(|rect| {
-                    rect.accessibility.builder.role() == AccessibilityRole::ScrollView
-                        && has_paragraph
-                })
-                .map(move |_| node)
+        .query(&find::role(AccessibilityRole::ScrollView))
+        .all()
+        .into_iter()
+        .find(|node| {
+            node.query(&find::element_type::<ParagraphElement>())
+                .first()
+                .is_some()
         })
         .unwrap();
     let lines = || scrollview.children()[0].children()[0].children();

@@ -66,16 +66,12 @@ pub fn same_key_different_component_type() {
     let mut test = launch_test(app);
     test.sync_and_update();
 
-    let label = test
-        .find(|_, element| Label::try_downcast(element).filter(|label| label.text.as_ref() == "A"));
-    assert!(label.is_some());
+    assert!(test.query(&find::text("A")).find().is_some());
 
-    test.click_cursor((50., 50.));
+    test.click_at((50., 50.));
     test.sync_and_update();
 
-    let label = test
-        .find(|_, element| Label::try_downcast(element).filter(|label| label.text.as_ref() == "B"));
-    assert!(label.is_some());
+    assert!(test.query(&find::text("B")).find().is_some());
 }
 
 #[test]
@@ -104,18 +100,12 @@ pub fn same_key_different_from_fn_component() {
     let mut test = launch_test(app);
     test.sync_and_update();
 
-    let label = test.find(|_, element| {
-        Label::try_downcast(element).filter(|label| label.text.as_ref() == "A5")
-    });
-    assert!(label.is_some());
+    assert!(test.query(&find::text("A5")).find().is_some());
 
-    test.click_cursor((50., 50.));
+    test.click_at((50., 50.));
     test.sync_and_update();
 
-    let label = test.find(|_, element| {
-        Label::try_downcast(element).filter(|label| label.text.as_ref() == "Bhey")
-    });
-    assert!(label.is_some());
+    assert!(test.query(&find::text("Bhey")).find().is_some());
 }
 
 #[derive(PartialEq)]
@@ -168,15 +158,10 @@ pub fn colliding_value_key_different_component_type() {
     let mut test = launch_test(app);
     test.sync_and_update();
 
-    let label = test.find(|_, element| {
-        Label::try_downcast(element).filter(|label| label.text.as_ref() == "A0")
-    });
-    assert!(label.is_some());
+    assert!(test.query(&find::text("A0")).find().is_some());
 
-    test.click_cursor((50., 50.));
+    test.click_at((50., 50.));
     test.sync_and_update();
 
-    let label = test
-        .find(|_, element| Label::try_downcast(element).filter(|label| label.text.as_ref() == "B"));
-    assert!(label.is_some());
+    assert!(test.query(&find::text("B")).find().is_some());
 }

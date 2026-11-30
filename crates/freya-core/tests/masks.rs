@@ -23,7 +23,7 @@ fn assert_channel(actual: u8, expected: u8) {
 
 #[test]
 fn mask_uses_alpha_and_bounds_without_erasing_backdrop() {
-    let mut runner = launch_test(|| {
+    let mut test = launch_test(|| {
         rect()
             .background(Color::BLUE)
             .width(Size::px(200.))
@@ -41,7 +41,7 @@ fn mask_uses_alpha_and_bounds_without_erasing_backdrop() {
                     ),
             )
     });
-    let image = snapshot(&mut runner);
+    let image = snapshot(&mut test);
     let pixels = image.peek_pixels().unwrap();
     let color = pixels.get_color((50, 50));
     assert_channel(color.r(), 128);
@@ -52,7 +52,7 @@ fn mask_uses_alpha_and_bounds_without_erasing_backdrop() {
 
 #[test]
 fn nested_masks_multiply_with_opacity() {
-    let mut runner = launch_test(|| {
+    let mut test = launch_test(|| {
         rect().mask(Color::from_argb(128, 255, 0, 0)).child(
             rect()
                 .width(Size::px(100.))
@@ -62,13 +62,13 @@ fn nested_masks_multiply_with_opacity() {
                 .mask(Color::from_argb(128, 0, 255, 0)),
         )
     });
-    let image = snapshot(&mut runner);
+    let image = snapshot(&mut test);
     assert_channel(image.peek_pixels().unwrap().get_color((50, 50)).r(), 223);
 }
 
 #[test]
 fn callback_mask_clears_unpainted_content() {
-    let mut runner = launch_test(|| {
+    let mut test = launch_test(|| {
         rect()
             .width(Size::px(100.))
             .height(Size::px(100.))
@@ -91,7 +91,7 @@ fn callback_mask_clears_unpainted_content() {
                 );
             }))
     });
-    let image = snapshot(&mut runner);
+    let image = snapshot(&mut test);
     let pixels = image.peek_pixels().unwrap();
     assert_eq!(pixels.get_color((25, 50)), SkColor::BLACK);
     assert_eq!(pixels.get_color((75, 50)), SkColor::WHITE);
@@ -99,7 +99,7 @@ fn callback_mask_clears_unpainted_content() {
 
 #[test]
 fn omitting_mask_updates_descendants() {
-    let (mut runner, mut masked) = TestingRunner::new(
+    let (mut test, mut masked) = TestingRunner::new(
         || {
             let masked = use_consume::<State<bool>>();
             rect()
@@ -110,13 +110,13 @@ fn omitting_mask_updates_descendants() {
         |root| root.provide_root_context(|| State::create(true)),
         1.,
     );
-    let hidden = snapshot(&mut runner);
+    let hidden = snapshot(&mut test);
     assert_eq!(
         hidden.peek_pixels().unwrap().get_color((50, 50)),
         SkColor::WHITE
     );
     masked.set(false);
-    let visible = snapshot(&mut runner);
+    let visible = snapshot(&mut test);
     assert_eq!(
         visible.peek_pixels().unwrap().get_color((50, 50)),
         SkColor::BLACK
@@ -127,7 +127,7 @@ fn omitting_mask_updates_descendants() {
 fn inherited_mask_uses_owner_bounds_and_transforms() {
     for scale_factor in [1., 2.] {
         for (owner_scale, child_scale) in [(0.5, 1.), (1., 0.5)] {
-            let (mut runner, ()) = TestingRunner::new(
+            let (mut test, ()) = TestingRunner::new(
                 move || {
                     rect().padding(50.).child(
                         rect()
@@ -154,7 +154,7 @@ fn inherited_mask_uses_owner_bounds_and_transforms() {
                 |_| (),
                 scale_factor,
             );
-            let image = snapshot(&mut runner);
+            let image = snapshot(&mut test);
             let pixels = image.peek_pixels().unwrap();
             let left = ((100. - 25. * owner_scale) as f64 * scale_factor) as i32;
             let right = ((100. + 25. * owner_scale) as f64 * scale_factor) as i32;

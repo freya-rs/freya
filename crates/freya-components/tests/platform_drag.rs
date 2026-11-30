@@ -38,7 +38,7 @@ fn drag_starts_once_after_the_threshold_and_reports_unsupported_backends() {
     );
     test.sync_and_update();
     test.move_cursor((40., 40.));
-    test.press_cursor((40., 40.));
+    test.press_at((40., 40.));
     test.move_cursor((42., 40.));
     assert_eq!(state.peek().generated, 0);
     test.move_cursor((44., 40.));
@@ -65,12 +65,12 @@ fn disabled_or_released_gestures_do_not_start_drags() {
             1.,
         );
         test.sync_and_update();
-        test.press_cursor((20., 20.));
+        test.press_at((20., 20.));
         if enabled {
-            test.release_cursor((20., 20.));
+            test.release_at((20., 20.));
         }
         test.move_cursor((50., 20.));
-        test.release_cursor((50., 20.));
+        test.release_at((50., 20.));
         test.poll_n(Duration::ZERO, 3);
 
         assert_eq!(state.peek().generated, 0);

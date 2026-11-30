@@ -1,7 +1,10 @@
 use std::time::Duration;
 
 use freya::prelude::OverflowedContent;
-use freya_core::prelude::*;
+use freya_core::{
+    elements::rect::RectElement,
+    prelude::*,
+};
 use freya_testing::prelude::*;
 use torin::size::Size;
 
@@ -17,20 +20,35 @@ pub fn overflowed_content() {
     let mut test = launch_test(app);
 
     // Initial state - content should be at starting position
-    let rects = test.find_many(|t, e| Rect::try_downcast(e).map(|_| t.layout()));
+    let rects = test
+        .query(&find::element_type::<RectElement>())
+        .all()
+        .into_iter()
+        .map(|t| t.layout())
+        .collect::<Vec<_>>();
     assert!(!rects.is_empty());
 
     // Let the animation run for a bit
     test.poll(Duration::from_millis(1), Duration::from_millis(25));
 
     // After some time, the offset should have changed (animation in progress)
-    let rects_after = test.find_many(|t, e| Rect::try_downcast(e).map(|_| t.layout()));
+    let rects_after = test
+        .query(&find::element_type::<RectElement>())
+        .all()
+        .into_iter()
+        .map(|t| t.layout())
+        .collect::<Vec<_>>();
     assert!(!rects_after.is_empty());
 
     // Continue polling to let animation progress further
     test.poll(Duration::from_millis(1), Duration::from_millis(50));
 
-    let rects_end = test.find_many(|t, e| Rect::try_downcast(e).map(|_| t.layout()));
+    let rects_end = test
+        .query(&find::element_type::<RectElement>())
+        .all()
+        .into_iter()
+        .map(|t| t.layout())
+        .collect::<Vec<_>>();
     assert!(!rects_end.is_empty());
 }
 
@@ -47,20 +65,35 @@ pub fn overflowed_content_left_to_right() {
     let mut test = launch_test(app);
 
     // Initial state - content should be at starting position
-    let rects = test.find_many(|t, e| Rect::try_downcast(e).map(|_| t.layout()));
+    let rects = test
+        .query(&find::element_type::<RectElement>())
+        .all()
+        .into_iter()
+        .map(|t| t.layout())
+        .collect::<Vec<_>>();
     assert!(!rects.is_empty());
 
     // Let the animation run for a bit
     test.poll(Duration::from_millis(1), Duration::from_millis(25));
 
     // After some time, the offset should have changed (animation in progress)
-    let rects_after = test.find_many(|t, e| Rect::try_downcast(e).map(|_| t.layout()));
+    let rects_after = test
+        .query(&find::element_type::<RectElement>())
+        .all()
+        .into_iter()
+        .map(|t| t.layout())
+        .collect::<Vec<_>>();
     assert!(!rects_after.is_empty());
 
     // Continue polling to let animation progress further
     test.poll(Duration::from_millis(1), Duration::from_millis(50));
 
-    let rects_end = test.find_many(|t, e| Rect::try_downcast(e).map(|_| t.layout()));
+    let rects_end = test
+        .query(&find::element_type::<RectElement>())
+        .all()
+        .into_iter()
+        .map(|t| t.layout())
+        .collect::<Vec<_>>();
     assert!(!rects_end.is_empty());
 }
 
@@ -76,16 +109,31 @@ pub fn overflowed_content_start_visible() {
 
     let mut test = launch_test(app);
 
-    let rects = test.find_many(|t, e| Rect::try_downcast(e).map(|_| t.layout()));
+    let rects = test
+        .query(&find::element_type::<RectElement>())
+        .all()
+        .into_iter()
+        .map(|t| t.layout())
+        .collect::<Vec<_>>();
     assert!(!rects.is_empty());
 
     test.poll(Duration::from_millis(1), Duration::from_millis(25));
 
-    let rects_after = test.find_many(|t, e| Rect::try_downcast(e).map(|_| t.layout()));
+    let rects_after = test
+        .query(&find::element_type::<RectElement>())
+        .all()
+        .into_iter()
+        .map(|t| t.layout())
+        .collect::<Vec<_>>();
     assert!(!rects_after.is_empty());
 
     test.poll(Duration::from_millis(1), Duration::from_millis(50));
 
-    let rects_end = test.find_many(|t, e| Rect::try_downcast(e).map(|_| t.layout()));
+    let rects_end = test
+        .query(&find::element_type::<RectElement>())
+        .all()
+        .into_iter()
+        .map(|t| t.layout())
+        .collect::<Vec<_>>();
     assert!(!rects_end.is_empty());
 }

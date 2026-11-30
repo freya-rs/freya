@@ -10,8 +10,7 @@ use freya::{
     prelude::*,
 };
 use freya_testing::{
-    TestingNode,
-    TestingRunner,
+    find,
     launch_test,
 };
 
@@ -27,19 +26,12 @@ fn button() -> Button {
         .child("Before")
 }
 
-fn button_node(test: &TestingRunner) -> TestingNode {
-    test.find(|node, element| {
-        (element.accessibility().builder.role() == AccessibilityRole::Button).then_some(node)
-    })
-    .unwrap()
-}
-
 #[test]
 fn ripple_keeps_button_layout_and_children() {
     let plain = launch_test(|| button().child("After"));
     let ripple = launch_test(|| button().ripple().child("After"));
-    let plain_button = button_node(&plain);
-    let ripple_button = button_node(&ripple);
+    let plain_button = plain.query(&find::role(AccessibilityRole::Button)).get();
+    let ripple_button = ripple.query(&find::role(AccessibilityRole::Button)).get();
 
     assert_eq!(plain_button.layout(), ripple_button.layout());
     let plain_children = plain_button.children();
@@ -69,12 +61,12 @@ fn ripple_covers_button_padding_without_painting_outside_rounded_corners() {
             )
         }
     });
-    let button = button_node(&test);
+    let button = test.query(&find::role(AccessibilityRole::Button)).get();
     let area = button.layout().visible_area();
     let point = |x: i32, y: i32| (area.min_x() as i32 + x, area.min_y() as i32 + y);
     let press = point(30, 12);
     test.animation_clock().set_speed(0.25);
-    test.press_cursor((f64::from(press.0), f64::from(press.1)));
+    test.press_at((f64::from(press.0), f64::from(press.1)));
     test.poll(Duration::from_millis(5), Duration::from_millis(200));
 
     let image = SkImage::from_encoded(test.render())
@@ -89,7 +81,7 @@ fn ripple_covers_button_padding_without_painting_outside_rounded_corners() {
     assert_eq!(Color::from(pixels.get_color(point(1, 1))), Color::GREEN);
     assert_eq!(button.layout().visible_area(), area);
 
-    test.release_cursor((f64::from(press.0), f64::from(press.1)));
+    test.release_at((f64::from(press.0), f64::from(press.1)));
     assert_eq!(pointer_downs.get(), 1);
     assert_eq!(presses.get(), 1);
 }
@@ -101,9 +93,9 @@ fn button_pointer_handler_can_skip_the_ripple() {
             .on_pointer_down(|event: Event<PointerEventData>| event.stop_stack())
             .ripple()
     });
-    let button = button_node(&test);
+    let button = test.query(&find::role(AccessibilityRole::Button)).get();
     let area = button.layout().visible_area();
-    test.press_cursor((f64::from(area.min_x()) + 50., f64::from(area.min_y()) + 30.));
+    test.press_at((f64::from(area.min_x()) + 50., f64::from(area.min_y()) + 30.));
     assert_eq!(button.children().len(), 1);
 }
 
@@ -143,7 +135,7 @@ fn custom_component_clips_the_ripple_without_clipping_its_children() {
             .child(Surface.ripple().color(Color::RED))
     });
     test.animation_clock().set_speed(0.25);
-    test.press_cursor((30., 12.));
+    test.press_at((30., 12.));
     test.poll(Duration::from_millis(5), Duration::from_millis(200));
 
     let image = SkImage::from_encoded(test.render())

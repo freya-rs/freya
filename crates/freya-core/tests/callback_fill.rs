@@ -3,7 +3,7 @@ use freya_engine::prelude::Paint;
 use freya_testing::prelude::*;
 
 fn render_fill(fill: Fill) -> Vec<u8> {
-    let (mut runner, ()) = TestingRunner::new(
+    let (mut test, ()) = TestingRunner::new(
         move || {
             rect()
                 .padding(20.)
@@ -35,8 +35,8 @@ fn render_fill(fill: Fill) -> Vec<u8> {
         |_| (),
         1.,
     );
-    runner.sync_and_update();
-    runner.render().as_bytes().to_vec()
+    test.sync_and_update();
+    test.render().as_bytes().to_vec()
 }
 
 #[test]

@@ -33,10 +33,11 @@ fn interactive_false_passes_events_through() {
     }
 
     let mut test = launch_test(app);
-    test.click_cursor((50.0, 50.0));
+    test.click_at((50.0, 50.0));
 
     assert!(
-        test.find(|_, e| Label::try_downcast(e).filter(|l| l.text.as_ref() == "behind:1 overlay:0"))
+        test.query(&find::text("behind:1 overlay:0"))
+            .find()
             .is_some()
     );
 }

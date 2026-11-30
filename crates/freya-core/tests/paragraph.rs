@@ -1,7 +1,10 @@
 use std::collections::HashMap;
 
 use freya::prelude::*;
-use freya_core::integration::AppComponent;
+use freya_core::{
+    elements::paragraph::ParagraphElement,
+    integration::AppComponent,
+};
 use freya_testing::prelude::*;
 
 fn launch(app: impl Into<AppComponent>) -> TestingRunner {
@@ -13,14 +16,6 @@ fn launch(app: impl Into<AppComponent>) -> TestingRunner {
     test.set_default_fonts(&["NotoSans".into()]);
     test.sync_and_update();
     test
-}
-
-fn find_label_area(test: &TestingRunner, text: &str) -> Option<Area> {
-    test.find(|node, element| {
-        Label::try_downcast(element)
-            .filter(|label| label.text.as_ref() == text)
-            .map(|_| node.layout().area)
-    })
 }
 
 #[test]
@@ -60,15 +55,13 @@ fn spans_inherit_paragraph_fonts_and_override_them() {
         ("Samuel Morse", "Samuel Morse", "Noto Sans"),
     ] {
         let holder = test
-            .find(|_, element| {
-                Paragraph::try_downcast(element)
-                    .filter(|paragraph| {
-                        paragraph.text_style_data.font_families[0] == paragraph_font
-                    })
-                    .map(|paragraph| paragraph.sk_paragraph)
-            })
+            .query(&find::element_type::<ParagraphElement>())
+            .all()
+            .into_iter()
+            .filter_map(|node| node.downcast::<ParagraphElement>())
+            .find(|paragraph| paragraph.text_style_data.font_families[0] == paragraph_font)
             .expect("paragraph should be in the tree");
-        let holder_data = holder.0.borrow();
+        let holder_data = holder.sk_paragraph.0.borrow();
         let sk_paragraph = &holder_data
             .as_ref()
             .expect("paragraph should be laid out")
@@ -108,17 +101,14 @@ fn inline_element_in_text_receives_events() {
 
     let mut test = launch(app);
 
-    let area = find_label_area(&test, "false").expect("inline element should be in the tree");
+    let label = test.query(&find::text("false")).get();
     // Placed onto its placeholder in the middle of the text, not piled at the origin.
-    assert!(area.min_x() > 0.0);
+    assert!(label.layout().area.min_x() > 0.0);
 
-    test.click_cursor((
-        (area.min_x() + area.width() / 2.0) as f64,
-        (area.min_y() + area.height() / 2.0) as f64,
-    ));
+    test.click_at(label.center());
 
     assert!(
-        find_label_area(&test, "true").is_some(),
+        test.query(&find::text("true")).find().is_some(),
         "inline element did not receive the click"
     );
 }
@@ -144,17 +134,16 @@ fn inline_element_in_fixed_size_paragraph_keeps_position_after_child_change() {
 
     let mut test = launch(app);
 
-    let area_before =
-        find_label_area(&test, "false").expect("inline element should be in the tree");
+    let area_before = test.query(&find::text("false")).get().layout().area;
     assert!(area_before.min_x() > 0.0);
 
-    test.click_cursor((
+    test.click_at((
         (area_before.min_x() + 1.0) as f64,
         (area_before.min_y() + 1.0) as f64,
     ));
 
     // The paragraph has a fixed size but must still relayout around the resized child.
-    let area_after = find_label_area(&test, "true").expect("inline element should be in the tree");
+    let area_after = test.query(&find::text("true")).get().layout().area;
     assert!(
         (area_after.min_x() - area_before.min_x()).abs() < 1.0,
         "inline element moved from {} to {}",
@@ -177,14 +166,15 @@ fn paragraph_with_only_inline_elements_is_sized_by_them() {
     let test = launch(app);
 
     let paragraph_area = test
-        .find(|node, element| Paragraph::try_downcast(element).map(|_| node.layout().area))
+        .query(&find::element_type::<ParagraphElement>())
+        .first()
+        .map(|node| node.layout().area)
         .expect("paragraph should be in the tree");
     // With no spans, the placeholder alone defines the paragraph size.
     assert!(paragraph_area.width() >= 39.5);
     assert!(paragraph_area.height() >= 19.5);
 
-    let label_area =
-        find_label_area(&test, "inline").expect("inline element should be in the tree");
+    let label_area = test.query(&find::text("inline")).get().layout().area;
     assert!(label_area.min_x() >= paragraph_area.min_x() - 0.5);
     assert!(label_area.min_y() >= paragraph_area.min_y() - 0.5);
 }
@@ -196,6 +186,7 @@ fn inline_element_beyond_max_lines_is_hidden() {
 
         paragraph().max_lines(1usize).span("First line\n").child(
             rect()
+                .a11y_role(AccessibilityRole::Group)
                 .width(Size::px(40.))
                 .height(Size::px(20.))
                 .on_press(move |_| clicked.toggle())
@@ -206,23 +197,19 @@ fn inline_element_beyond_max_lines_is_hidden() {
     let mut test = launch(app);
 
     let layout = test
-        .find(|node, element| {
-            Rect::try_downcast(element).and_then(|_| {
-                let layout = node.layout();
-                (layout.area.width() == 40.0).then_some(layout)
-            })
-        })
-        .expect("inline element should be in the tree");
+        .query(&find::role(AccessibilityRole::Group))
+        .get()
+        .layout();
     // Its placeholder falls on a line cut off by max_lines, so the whole subtree is hidden.
     assert!(layout.hidden);
 
-    test.click_cursor((
+    test.click_at((
         (layout.area.min_x() + 1.0) as f64,
         (layout.area.min_y() + 1.0) as f64,
     ));
 
     assert!(
-        find_label_area(&test, "true").is_none(),
+        test.query(&find::text("true")).find().is_none(),
         "hidden inline element received a click"
     );
 }
@@ -240,8 +227,7 @@ fn inline_element_respects_paragraph_margin() {
 
     let test = launch(app);
 
-    let label_area =
-        find_label_area(&test, "inline").expect("inline element should be in the tree");
+    let label_area = test.query(&find::text("inline")).get().layout().area;
     // Children are placed relative to the visible area, which excludes the margin.
     assert!(label_area.min_x() > 20.0);
     assert!(label_area.min_y() >= 19.5);
