@@ -269,6 +269,34 @@ impl Runner {
         }
     }
 
+    /// Creates a runner with the contexts visible from `scope_id` in `source`.
+    pub fn new_from(
+        source: &Self,
+        scope_id: ScopeId,
+        root: impl Fn() -> Element + 'static,
+    ) -> Self {
+        let runner = Self::new(root);
+        let source_storages = source.scopes_storages.borrow();
+
+        if let Some(root_storage) = runner.scopes_storages.borrow_mut().get_mut(&ScopeId::ROOT) {
+            let mut current = Some(scope_id);
+            while let Some(scope_id) = current {
+                let Some(storage) = source_storages.get(&scope_id) else {
+                    break;
+                };
+                for (context_type, context) in &storage.contexts {
+                    root_storage
+                        .contexts
+                        .entry(*context_type)
+                        .or_insert_with(|| context.clone());
+                }
+                current = storage.parent_id;
+            }
+        }
+
+        runner
+    }
+
     #[cfg(all(debug_assertions, feature = "debug-integrity"))]
     #[cfg_attr(feature = "hotpath", hotpath::measure)]
     pub fn verify_scopes_integrity(&self) {
@@ -321,6 +349,8 @@ impl Runner {
         })
     }
 
+    /// Dispatches an event, returning whether its default action remains enabled.
+    /// Missing nodes are ignored without cancelling other queued events.
     pub fn handle_event(
         &mut self,
         node_id: impl Into<NodeId>,
@@ -335,7 +365,7 @@ impl Runner {
         let default = Rc::new(RefCell::new(true));
 
         let Some(scope_id) = self.node_to_scope.get(&node_id) else {
-            return false;
+            return true;
         };
         let Some(path) = self
             .scopes
@@ -351,7 +381,7 @@ impl Runner {
                     })
             })
         else {
-            return false;
+            return true;
         };
 
         let mut current_target = Some((path, *scope_id));
@@ -371,6 +401,7 @@ impl Runner {
                                             event_handlers.get(&event_name)
                                     {
                                         handler.call(Event {
+                                            stack_stopped: Default::default(),
                                             data: data.clone(),
                                             propagate: propagate.clone(),
                                             default: default.clone(),
@@ -383,6 +414,7 @@ impl Runner {
                                         match event_handlers.get(&event_name) {
                                             Some(EventHandlerType::Mouse(handler)) => {
                                                 handler.call(Event {
+                                                    stack_stopped: Default::default(),
                                                     data: data.clone(),
                                                     propagate: propagate.clone(),
                                                     default: default.clone(),
@@ -399,6 +431,7 @@ impl Runner {
                                         match event_handlers.get(&event_name) {
                                             Some(EventHandlerType::Keyboard(handler)) => {
                                                 handler.call(Event {
+                                                    stack_stopped: Default::default(),
                                                     data: data.clone(),
                                                     propagate: propagate.clone(),
                                                     default: default.clone(),
@@ -415,6 +448,7 @@ impl Runner {
                                         match event_handlers.get(&event_name) {
                                             Some(EventHandlerType::Sized(handler)) => {
                                                 handler.call(Event {
+                                                    stack_stopped: Default::default(),
                                                     data: data.clone(),
                                                     propagate: propagate.clone(),
                                                     default: default.clone(),
@@ -431,6 +465,7 @@ impl Runner {
                                         match event_handlers.get(&event_name) {
                                             Some(EventHandlerType::Visible(handler)) => {
                                                 handler.call(Event {
+                                                    stack_stopped: Default::default(),
                                                     data: data.clone(),
                                                     propagate: propagate.clone(),
                                                     default: default.clone(),
@@ -447,6 +482,7 @@ impl Runner {
                                         match event_handlers.get(&event_name) {
                                             Some(EventHandlerType::Styled(handler)) => {
                                                 handler.call(Event {
+                                                    stack_stopped: Default::default(),
                                                     data: data.clone(),
                                                     propagate: propagate.clone(),
                                                     default: default.clone(),
@@ -463,6 +499,7 @@ impl Runner {
                                         match event_handlers.get(&event_name) {
                                             Some(EventHandlerType::Wheel(handler)) => {
                                                 handler.call(Event {
+                                                    stack_stopped: Default::default(),
                                                     data: data.clone(),
                                                     propagate: propagate.clone(),
                                                     default: default.clone(),
@@ -479,6 +516,7 @@ impl Runner {
                                         match event_handlers.get(&event_name) {
                                             Some(EventHandlerType::Touch(handler)) => {
                                                 handler.call(Event {
+                                                    stack_stopped: Default::default(),
                                                     data: data.clone(),
                                                     propagate: propagate.clone(),
                                                     default: default.clone(),
@@ -495,6 +533,7 @@ impl Runner {
                                         match event_handlers.get(&event_name) {
                                             Some(EventHandlerType::Pointer(handler)) => {
                                                 handler.call(Event {
+                                                    stack_stopped: Default::default(),
                                                     data: data.clone(),
                                                     propagate: propagate.clone(),
                                                     default: default.clone(),
@@ -505,13 +544,18 @@ impl Runner {
                                         }
                                     }
                                 }
-                                EventType::File(data) => {
+                                EventType::Drag(data) => {
                                     let event_handlers = element.events_handlers();
                                     if let Some(event_handlers) = event_handlers {
                                         match event_handlers.get(&event_name) {
-                                            Some(EventHandlerType::File(handler)) => {
+                                            Some(EventHandlerType::Drag(handler)) => {
+                                                let mut data = data.clone();
+                                                if let Some(node) = scope.borrow().nodes.get(&path) {
+                                                    data.target = node.node_id;
+                                                }
                                                 handler.call(Event {
-                                                    data: data.clone(),
+                                                    stack_stopped: Default::default(),
+                                                    data,
                                                     propagate: propagate.clone(),
                                                     default: default.clone(),
                                                 });
@@ -527,6 +571,7 @@ impl Runner {
                                         match event_handlers.get(&event_name) {
                                             Some(EventHandlerType::ImePreedit(handler)) => {
                                                 handler.call(Event {
+                                                    stack_stopped: Default::default(),
                                                     data: data.clone(),
                                                     propagate: propagate.clone(),
                                                     default: default.clone(),
@@ -736,7 +781,8 @@ impl Runner {
                 }
             });
 
-            let path_element = PathElement::from_element(vec![0], element);
+            let path_element =
+                PathElement::from_element(vec![0], element, scope_rc.borrow().element.as_ref());
             let mut diff = Diff::default();
             path_element.diff(scope_rc.borrow().element.as_ref(), &mut diff);
 
@@ -901,7 +947,8 @@ impl Runner {
                     )
                 });
 
-                let path_element = PathElement::from_element(vec![0], element);
+                let path_element =
+                    PathElement::from_element(vec![0], element, scope_rc.borrow().element.as_ref());
                 let mut diff = Diff::default();
                 path_element.diff(scope_rc.borrow().element.as_ref(), &mut diff);
 
@@ -921,7 +968,14 @@ impl Runner {
 
                 scope_rc.borrow_mut().element = Some(path_element);
             }
-            PathElement::Element { elements, .. } => {
+            PathElement::Element {
+                elements,
+                elements_changed,
+                ..
+            } => {
+                if !*elements_changed {
+                    return;
+                }
                 for element in elements.iter() {
                     self.run_scope(scope, element, mutations, visited_scopes, pending_reorders);
                 }
@@ -948,13 +1002,16 @@ impl Runner {
                 let scope = self.scopes.get(&scope_id).unwrap();
                 let scope = scope.borrow();
 
-                let path_node_parent = parent_scope.nodes.find(|v| {
-                    if let Some(v) = v {
-                        v.node_id == parent_node_id
-                    } else {
-                        false
-                    }
-                });
+                let path_node_parent = scope
+                    .path_in_parent
+                    .split_last()
+                    .and_then(|(_, parent_path)| parent_scope.nodes.get(parent_path))
+                    .filter(|node| node.node_id == parent_node_id)
+                    .or_else(|| {
+                        parent_scope
+                            .nodes
+                            .find(|node| node.is_some_and(|node| node.node_id == parent_node_id))
+                    });
 
                 if let Some(path_node_parent) = path_node_parent {
                     if let Some(scope_id) = path_node_parent.scope_id {
@@ -1326,11 +1383,7 @@ impl Runner {
             );
         }
 
-        let added = if diff.moved.is_empty() {
-            FxHashSet::default()
-        } else {
-            diff.added.iter().map(|path| path.as_ref()).collect()
-        };
+        let added: FxHashSet<&[u32]> = diff.added.iter().map(|path| path.as_ref()).collect();
 
         for (parent, movements) in diff.moved.into_iter().sorted_by(|(a, _), (b, _)| {
             for (x, y) in a.iter().zip(b.iter()) {
@@ -1421,7 +1474,7 @@ impl Runner {
         for parent in parents_to_resync_scopes {
             // But only if the parent already existed before otherwise its pointless
             // as Scopes will be created with the latest path already
-            if diff.added.contains(&parent) {
+            if added.contains(parent.as_ref()) {
                 // TODO: Maybe do this check before inserting
                 continue;
             }

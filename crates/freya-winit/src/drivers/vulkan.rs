@@ -125,7 +125,7 @@ impl SharedVulkan {
     /// Get or create the shared context and window surface.
     fn acquire(
         &mut self,
-        window: &Window,
+        window: &dyn Window,
         gpu_resource_cache_limit: usize,
         gpu_preference: GpuPreference,
     ) -> Result<(Rc<VulkanInner>, SurfaceKHR), Box<dyn std::error::Error>> {
@@ -195,7 +195,7 @@ impl Drop for VulkanInner {
 impl VulkanInner {
     /// Create shared Vulkan and Skia state.
     fn new(
-        window: &Window,
+        window: &dyn Window,
         gpu_resource_cache_limit: usize,
         gpu_preference: GpuPreference,
         compositor_device: Option<DrmDevice>,
@@ -209,17 +209,19 @@ impl VulkanInner {
             return Err("Matching Wayland's GPU requires Vulkan 1.1".into());
         }
 
-        let instance_extensions = enumerate_required_extensions(window.display_handle()?.as_raw())?;
+        let display_handle = window.display_handle()?.as_raw();
+        let window_handle = window.window_handle()?.as_raw();
+        let instance_extensions = enumerate_required_extensions(display_handle)?;
         let instance = create_instance(&entry, instance_extensions, api_version)?;
         let surface_fns = InstanceSurfaceFns::new(&entry, &instance);
-        let surface = unsafe {
-            ash_window::create_surface(
-                &entry,
-                &instance,
-                window.display_handle()?.as_raw(),
-                window.window_handle()?.as_raw(),
-                None,
-            )?
+        let surface = match unsafe {
+            ash_window::create_surface(&entry, &instance, display_handle, window_handle, None)
+        } {
+            Ok(surface) => surface,
+            Err(error) => {
+                unsafe { instance.destroy_instance(None) };
+                return Err(error.into());
+            }
         };
 
         let (physical_device, queue_family_index, gpu_name) = match pick_physical_device(
@@ -240,9 +242,18 @@ impl VulkanInner {
         };
 
         let (device, queue) =
-            create_logical_device(&instance, physical_device, queue_family_index)?;
+            match create_logical_device(&instance, physical_device, queue_family_index) {
+                Ok(created) => created,
+                Err(error) => {
+                    unsafe {
+                        surface_fns.destroy_surface(surface, None);
+                        instance.destroy_instance(None);
+                    }
+                    return Err(error);
+                }
+            };
 
-        let gr_context = create_gr_context(
+        let gr_context = match create_gr_context(
             &entry,
             &instance,
             physical_device,
@@ -252,7 +263,17 @@ impl VulkanInner {
             gpu_resource_cache_limit,
             instance_extensions,
             api_version,
-        )?;
+        ) {
+            Ok(context) => context,
+            Err(error) => {
+                unsafe {
+                    device.destroy_device(None);
+                    surface_fns.destroy_surface(surface, None);
+                    instance.destroy_instance(None);
+                }
+                return Err(error);
+            }
+        };
 
         let swapchain_fns = DeviceSwapchainFns::new(&instance, &device);
 
@@ -275,7 +296,7 @@ impl VulkanInner {
     /// Create a presentable window surface.
     fn create_presentable_surface(
         &self,
-        window: &Window,
+        window: &dyn Window,
     ) -> Result<SurfaceKHR, Box<dyn std::error::Error>> {
         let surface = self.create_surface(window)?;
         let supported = unsafe {
@@ -294,7 +315,10 @@ impl VulkanInner {
         Ok(surface)
     }
 
-    fn create_surface(&self, window: &Window) -> Result<SurfaceKHR, Box<dyn std::error::Error>> {
+    fn create_surface(
+        &self,
+        window: &dyn Window,
+    ) -> Result<SurfaceKHR, Box<dyn std::error::Error>> {
         Ok(unsafe {
             ash_window::create_surface(
                 &self.entry,
@@ -327,7 +351,12 @@ pub struct VulkanDriver {
 impl Drop for VulkanDriver {
     fn drop(&mut self) {
         // Flush pending Skia work.
-        self.shared.gr_context.borrow_mut().flush_and_submit();
+        if let Err(error) = self.shared.gr_context.borrow_mut().flush_and_submit() {
+            tracing::error!(
+                ?error,
+                "Failed to submit Vulkan rendering commands during teardown"
+            );
+        }
         let device = &self.shared.device;
         unsafe {
             let _ = device.device_wait_idle();
@@ -351,17 +380,17 @@ impl VulkanDriver {
     }
 
     pub fn new(
-        event_loop: &ActiveEventLoop,
+        event_loop: &dyn ActiveEventLoop,
         window_attributes: WindowAttributes,
         gpu_resource_cache_limit: usize,
         gpu_preference: GpuPreference,
         shared_context: &mut SharedVulkan,
-    ) -> Result<(Self, Window), Box<dyn std::error::Error>> {
-        let transparent = window_attributes.transparent;
+    ) -> Result<(Self, Box<dyn Window>), Box<dyn std::error::Error>> {
+        let transparent = window_attributes.transparent();
         let window = event_loop.create_window(window_attributes)?;
 
         let (shared, surface) =
-            shared_context.acquire(&window, gpu_resource_cache_limit, gpu_preference)?;
+            shared_context.acquire(window.as_ref(), gpu_resource_cache_limit, gpu_preference)?;
         let wayland = matches!(
             window.display_handle()?.as_raw(),
             RawDisplayHandle::Wayland(_)
@@ -387,7 +416,7 @@ impl VulkanDriver {
         let (swapchain, swapchain_images, swapchain_extent) = create_swapchain(
             &driver.shared,
             surface,
-            window.inner_size(),
+            window.surface_size(),
             None,
             transparent,
             wayland,
@@ -463,7 +492,7 @@ impl VulkanDriver {
     pub fn present(
         &mut self,
         size: PhysicalSize<u32>,
-        window: &Window,
+        window: &dyn Window,
         render: impl FnOnce(&mut SkiaSurface),
     ) -> Result<(), DriverError> {
         if size.width == 0 || size.height == 0 {
@@ -547,7 +576,14 @@ impl VulkanDriver {
 
         window.pre_present_notify();
 
-        self.shared.gr_context.borrow_mut().flush_and_submit();
+        self.shared
+            .gr_context
+            .borrow_mut()
+            .flush_and_submit()
+            .map_err(|error| {
+                tracing::error!(?error, "Failed to submit Vulkan rendering commands");
+                DriverError::DeviceLost
+            })?;
 
         unsafe {
             self.shared
@@ -649,7 +685,7 @@ impl VulkanDriver {
     /// Recreate the surface and its swapchain after the surface was lost.
     fn recreate_surface(
         &mut self,
-        window: &Window,
+        window: &dyn Window,
         size: PhysicalSize<u32>,
     ) -> Result<(), DriverError> {
         unsafe {

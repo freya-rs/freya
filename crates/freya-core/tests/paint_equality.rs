@@ -104,7 +104,7 @@ fn area_invalidation_refreshes_previously_empty_drawing() {
     runner.run_in(|| {
         Platform::get()
             .current_window()
-            .send(UserEvent::InvalidateArea(Area::new(
+            .send(WindowCommand::InvalidateArea(Area::new(
                 (200., 200.).into(),
                 (60., 60.).into(),
             )));

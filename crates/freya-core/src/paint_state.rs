@@ -13,6 +13,9 @@ use crate::{
 /// Cached recordings and pending repaint regions.
 #[derive(Default)]
 pub struct PaintState {
+    #[cfg(feature = "experimental-incremental-painting")]
+    pub(crate) mask_nodes: FxHashSet<NodeId>,
+
     /// Recorded painting commands per node.
     pub cache: FxHashMap<NodeId, Recording>,
 
@@ -58,6 +61,8 @@ impl PaintState {
         if !cfg!(feature = "experimental-incremental-painting") {
             return;
         }
+        #[cfg(feature = "experimental-incremental-painting")]
+        self.mask_nodes.remove(&node_id);
         self.dirty_changed.remove(&node_id);
         self.dirty_invalidated.remove(&node_id);
         self.dirty_always.remove(&node_id);

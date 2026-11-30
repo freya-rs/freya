@@ -79,7 +79,7 @@ impl From<CoolElement> for Element {
         Element::Element {
             key: DiffKey::None,
             element: Rc::new(value),
-            elements: Vec::new(),
+            elements: Vec::new().into(),
         }
     }
 }

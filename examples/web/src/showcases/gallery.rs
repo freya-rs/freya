@@ -4,14 +4,11 @@ use freya::{
     prelude::*,
 };
 
-use crate::showcases::{
-    DemoGrid,
-    inline_menu,
-};
+use crate::showcases::DemoGrid;
 
 const RUST_LOGO: &[u8] = include_bytes!("../rust_logo.png");
 const PREVIEW_URL: &str =
-    "https://raw.githubusercontent.com/marc2332/freya/main/website/public/preview.png";
+    "https://raw.githubusercontent.com/freya-rs/freya/main/website/public/preview.png";
 
 demos! {
     ButtonDemo => "Button" {
@@ -178,10 +175,20 @@ demos! {
             }))
     }
 
+    ComboBoxDemo => "ComboBox" {
+        let language = use_state(String::new);
+        let languages = ["Rust", "Ruby", "Python", "TypeScript"].map(String::from).to_vec();
+
+        ComboBox::new(language, languages)
+            .placeholder("Choose or type a language")
+            .width(Size::px(220.))
+    }
+
     MenuDemo => "Menu" {
         let mut selected = use_state(|| 0usize);
 
-        inline_menu()
+        MenuContainer::new()
+            .layer(0)
             .children(["Open", "Save", "Export"].into_iter().enumerate().map(
                 |(index, name)| {
                     MenuItem::new()
@@ -385,10 +392,10 @@ demos! {
                             .horizontal()
                             .cross_align(Alignment::Center)
                             .on_press(move |_| ascending.toggle())
-                            .child(ArrowIcon::new().margin(Gaps::new(0., 10., 0., 0.)).rotate(
+                            .child("Name")
+                            .child(ArrowIcon::new().margin((0., 0., 0., 8.)).rotate(
                                 if ascending() { 0. } else { 180. },
-                            ))
-                            .child("Name"),
+                            )),
                     )
                     .child("Type"),
             )
@@ -442,8 +449,6 @@ demos! {
     }
 
     SvgViewerDemo => "SvgViewer" {
-        let color = use_theme().read().colors.text_primary;
-
         rect()
             .horizontal()
             .spacing(14.)
@@ -456,7 +461,7 @@ demos! {
                 ]
                 .map(|icon| {
                     SvgViewer::new(icon())
-                        .stroke(color)
+                        .theme_stroke()
                         .width(Size::px(28.))
                         .height(Size::px(28.))
                 }),
@@ -480,7 +485,7 @@ demos! {
     }
 
     LinkDemo => "Link" {
-        Link::new("https://github.com/marc2332/freya").child("github.com/marc2332/freya")
+        Link::new("https://github.com/freya-rs/freya").child("github.com/freya-rs/freya")
     }
 
     SelectableTextDemo => "SelectableText" {

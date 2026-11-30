@@ -61,7 +61,7 @@ pub enum Fill {
     RadialGradient(Box<RadialGradient>),
     /// A [`ConicGradient`].
     ConicGradient(Box<ConicGradient>),
-    /// Custom background or text paint.
+    /// Draw a background or mask, or set the text paint.
     Callback(#[cfg_attr(feature = "serde", serde(skip))] RenderCallback),
 }
 
@@ -124,12 +124,15 @@ impl Fill {
                 paint.set_color(*color);
             }
             Fill::LinearGradient(gradient) => {
+                paint.set_dither(gradient.dither);
                 paint.set_shader(gradient.prepare_shader(area));
             }
             Fill::RadialGradient(gradient) => {
+                paint.set_dither(gradient.dither);
                 paint.set_shader(gradient.prepare_shader(area));
             }
             Fill::ConicGradient(gradient) => {
+                paint.set_dither(gradient.dither);
                 paint.set_shader(gradient.prepare_shader(area));
             }
             Fill::Shader(shader) => {

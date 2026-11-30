@@ -72,6 +72,9 @@ pub trait LayoutMeasurer<Key: NodeKey> {
     /// Reports a change to a node's cached geometry or measured content.
     fn notify_layout_change(&mut self, _change: LayoutChange<Key>) {}
 
+    /// Notifies the caller when a node's cached bounds change.
+    fn bounds_changed(&mut self, _node_id: Key) {}
+
     fn notify_layout_references(
         &mut self,
         _node_id: Key,

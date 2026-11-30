@@ -49,6 +49,7 @@ use crate::{
         MaybeExt,
         Span,
         TextAlign,
+        TextOverflowExt,
         TextStyleExt,
     },
     text_cache::CachedParagraph,
@@ -230,7 +231,7 @@ impl ElementExt for LabelElement {
 
                     let text_style = context.text_style_state.to_text_style(
                         context.fallback_fonts,
-                        context.scale_factor,
+                        context.text_scale,
                         self.line_height,
                         fill_area,
                     );
@@ -314,7 +315,7 @@ impl From<Label> for Element {
         Element::Element {
             key: value.key,
             element: Rc::new(value.element),
-            elements: vec![],
+            elements: vec![].into(),
         }
     }
 }
@@ -336,6 +337,8 @@ impl AccessibilityExt for Label {
         &mut self.element.accessibility
     }
 }
+
+impl TextOverflowExt for Label {}
 
 impl TextStyleExt for Label {
     fn text_style_data_mut(&mut self) -> &mut TextStyleData {

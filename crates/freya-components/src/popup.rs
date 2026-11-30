@@ -20,6 +20,7 @@ define_theme! {
         %[fields]
         background: Color,
         color: Color,
+        corner_radius: CornerRadius,
         width: Size,
         height: Size,
         min_width: Size,
@@ -202,6 +203,7 @@ impl Component for Popup {
         let PopupTheme {
             background,
             color,
+            corner_radius,
             width,
             height,
             min_width,
@@ -248,7 +250,7 @@ impl Component for Popup {
                         .a11y_role(AccessibilityRole::Dialog)
                         .scale((scale, scale))
                         .opacity(opacity)
-                        .corner_radius(12.)
+                        .corner_radius(corner_radius)
                         .background(background)
                         .color(color)
                         .shadow(Shadow::new().y(4.).blur(5.).color((0, 0, 0, 30)))
@@ -276,43 +278,94 @@ impl Component for Popup {
     }
 }
 
+define_theme! {
+    %[component]
+    pub PopupTitle {
+        %[fields]
+        font_size: f32,
+        padding: Gaps,
+    }
+}
+
+define_theme! {
+    %[component]
+    pub PopupContent {
+        %[fields]
+        font_size: f32,
+        padding: Gaps,
+    }
+}
+
+define_theme! {
+    %[no_ext]
+    %[component]
+    pub PopupButtons {
+        %[fields]
+        padding: Gaps,
+    }
+}
+
 /// Popup title.
 #[derive(PartialEq)]
 pub struct PopupTitle {
+    pub(crate) theme: Option<PopupTitleThemePartial>,
     text: Readable<String>,
+    key: DiffKey,
 }
 
 impl PopupTitle {
     pub fn new(text: impl Into<Readable<String>>) -> Self {
-        Self { text: text.into() }
+        Self {
+            theme: None,
+            text: text.into(),
+            key: DiffKey::None,
+        }
+    }
+}
+
+impl KeyExt for PopupTitle {
+    fn key_mut(&mut self) -> &mut DiffKey {
+        &mut self.key
     }
 }
 
 impl Component for PopupTitle {
     fn render(&self) -> impl IntoElement {
-        rect().font_size(18.).padding(8.).child(
-            label()
-                .a11y_role(AccessibilityRole::TitleBar)
-                .width(Size::fill())
-                .text(self.text.read().to_string()),
-        )
+        let theme = get_theme!(&self.theme, PopupTitleThemePreference, "popup_title");
+
+        rect()
+            .font_size(theme.font_size)
+            .padding(theme.padding)
+            .child(
+                label()
+                    .a11y_role(AccessibilityRole::TitleBar)
+                    .width(Size::fill())
+                    .text(self.text.read().to_string()),
+            )
+    }
+
+    fn render_key(&self) -> DiffKey {
+        self.key.clone().or(self.default_key())
     }
 }
 
 /// Popup content wrapper.
-#[derive(Clone, PartialEq)]
+#[derive(Clone, Default, PartialEq)]
 pub struct PopupContent {
+    pub(crate) theme: Option<PopupContentThemePartial>,
     children: Vec<Element>,
-}
-impl Default for PopupContent {
-    fn default() -> Self {
-        Self::new()
-    }
+    key: DiffKey,
 }
 
 impl PopupContent {
     pub fn new() -> Self {
-        Self { children: vec![] }
+        Self::default()
+    }
+}
+
+impl KeyExt for PopupContent {
+    fn key_mut(&mut self) -> &mut DiffKey {
+        &mut self.key
     }
 }
 
@@ -324,10 +377,16 @@ impl ChildrenExt for PopupContent {
 
 impl Component for PopupContent {
     fn render(&self) -> impl IntoElement {
+        let theme = get_theme!(&self.theme, PopupContentThemePreference, "popup_content");
+
         rect()
-            .font_size(15.)
-            .padding(8.)
+            .font_size(theme.font_size)
+            .padding(theme.padding)
             .children(self.children.clone())
+    }
+
+    fn render_key(&self) -> DiffKey {
+        self.key.clone().or(self.default_key())
     }
 }
 
@@ -357,10 +416,16 @@ impl ChildrenExt for PopupButtons {
 
 impl Component for PopupButtons {
     fn render(&self) -> impl IntoElement {
+        let theme = get_theme!(
+            None::<PopupButtonsThemePartial>,
+            PopupButtonsThemePreference,
+            "popup_buttons"
+        );
+
         rect()
             .width(Size::fill())
             .main_align(Alignment::End)
-            .padding(8.)
+            .padding(theme.padding)
             .spacing(4.)
             .horizontal()
             .children(self.children.clone())

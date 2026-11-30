@@ -8,16 +8,14 @@ use torin::{
 use crate::{
     define_theme,
     get_theme,
-    icons::{
-        IconThemePartialExt,
-        tick::TickIcon,
-    },
 };
 
 define_theme! {
     %[component]
     pub ButtonSegment {
         %[fields]
+        font_size: f32,
+        corner_radius: CornerRadius,
         background: Color,
         hover_background: Color,
         disabled_background: Color,
@@ -28,7 +26,6 @@ define_theme! {
         width: Size,
         height: Size,
         color: Color,
-        selected_icon_fill: Color,
     }
 }
 
@@ -39,6 +36,7 @@ define_theme! {
         background: Color,
         border_fill: Color,
         corner_radius: CornerRadius,
+        padding: Gaps,
     }
 }
 
@@ -164,6 +162,8 @@ impl Component for ButtonSegment {
         let focus = use_focus(a11y_id);
 
         let ButtonSegmentTheme {
+            font_size,
+            corner_radius,
             background,
             hover_background,
             disabled_background,
@@ -174,7 +174,6 @@ impl Component for ButtonSegment {
             width,
             height,
             color,
-            selected_icon_fill,
         } = theme;
 
         let on_press = self.on_press.clone();
@@ -197,6 +196,7 @@ impl Component for ButtonSegment {
 
         let background = match status() {
             _ if !self.enabled => disabled_background,
+            ButtonSegmentStatus::Hovering if self.selected => selected_background * 0.94,
             _ if self.selected => selected_background,
             ButtonSegmentStatus::Hovering => hover_background,
             ButtonSegmentStatus::Idle => background,
@@ -214,6 +214,7 @@ impl Component for ButtonSegment {
         };
 
         rect()
+            .font_size(font_size)
             .a11y_id(a11y_id)
             .a11y_enabled(self.enabled)
             .a11y_focusable(self.enabled)
@@ -233,14 +234,16 @@ impl Component for ButtonSegment {
             .overflow(Overflow::Clip)
             .color(color.mul_if(!self.enabled, 0.9))
             .background(background.mul_if(!self.enabled, 0.9))
+            .corner_radius(corner_radius)
+            .maybe(self.enabled && focus() == Focus::Keyboard, |el| {
+                el.border(
+                    Border::new()
+                        .fill(color.with_a(130))
+                        .width(2.)
+                        .alignment(BorderAlignment::Inner),
+                )
+            })
             .center()
-            .spacing(4.)
-            .maybe_child(self.selected.then(|| {
-                TickIcon::new()
-                    .fill(selected_icon_fill)
-                    .width(Size::px(12.))
-                    .height(Size::px(12.))
-            }))
             .children(self.children.clone())
     }
 
@@ -327,6 +330,7 @@ impl Component for SegmentedButton {
             background,
             border_fill,
             corner_radius,
+            padding,
         } = theme;
 
         rect()
@@ -334,10 +338,12 @@ impl Component for SegmentedButton {
             .background(background)
             .border(
                 Border::new()
-                    .fill(border_fill)
+                    .fill(border_fill.with_a(100))
                     .width(1.)
-                    .alignment(BorderAlignment::Outer),
+                    .alignment(BorderAlignment::Inner),
             )
+            .padding(padding)
+            .spacing(4.)
             .corner_radius(corner_radius)
             .content(Content::Fit)
             .horizontal()

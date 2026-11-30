@@ -77,6 +77,71 @@ fn disabled_nodes_reject_focus_and_release_existing_focus() {
 }
 
 #[test]
+fn unchanged_focus_does_not_scroll_the_focused_node_into_view() {
+    let focused_id = AccessibilityId(100);
+    let (mut test, mut controller) = TestingRunner::new(
+        move || {
+            let controller = use_consume::<ScrollController>();
+            ScrollView::new_controlled(controller)
+                .child(
+                    rect()
+                        .height(Size::px(30.))
+                        .a11y_id(focused_id)
+                        .a11y_focusable(true),
+                )
+                .child(rect().height(Size::px(600.)))
+        },
+        (200., 200.).into(),
+        |runner| runner.provide_root_context(|| ScrollController::new(0., 0.)),
+        1.,
+    );
+    test.sync_and_update();
+    test.run_in(|| focused_id.request_focus());
+    assert_eq!(test.sync_and_update().focus, focused_id);
+    test.run_in(|| controller.scroll_to_y(100.));
+    test.sync_and_update();
+
+    test.press_key(Key::Named(NamedKey::ArrowDown));
+    test.sync_and_update();
+    assert_eq!(test.sync_and_update().focus, focused_id);
+    assert_eq!(test.run_in(|| controller.position().y), 100.);
+}
+
+#[test]
+fn removing_the_focused_node_focuses_the_nearest_scrollable_ancestor() {
+    let outer_id = AccessibilityId(100);
+    let inner_id = AccessibilityId(101);
+    let focused_id = AccessibilityId(102);
+    let (mut test, mut show_child) = TestingRunner::new(
+        move || {
+            let show_child = use_consume::<State<bool>>();
+            rect()
+                .a11y_id(outer_id)
+                .a11y_focusable(true)
+                .scrollable(true)
+                .child(
+                    rect()
+                        .a11y_id(inner_id)
+                        .a11y_focusable(true)
+                        .scrollable(true)
+                        .maybe(*show_child.read(), |el| {
+                            el.child(rect().child(rect().a11y_id(focused_id).a11y_focusable(true)))
+                        }),
+                )
+        },
+        (200., 200.).into(),
+        |runner| runner.provide_root_context(|| State::create(true)),
+        1.,
+    );
+    test.sync_and_update();
+    test.run_in(|| focused_id.request_focus());
+    assert_eq!(test.sync_and_update().focus, focused_id);
+
+    show_child.set(false);
+    assert_eq!(test.sync_and_update().focus, inner_id);
+}
+
+#[test]
 fn moving_an_a11y_id_between_siblings() {
     let (mut test, mut holder) = TestingRunner::new(
         || {
@@ -153,6 +218,49 @@ fn keyed_sibling_reorders_update_accessibility_children() {
             next.map(|key| AccessibilityId(100 + key))
         );
     }
+}
+
+#[test]
+fn accessibility_bounds_follow_scroll_offset() {
+    let (mut test, mut offset) = TestingRunner::new(
+        || {
+            let offset = use_consume::<State<f32>>();
+            rect()
+                .height(Size::px(100.))
+                .overflow(Overflow::Clip)
+                .child(
+                    rect().offset_y(offset()).child(
+                        rect().height(Size::px(20.)).child(
+                            rect()
+                                .width(Size::px(60.))
+                                .height(Size::px(20.))
+                                .a11y_id(AccessibilityId(100))
+                                .a11y_role(AccessibilityRole::Button),
+                        ),
+                    ),
+                )
+        },
+        (300., 300.).into(),
+        |runner| runner.provide_root_context(|| State::create(0.0f32)),
+        1.,
+    );
+    let find_bounds = |update: accesskit::TreeUpdate| {
+        update
+            .nodes
+            .into_iter()
+            .find(|(id, _)| *id == AccessibilityId(100))
+            .unwrap()
+            .1
+            .bounds()
+            .unwrap()
+    };
+    offset.set(-5.);
+    let before = find_bounds(test.sync_and_update());
+    offset.set(-15.);
+    let after = find_bounds(test.sync_and_update());
+    assert_eq!(after.y0, before.y0 - 10.);
+    assert_eq!(after.y1, before.y1 - 10.);
+    assert_eq!(after.width(), before.width());
 }
 
 fn action_request(

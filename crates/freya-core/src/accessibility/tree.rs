@@ -11,7 +11,10 @@ use accesskit::{
     TreeUpdate,
 };
 use ragnarok::ProcessedEvents;
-use rustc_hash::FxHashMap;
+use rustc_hash::{
+    FxHashMap,
+    FxHashSet,
+};
 use torin::prelude::{
     CursorPoint,
     LayoutNode,
@@ -172,6 +175,16 @@ impl AccessibilityTree {
         events_sender: &futures_channel::mpsc::UnboundedSender<EventsChunk>,
         title: &str,
     ) -> TreeUpdate {
+        let updated_nodes = self.prepare_updates(tree, events_sender);
+        self.build_update(tree, title, updated_nodes)
+    }
+
+    /// Update focus and node mappings without constructing an AccessKit update.
+    pub fn prepare_updates(
+        &mut self,
+        tree: &mut Tree,
+        events_sender: &futures_channel::mpsc::UnboundedSender<EventsChunk>,
+    ) -> FxHashSet<NodeId> {
         let requested_focus = tree.accessibility_diff.requested_focus.take();
         let removed_ids = std::mem::take(&mut tree.accessibility_diff.removed);
         let mut added_or_updated_ids =
@@ -185,6 +198,10 @@ impl AccessibilityTree {
                 added_or_updated_ids.len()
             );
         }
+
+        let removed_focus_parent = self
+            .focused_node_id()
+            .and_then(|node_id| removed_ids.get(&node_id).copied());
 
         // Remove all the removed nodes from the update list
         for node_id in removed_ids.keys() {
@@ -208,32 +225,51 @@ impl AccessibilityTree {
             added_or_updated_ids.insert(*node_parent_id);
         }
 
-        // Create the updated nodes
-        let mut nodes = Vec::new();
-        for node_id in added_or_updated_ids {
-            let accessibility_state = tree.accessibility_state.get(&node_id).unwrap();
-            let layout_node = tree.layout.get(&node_id).unwrap();
-            let accessibility_node = Self::create_node(node_id, layout_node, tree, title);
-            nodes.push((accessibility_state.a11y_id, accessibility_node));
-        }
-
-        let has_request_focus = requested_focus.is_some();
-
-        // Return focus to the root when the focused node is removed or disabled.
+        // Recover focus in the nearest surviving focusable scrollable ancestor, or at the root.
         if !self.can_focus(self.focused_id, tree) {
-            self.focused_id = ACCESSIBILITY_ROOT_ID;
+            self.focused_id = std::iter::successors(removed_focus_parent, |node_id| {
+                removed_ids
+                    .get(node_id)
+                    .or_else(|| tree.parents.get(node_id))
+                    .copied()
+            })
+            .find_map(|node_id| {
+                let state = tree.accessibility_state.get(&node_id)?;
+                let effect = tree.elements.get(&node_id)?.effect()?;
+                (state.a11y_focusable.is_enabled() && effect.scrollable).then_some(state.a11y_id)
+            })
+            .unwrap_or(ACCESSIBILITY_ROOT_ID);
         }
 
-        // Focus the requested node id if there is one
         if let Some(requested_focus) = requested_focus {
+            let previous_focus = self.focused_id;
             self.focus_node_with_strategy(requested_focus, tree);
+            if self.focused_id != previous_focus
+                && let Some(node_id) = self.focused_node_id()
+            {
+                self.scroll_to(node_id, tree, events_sender);
+            }
         }
 
-        if let Some(node_id) = self.focused_node_id()
-            && has_request_focus
-        {
-            self.scroll_to(node_id, tree, events_sender);
-        }
+        added_or_updated_ids
+    }
+
+    /// Build an AccessKit update for nodes prepared by `prepare_updates`.
+    pub fn build_update(
+        &self,
+        tree: &Tree,
+        title: &str,
+        updated_nodes: impl IntoIterator<Item = NodeId>,
+    ) -> TreeUpdate {
+        let nodes = updated_nodes
+            .into_iter()
+            .map(|node_id| {
+                let accessibility_state = &tree.accessibility_state[&node_id];
+                let layout_node = tree.layout.get(&node_id).unwrap();
+                let node = Self::create_node(node_id, layout_node, tree, title);
+                (accessibility_state.a11y_id, node)
+            })
+            .collect();
 
         TreeUpdate {
             tree_id: TreeId::ROOT,

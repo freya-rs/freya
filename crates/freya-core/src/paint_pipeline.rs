@@ -1,18 +1,21 @@
 #[cfg(feature = "experimental-incremental-painting")]
 use freya_engine::prelude::{
-    BlendMode,
     PathBuilder,
     RenderRecorder,
 };
 use freya_engine::prelude::{
+    BlendMode,
     Canvas,
     ClipOp,
     FontCollection,
     FontMgr,
+    Paint,
     Recording,
     RenderCanvas,
+    SaveLayerRec,
     SkMatrix,
     SkPoint,
+    SkRect,
     blur,
 };
 use torin::prelude::{
@@ -26,13 +29,21 @@ use crate::geometry::{
     SkRectExt,
 };
 use crate::{
+    data::EffectState,
     element::{
         ClipContext,
+        ElementExt,
         RenderContext,
     },
     node_id::NodeId,
     prelude::Color,
-    style::shadow::ShadowPosition,
+    style::{
+        render_callback::{
+            RenderContext as FillRenderContext,
+            RenderTarget,
+        },
+        shadow::ShadowPosition,
+    },
     tree::Tree,
 };
 
@@ -63,33 +74,67 @@ impl PaintPipeline<'_> {
         area
     }
 
-    #[cfg(not(feature = "experimental-incremental-painting"))]
-    #[cfg_attr(feature = "hotpath", hotpath::measure)]
-    pub fn paint(self) {
-        self.canvas.clear(self.background);
-        for layer in itertools::sorted(self.tree.layers.keys()) {
-            for node_id in &self.tree.layers[layer] {
-                let layout_node = self.tree.layout.get(node_id).unwrap();
+    /// Paint a complete frame without reading or updating cached recordings.
+    pub fn paint_direct(
+        tree: &Tree,
+        font_collection: &mut FontCollection,
+        canvas: &Canvas,
+        scale_factor: f64,
+        background: Color,
+    ) {
+        canvas.clear(background);
+        for layer in itertools::sorted(tree.layers.keys()) {
+            for node_id in &tree.layers[layer] {
+                let layout_node = tree.layout.get(node_id).unwrap();
                 if layout_node.hidden {
                     continue;
                 }
-                let checkpoint = self.canvas.save();
+                let checkpoint = canvas.save();
                 Self::paint_node(
-                    self.tree,
-                    self.font_collection,
-                    self.scale_factor,
+                    tree,
+                    font_collection,
+                    scale_factor,
                     node_id,
                     layout_node,
-                    RenderCanvas::Direct(self.canvas),
+                    RenderCanvas::Direct(canvas),
                 );
-                self.canvas.restore_to_count(checkpoint);
+                canvas.restore_to_count(checkpoint);
             }
         }
+    }
+
+    #[cfg(not(feature = "experimental-incremental-painting"))]
+    #[cfg_attr(feature = "hotpath", hotpath::measure)]
+    pub fn paint(self) {
+        Self::paint_direct(
+            self.tree,
+            self.font_collection,
+            self.canvas,
+            self.scale_factor,
+            self.background,
+        );
     }
 
     #[cfg(feature = "experimental-incremental-painting")]
     #[cfg_attr(feature = "hotpath", hotpath::measure)]
     pub fn paint(mut self) {
+        // Masks composite in their owner's coordinate space and are not recorded.
+        if !self.tree.paint_state.mask_nodes.is_empty() {
+            Self::paint_direct(
+                self.tree,
+                self.font_collection,
+                self.canvas,
+                self.scale_factor,
+                self.background,
+            );
+            let state = &mut self.tree.paint_state;
+            state.cache.clear();
+            state.damage.mark_full();
+            state.finish_paint();
+            state.damage.mark_full();
+            return;
+        }
+
         if self.force_full {
             self.tree.paint_state.damage.mark_full();
         }
@@ -292,6 +337,86 @@ impl PaintPipeline<'_> {
         self.canvas.restore_to_count(checkpoint);
     }
 
+    fn apply_rotations(tree: &Tree, effect_state: &EffectState, recorder: &mut RenderCanvas<'_>) {
+        for node_id in effect_state.rotations.iter() {
+            let Some(layout_node) = tree.layout.get(node_id) else { continue };
+            let Some(effect) = tree.effect_state.get(node_id) else { continue };
+            let Some(rotation) = effect.rotation else { continue };
+            let origin = effect.transform_origin.origin(&layout_node.visible_area());
+            let mut matrix = SkMatrix::new_identity();
+            matrix.set_rotate(rotation, Some(SkPoint::new(origin.x, origin.y)));
+            recorder.concat(matrix);
+        }
+    }
+
+    fn apply_scales(tree: &Tree, effect_state: &EffectState, recorder: &mut RenderCanvas<'_>) {
+        for node_id in effect_state.scales.iter() {
+            let Some(layout_node) = tree.layout.get(node_id) else { continue };
+            let Some(effect) = tree.effect_state.get(node_id) else { continue };
+            let Some(scale) = effect.scale else { continue };
+            let origin = effect.transform_origin.origin(&layout_node.visible_area());
+            recorder.translate(origin.x, origin.y);
+            recorder.scale(scale.x, scale.y);
+            recorder.translate(-origin.x, -origin.y);
+        }
+    }
+
+    fn apply_mask(
+        tree: &Tree,
+        canvas: &Canvas,
+        font_collection: &mut FontCollection,
+        scale_factor: f64,
+        node_id: &NodeId,
+    ) {
+        let Some(layout_node) = tree.layout.get(node_id) else {
+            return;
+        };
+        let Some(effect) = tree.elements.get(node_id).and_then(|element| element.effect()) else {
+            return;
+        };
+        let Some(mask) = &effect.mask else { return };
+
+        let area = layout_node.visible_area();
+        let bounds = SkRect::new(area.min_x(), area.min_y(), area.max_x(), area.max_y());
+        let mut paint = Paint::default();
+        paint.set_blend_mode(BlendMode::DstIn);
+
+        let checkpoint = canvas.save();
+        canvas.save_layer(&SaveLayerRec::default().bounds(&bounds).paint(&paint));
+        canvas.clip_rect(bounds, ClipOp::Intersect, true);
+        if let Some(callback) = mask.render_callback() {
+            if let Some(text_style_state) = tree.text_style_state.get(node_id) {
+                callback.call(&mut FillRenderContext {
+                    target: RenderTarget::Background {
+                        canvas,
+                        font_collection,
+                    },
+                    scale_factor,
+                    origin: area.origin,
+                    size: area.size,
+                    text_style_state,
+                });
+            }
+        } else {
+            let mut paint = Paint::default();
+            mask.apply_to_paint(&mut paint, area);
+            canvas.draw_rect(bounds, &paint);
+        }
+        canvas.restore_to_count(checkpoint);
+    }
+
+    fn layer_bounds(element: &dyn ElementExt, area: &Area, scale_factor: f32) -> SkRect {
+        let mut bounds = *element.render_rect(area, scale_factor).rect();
+        for shadow in element.style().shadows.iter() {
+            if shadow.position == ShadowPosition::Normal {
+                let outset_x = shadow.x.abs() + shadow.spread + shadow.blur;
+                let outset_y = shadow.y.abs() + shadow.spread + shadow.blur;
+                bounds = bounds.with_outset((outset_x * scale_factor, outset_y * scale_factor));
+            }
+        }
+        bounds
+    }
+
     /// Paint a node and its inherited effects unless it is fully clipped.
     fn paint_node(
         tree: &Tree,
@@ -302,8 +427,16 @@ impl PaintPipeline<'_> {
         mut recorder: RenderCanvas<'_>,
     ) -> Option<Recording> {
         let element = tree.elements.get(node_id).unwrap();
-        let text_style_state = tree.text_style_state.get(node_id).unwrap();
         let effect_state = tree.effect_state.get(node_id);
+        if !element.paints_content() && effect_state.is_none_or(|effect| effect.blur.is_none()) {
+            return None;
+        }
+        let text_style_state = tree.text_style_state.get(node_id).unwrap();
+        let masks = effect_state.map_or(&[][..], |effect| effect.masks.as_ref());
+        let base_matrix = match &recorder {
+            RenderCanvas::Direct(canvas) if !masks.is_empty() => Some(canvas.local_to_device()),
+            _ => None,
+        };
 
         if let Some(effect_state) = effect_state {
             let visible_area = Self::scale_transformed_area(
@@ -340,37 +473,12 @@ impl PaintPipeline<'_> {
                 return None;
             }
 
-            for id in effect_state.rotations.iter() {
-                let layout_node = tree.layout.get(id).unwrap();
-                let effect = tree.effect_state.get(id).unwrap();
-                let area = layout_node.visible_area();
-                let origin = effect.transform_origin.origin(&area);
-                let mut matrix = SkMatrix::new_identity();
-                matrix.set_rotate(
-                    effect.rotation.unwrap(),
-                    Some(SkPoint {
-                        x: origin.x,
-                        y: origin.y,
-                    }),
-                );
-                recorder.concat(matrix);
-            }
-
-            let render_rect = element.render_rect(&visible_area, scale_factor as f32);
-            let mut layer_bounds = *render_rect.rect();
+            Self::apply_rotations(tree, effect_state, &mut recorder);
             let scale_factor = scale_factor as f32;
-
-            for shadow in element.style().shadows.iter() {
-                if shadow.position == ShadowPosition::Normal {
-                    let outset_x = shadow.x.abs() + shadow.spread + shadow.blur;
-                    let outset_y = shadow.y.abs() + shadow.spread + shadow.blur;
-                    layer_bounds = layer_bounds
-                        .with_outset((outset_x * scale_factor, outset_y * scale_factor));
-                }
-            }
 
             // Composite backdrop blur before opacity so it samples the content underneath.
             if let Some(blur_radius) = effect_state.blur {
+                let render_rect = element.render_rect(&visible_area, scale_factor);
                 let style = element.style();
                 let blur_sigma = (blur_radius * scale_factor, blur_radius * scale_factor);
                 let image_filter = blur(blur_sigma, None, None, render_rect.rect());
@@ -390,20 +498,20 @@ impl PaintPipeline<'_> {
                 .iter()
                 .fold(1., |acc, opacity| acc * opacity);
             if opacity < 1. {
-                recorder.save_layer(layer_bounds, Some(opacity));
+                let bounds = Self::layer_bounds(element.as_ref(), &visible_area, scale_factor);
+                recorder.save_layer(bounds, Some(opacity));
             }
 
-            for id in effect_state.scales.iter() {
-                let layout_node = tree.layout.get(id).unwrap();
-                let effect = tree.effect_state.get(id).unwrap();
-                let area = layout_node.visible_area();
-                let origin = effect.transform_origin.origin(&area);
-                let scale = effect.scale.unwrap();
+            Self::apply_scales(tree, effect_state, &mut recorder);
+        }
 
-                recorder.translate(origin.x, origin.y);
-                recorder.scale(scale.x, scale.y);
-                recorder.translate(-origin.x, -origin.y);
-            }
+        if base_matrix.is_some() {
+            let bounds = Self::layer_bounds(
+                element.as_ref(),
+                &layout_node.visible_area(),
+                scale_factor as f32,
+            );
+            recorder.save_layer(bounds, None);
         }
 
         #[cfg(feature = "experimental-incremental-painting")]
@@ -425,6 +533,20 @@ impl PaintPipeline<'_> {
                 scale_factor,
             });
         });
+
+        if let (Some(base_matrix), RenderCanvas::Direct(canvas)) = (base_matrix, &recorder) {
+            for mask_id in masks {
+                let checkpoint = canvas.save();
+                canvas.set_matrix(&base_matrix);
+                if let Some(effect) = tree.effect_state.get(mask_id) {
+                    let mut recorder = RenderCanvas::Direct(canvas);
+                    Self::apply_rotations(tree, effect, &mut recorder);
+                    Self::apply_scales(tree, effect, &mut recorder);
+                }
+                Self::apply_mask(tree, canvas, font_collection, scale_factor, mask_id);
+                canvas.restore_to_count(checkpoint);
+            }
+        }
 
         #[cfg(feature = "experimental-incremental-painting")]
         if let RenderCanvas::Recording(recorder) = recorder {

@@ -481,8 +481,8 @@ pub fn flex_root_candidate_resolution() {
 
     layout.find_best_root(&mocked_tree);
 
-    // It is Node 1 because it has a `flex` content
-    assert_eq!(layout.get_root_candidate(), RootNodeCandidate::Valid(1));
+    // Refresh the flex container and its parent's accumulated content sizes.
+    assert_eq!(layout.get_root_candidate(), RootNodeCandidate::Valid(0));
 
     layout.measure(
         0,
@@ -619,7 +619,7 @@ impl LayoutMeasurer<usize> for TextLikeMeasurer {
     }
 }
 
-/// Regression test for https://github.com/marc2332/freya/issues/1098
+/// Regression test for https://github.com/freya-rs/freya/issues/1098
 #[test]
 pub fn flex_with_cross_align_center_and_text() {
     let mut layout = Torin::<usize>::new();

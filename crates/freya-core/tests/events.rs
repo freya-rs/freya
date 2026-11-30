@@ -1,4 +1,7 @@
-use std::path::PathBuf;
+use std::{
+    path::PathBuf,
+    time::Duration,
+};
 
 use freya::helpers::*;
 use freya_core::{
@@ -110,6 +113,45 @@ fn event_propagate() {
             (7, vec![8, 9])
         ]))
     );
+}
+
+#[test]
+fn preventing_capture_pointer_up_preserves_other_capture_handlers() {
+    fn app() -> Element {
+        let mut events = use_consume::<State<Vec<&'static str>>>();
+        rect()
+            .expanded()
+            .on_capture_global_pointer_up(move |event: Event<PointerEventData>| {
+                events.write().push("outer capture");
+                event.prevent_default();
+            })
+            .on_global_pointer_up(move |_| events.write().push("global release"))
+            .child(
+                rect()
+                    .expanded()
+                    .on_capture_global_pointer_up(move |event: Event<PointerEventData>| {
+                        events.write().push("inner capture");
+                        event.prevent_default();
+                    })
+                    .on_touch_end(move |_| events.write().push("touch end"))
+                    .on_press(move |_| events.write().push("press")),
+            )
+            .into()
+    }
+
+    let (mut test, events) = TestingRunner::new(
+        app,
+        (500., 500.).into(),
+        |runner| runner.provide_root_context(|| State::create(Vec::<&str>::new())),
+        1.,
+    );
+    test.sync_and_update();
+    test.press_touch((15., 15.));
+    test.release_touch((15., 15.));
+
+    let mut recorded = events.peek().clone();
+    recorded.sort_unstable();
+    assert_eq!(recorded, ["inner capture", "outer capture"]);
 }
 
 #[test]
@@ -242,6 +284,153 @@ fn pointer_events() {
     test.sync_and_update();
 
     assert_eq!(*state.peek(), 6);
+}
+
+#[test]
+fn stacked_event_handlers() {
+    fn app() -> Element {
+        let mut calls = use_consume::<State<Vec<&'static str>>>();
+        rect()
+            .expanded()
+            .on_pointer_press(move |_| calls.write().push("parent"))
+            .child(
+                rect()
+                    .expanded()
+                    .on_pointer_press(
+                        EventHandler::new(move |_| calls.write().push("replaced")).stacked(),
+                    )
+                    .on_pointer_press(move |event: Event<PointerEventData>| {
+                        event.stop_propagation();
+                        calls.write().push("first");
+                    })
+                    .on_pointer_press(
+                        EventHandler::new(move |_| calls.write().push("second")).stacked(),
+                    )
+                    .on_press(EventHandler::new(move |_| calls.write().push("press")).stacked()),
+            )
+            .into()
+    }
+
+    let (mut test, calls) = TestingRunner::new(
+        app,
+        (500., 500.).into(),
+        |runner| runner.provide_root_context(|| State::create(Vec::<&'static str>::new())),
+        1.,
+    );
+    test.sync_and_update();
+    test.click_cursor((15., 15.));
+    assert_eq!(&*calls.peek(), &["first", "second", "press"]);
+}
+
+#[test]
+fn stacked_handler_clone_does_not_change_original() {
+    fn app() -> Element {
+        let mut calls = use_consume::<State<Vec<&'static str>>>();
+        let handler = EventHandler::new(move |_| calls.write().push("original"));
+        rect()
+            .expanded()
+            .on_press(move |_| calls.write().push("replaced"))
+            .on_press(handler.clone().stacked())
+            .on_press(handler)
+            .on_all_press(EventHandler::new(move |_| calls.write().push("stacked")).stacked())
+            .into()
+    }
+
+    let (mut test, calls) = TestingRunner::new(
+        app,
+        (500., 500.).into(),
+        |runner| runner.provide_root_context(|| State::create(Vec::<&'static str>::new())),
+        1.,
+    );
+    test.sync_and_update();
+    test.click_cursor((15., 15.));
+    assert_eq!(&*calls.peek(), &["original", "stacked"]);
+}
+
+#[test]
+fn stacked_handlers_share_default_prevention() {
+    fn app() -> Element {
+        let mut calls = use_consume::<State<Vec<&'static str>>>();
+        rect()
+            .expanded()
+            .on_mouse_up(|event: Event<MouseEventData>| event.prevent_default())
+            .on_mouse_up(
+                EventHandler::new(move |event: Event<MouseEventData>| {
+                    assert!(!*event.get_prevent_default().borrow());
+                    calls.write().push("stacked");
+                })
+                .stacked(),
+            )
+            .into()
+    }
+
+    let (mut test, calls) = TestingRunner::new(
+        app,
+        (500., 500.).into(),
+        |runner| runner.provide_root_context(|| State::create(Vec::<&'static str>::new())),
+        1.,
+    );
+    test.sync_and_update();
+    test.click_cursor((15., 15.));
+    assert_eq!(&*calls.peek(), &["stacked"]);
+}
+
+#[test]
+fn stop_stack_skips_remaining_handlers_but_preserves_bubbling() {
+    fn app() -> Element {
+        let mut calls = use_consume::<State<Vec<&'static str>>>();
+        rect()
+            .expanded()
+            .on_pointer_press(move |event: Event<PointerEventData>| {
+                assert!(*event.get_prevent_default().borrow());
+                calls.write().push("parent");
+            })
+            .on_pointer_press(
+                EventHandler::new(move |_| calls.write().push("parent_stacked")).stacked(),
+            )
+            .child(
+                rect()
+                    .expanded()
+                    .on_pointer_press(move |_| calls.write().push("first"))
+                    .on_press(
+                        EventHandler::new(move |event: Event<PressEventData>| {
+                            calls.write().push("stop");
+                            event.stop_stack();
+                        })
+                        .stacked(),
+                    )
+                    .on_pointer_press(
+                        EventHandler::new(move |_| calls.write().push("skipped")).stacked(),
+                    )
+                    .on_all_press(
+                        EventHandler::new(move |_| calls.write().push("also_skipped")).stacked(),
+                    ),
+            )
+            .into()
+    }
+
+    let (mut test, calls) = TestingRunner::new(
+        app,
+        (500., 500.).into(),
+        |runner| runner.provide_root_context(|| State::create(Vec::<&'static str>::new())),
+        1.,
+    );
+    test.sync_and_update();
+    test.click_cursor((15., 15.));
+    test.click_cursor((15., 15.));
+    assert_eq!(
+        &*calls.peek(),
+        &[
+            "first",
+            "stop",
+            "parent",
+            "parent_stacked",
+            "first",
+            "stop",
+            "parent",
+            "parent_stacked"
+        ],
+    );
 }
 
 #[test]
@@ -404,13 +593,19 @@ fn text_blocks_events_to_lower_layers() {
 }
 
 #[test]
-fn file_drop_with_multiple_files() {
+fn platform_drop_with_multiple_files() {
     fn app() -> Element {
         let mut state = use_consume::<State<Vec<PathBuf>>>();
         rect()
             .expanded()
             .background((255, 255, 255))
-            .on_file_drop(move |e: Event<FileEventData>| *state.write() = e.file_paths.clone())
+            .on_drag_over(|event: Event<DragEventData>| event.accept(DropAction::Copy))
+            .on_drop(move |event: Event<DragEventData>| {
+                let data = event.data.clone();
+                spawn(async move {
+                    state.set_if_modified(data.read_files().await.unwrap());
+                });
+            })
             .into()
     }
 
@@ -422,12 +617,38 @@ fn file_drop_with_multiple_files() {
     );
     test.sync_and_update();
 
-    test.send_event(PlatformEvent::File {
-        name: FileEventName::FileDrop,
+    let data = DragDataHandle::new(vec![DataFormat::Files]);
+    let decision = DragDecision::default();
+    test.send_event(PlatformEvent::Drag {
+        name: DragEventName::Over,
         cursor: (15., 15.).into(),
-        file_paths: vec![PathBuf::from("first.txt"), PathBuf::from("second.txt")],
+        data: data.clone(),
+        decision: Some(decision.clone()),
+        target: None,
     });
     test.sync_and_update();
+    test.send_event(PlatformEvent::Drag {
+        name: DragEventName::Drop,
+        cursor: (15., 15.).into(),
+        data: data.clone(),
+        decision: None,
+        target: Some(decision.accepted().unwrap().0),
+    });
+    test.sync_and_update();
+    test.poll_n(Duration::ZERO, 2);
+    let requests = data.take_read_requests().unwrap();
+    assert_eq!(requests.len(), 1);
+    for request in requests {
+        assert_eq!(request.format, DataFormat::Files);
+        request
+            .response
+            .send(Ok(DataValue::Files(vec![
+                PathBuf::from("first.txt"),
+                PathBuf::from("second.txt"),
+            ])))
+            .unwrap();
+    }
+    test.poll_n(Duration::ZERO, 2);
 
     assert_eq!(
         *state.peek(),

@@ -1,12 +1,12 @@
 [package]
 name = "freya-plotters-backend"
 description = "Freya's skia-safe backend for plotters"
-version = "0.5.0-rc.13"
+version.workspace = true
 edition = "2024"
 license = "MIT"
 authors = ["Marc Espín <mespinsanz@gmail.com>"]
 readme = "./README.md"
-repository = "https://github.com/marc2332/freya"
+repository = "https://github.com/freya-rs/freya"
 keywords = ["gui", "plot", "backend", "skia", "plotters"]
 categories = ["gui"]
 

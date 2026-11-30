@@ -75,6 +75,7 @@ fn app() -> impl IntoElement {
 
 - [Stable Documentation](https://docs.rs/freya/latest/freya/): Official Rust API documentation
 - [Development Setup](https://docs.rs/freya/latest/freya/_docs/development_setup/index.html): Getting started guide
+- [Theming guide (main branch)](https://github.com/marc2332/freya/blob/main/crates/freya/src/_docs/theming.rs): Built-in themes, shared variables, and custom component themes
 
 ## Release Candidate docs
 - [UI and Components](https://docs.rs/freya/0.4.0/freya/_docs/ui_and_components/index.html): UI patterns and components guide
@@ -101,8 +102,8 @@ fn app() -> impl IntoElement {
 
 ## Examples
 
-- [Counter Example](https://github.com/marc2332/freya/blob/main/examples/counter.rs): Basic counter with state management
-- [All Examples](https://github.com/marc2332/freya/tree/main/examples): Complete collection of examples including components, animations, layouts, and more
+- [Counter Example](https://github.com/freya-rs/freya/blob/main/examples/counter.rs): Basic counter with state management
+- [All Examples](https://github.com/freya-rs/freya/tree/main/examples): Complete collection of examples including components, animations, layouts, and more
 - [Freya Template](https://github.com/marc2332/freya-template): Starter template for new projects
 
 ## Community
@@ -112,5 +113,5 @@ fn app() -> impl IntoElement {
 
 ## Optional
 
-- [Contributing Guide](https://github.com/marc2332/freya/blob/main/CONTRIBUTING.md): Guidelines for contributors
-- [GitHub Repository](https://github.com/marc2332/freya): Source code and issues
+- [Contributing Guide](https://github.com/freya-rs/freya/blob/main/CONTRIBUTING.md): Guidelines for contributors
+- [GitHub Repository](https://github.com/freya-rs/freya): Source code and issues

@@ -1,4 +1,4 @@
-pr_comment = "on_change"
+# Shared policy for benchmarks without a dedicated policy.
 
 [functions]
 min_percent_total = 2

@@ -16,8 +16,13 @@ define_theme! {
     %[component]
     pub Select {
         %[fields]
+        font_size: f32,
+        corner_radius: CornerRadius,
+        list_corner_radius: CornerRadius,
         width: Size,
         margin: Gaps,
+        padding: Gaps,
+        options_padding: Gaps,
         select_background: Color,
         background_button: Color,
         hover_background: Color,
@@ -67,6 +72,7 @@ pub enum SelectStatus {
 pub struct Select {
     pub(crate) theme: Option<SelectThemePartial>,
     selected_item: Option<Element>,
+    list_match_width: bool,
     children: Vec<Element>,
     cursor_icon: Option<CursorIcon>,
     key: DiffKey,
@@ -95,6 +101,7 @@ impl Select {
         Self {
             theme: None,
             selected_item: None,
+            list_match_width: false,
             children: Vec::new(),
             cursor_icon: None,
             key: DiffKey::None,
@@ -108,6 +115,12 @@ impl Select {
 
     pub fn selected_item(mut self, item: impl Into<Element>) -> Self {
         self.selected_item = Some(item.into());
+        self
+    }
+
+    /// Match the dropdiwb width to the button width.
+    pub fn list_match_width(mut self, enabled: bool) -> Self {
+        self.list_match_width = enabled;
         self
     }
 
@@ -219,9 +232,13 @@ impl Component for Select {
 
         let opacity = if list_size().is_some() { opacity } else { 0. };
 
-        let background = match *status.read() {
-            SelectStatus::Hovering => theme.hover_background,
-            SelectStatus::Idle => theme.background_button,
+        let background = if open() {
+            theme.hover_background * 0.92
+        } else {
+            match *status.read() {
+                SelectStatus::Hovering => theme.hover_background,
+                SelectStatus::Idle => theme.background_button,
+            }
         };
 
         let border = if focus() == Focus::Keyboard {
@@ -230,15 +247,21 @@ impl Component for Select {
                 .width(2.)
                 .alignment(BorderAlignment::Inner)
         } else {
-            Border::new()
-                .fill(theme.border_fill)
-                .width(1.)
-                .alignment(BorderAlignment::Inner)
+            Border::new().width(0.)
         };
 
         rect()
+            .on_key_down(|event: Event<KeyboardEventData>| {
+                if matches!(
+                    event.key,
+                    Key::Named(NamedKey::ArrowUp | NamedKey::ArrowDown)
+                ) {
+                    event.stop_propagation();
+                }
+            })
             .child(
                 rect()
+                    .font_size(theme.font_size)
                     .a11y_id(a11y_id)
                     .a11y_member_of(a11y_id)
                     .a11y_role(AccessibilityRole::ListBox)
@@ -255,24 +278,29 @@ impl Component for Select {
                     .width(theme.width)
                     .margin(theme.margin)
                     .background(background)
-                    .padding((8., 18., 8., 18.))
+                    .padding(theme.padding)
                     .border(border)
                     .horizontal()
+                    .content(Content::flex())
                     .center()
                     .color(theme.color)
-                    .corner_radius(8.)
+                    .corner_radius(theme.corner_radius)
                     .maybe_child(self.selected_item.clone())
                     .child(
                         ArrowIcon::new()
-                            .margin((0., 0., 0., 8.))
-                            .rotate(0.)
+                            .margin((0., 0., 0., 12.))
+                            .rotate(if open() { 180. } else { 0. })
                             .fill(theme.arrow_fill),
                     ),
             )
             .maybe_child((visible || opacity > 0.).then(|| {
                 rect().height(Size::px(0.)).width(Size::px(0.)).child(
                     rect()
-                        .width(Size::window_percent(100.))
+                        .width(if self.list_match_width {
+                            Size::px(button_area().map_or(0., |area| area.width()))
+                        } else {
+                            Size::window_percent(100.)
+                        })
                         .margin(Gaps::new(4., 0., 4., 0.))
                         .offset_y(offset_y)
                         .on_sized(move |e: Event<SizedEventData>| {
@@ -281,6 +309,9 @@ impl Component for Select {
                         .child(
                             rect()
                                 .layer(Layer::Overlay)
+                                .maybe(self.list_match_width, |el| el.width(Size::fill()))
+                                .min_width(Size::px(button_area().map_or(0., |area| area.width())))
+                                .shadow(Shadow::new().y(6.).blur(18.).color((0, 0, 0, 0.25)))
                                 .border(
                                     Border::new()
                                         .fill(theme.border_fill)
@@ -288,10 +319,10 @@ impl Component for Select {
                                         .alignment(BorderAlignment::Inner),
                                 )
                                 .overflow(Overflow::Clip)
-                                .corner_radius(10.)
+                                .corner_radius(theme.list_corner_radius)
                                 .background(theme.select_background)
-                                .padding(6.)
-                                .content(Content::Fit)
+                                .padding(theme.options_padding)
+                                .maybe(!self.list_match_width, |el| el.content(Content::Fit))
                                 .opacity(opacity)
                                 .children(self.children.clone()),
                         ),

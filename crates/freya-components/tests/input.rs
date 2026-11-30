@@ -1,10 +1,163 @@
 use std::time::Duration;
 
-use freya::prelude::*;
+use freya::{
+    prelude::*,
+    text_edit::*,
+};
 use freya_testing::prelude::*;
 
 #[test]
-fn input_setter_reducer_test() {
+fn input_external_editor_control() {
+    fn app() -> impl IntoElement {
+        Input::new_with_editor(use_consume::<UseEditable>()).auto_focus(true)
+    }
+
+    let (mut test, mut editor) = TestingRunner::new(
+        app,
+        (300., 300.).into(),
+        |runner| {
+            runner.provide_root_context(|| {
+                UseEditable::create("abcdef".to_string(), EditableConfig::new())
+            })
+        },
+        1.,
+    );
+    test.sync_and_update();
+    editor.editor_mut().write().move_cursor_to(3);
+    test.sync_and_update();
+    test.write_text("X");
+    assert_eq!(editor.editor().peek().committed_text(), "abcXdef");
+
+    editor.editor_mut().write().set_selection((0, 7));
+    test.sync_and_update();
+    test.write_text("replacement");
+    assert_eq!(editor.editor().peek().committed_text(), "replacement");
+
+    {
+        let mut editor = editor.editor_mut().write();
+        editor.set_selection((11, 3));
+        editor.set("😀");
+        assert_eq!(editor.get_selection(), Some((2, 2)));
+        editor.set("external");
+    }
+    test.sync_and_update();
+    assert!(
+        test.find(|_, element| {
+            Paragraph::try_downcast(element)
+                .filter(|paragraph| paragraph.spans.iter().any(|span| span.text == "external"))
+        })
+        .is_some()
+    );
+}
+
+#[test]
+fn input_preedit_caret_tracks_ime_cursor() {
+    fn app() -> impl IntoElement {
+        Input::new_with_editor(use_consume::<UseEditable>()).auto_focus(true)
+    }
+
+    let (mut test, mut editor) = TestingRunner::new(
+        app,
+        (300., 300.).into(),
+        |runner| {
+            runner.provide_root_context(|| UseEditable::create("ab".into(), EditableConfig::new()))
+        },
+        1.,
+    );
+    test.sync_and_update();
+    editor.editor_mut().write().move_cursor_to(1);
+    test.sync_and_update();
+
+    for (text, cursor, expected) in [
+        ("你😀好", Some((7, 7)), 4),
+        ("你😀好", Some((3, 3)), 2),
+        ("你😀好", Some((7, 7)), 4),
+        ("", None, 1),
+    ] {
+        test.send_event(PlatformEvent::ImePreedit {
+            name: ImeEventName::Preedit,
+            text: text.to_string(),
+            cursor,
+        });
+        test.sync_and_update();
+        assert_eq!(editor.editor().peek().committed_text(), "ab");
+        let paragraph = test
+            .find(|_, element| Paragraph::try_downcast(element))
+            .expect("input paragraph");
+        assert_eq!(paragraph.cursor_index, Some(expected));
+    }
+}
+
+#[test]
+fn input_cancels_preedit_on_logical_focus_loss() {
+    fn app() -> impl IntoElement {
+        Input::new_with_editor(use_consume::<UseEditable>()).auto_focus(true)
+    }
+
+    let (mut test, mut editor) = TestingRunner::new(
+        app,
+        (300., 300.).into(),
+        |runner| {
+            runner.provide_root_context(|| UseEditable::create("ab".into(), EditableConfig::new()))
+        },
+        1.,
+    );
+    let input_id = test.sync_and_update().focus;
+    editor.editor_mut().write().move_cursor_to(1);
+    test.send_event(PlatformEvent::ImePreedit {
+        name: ImeEventName::Preedit,
+        text: "XY".into(),
+        cursor: Some((1, 1)),
+    });
+    test.sync_and_update();
+    assert!(editor.editor().peek().has_preedit());
+
+    test.press_key(Key::Named(NamedKey::Escape));
+    assert_ne!(test.sync_and_update().focus, input_id);
+    test.sync_and_update();
+    assert_eq!(editor.editor().peek().rope().to_string(), "ab");
+    assert_eq!(editor.editor().peek().cursor_pos(), 1);
+
+    test.run_in(|| input_id.request_focus());
+    assert_eq!(test.sync_and_update().focus, input_id);
+    test.write_text("x");
+    assert_eq!(editor.editor().peek().committed_text(), "axb");
+}
+
+#[test]
+fn input_scrolls_to_caret_when_only_preedit_cursor_changes() {
+    fn app() -> impl IntoElement {
+        let value = use_state(String::new);
+        Input::new(value).auto_focus(true).width(Size::px(100.))
+    }
+
+    let mut test = launch_test(app);
+    test.sync_and_update();
+    let text = "composition".repeat(10);
+
+    for cursor in [0, text.len(), 0] {
+        test.send_event(PlatformEvent::ImePreedit {
+            name: ImeEventName::Preedit,
+            text: text.clone(),
+            cursor: Some((cursor, cursor)),
+        });
+        test.sync_and_update();
+        test.sync_and_update();
+
+        let area = test
+            .find(|node, element| Paragraph::try_downcast(element).map(|_| node.layout().area))
+            .unwrap();
+        assert!(area.width() > 100.);
+        if cursor == 0 {
+            assert!(area.min_x().abs() < 2.);
+        } else {
+            assert!((area.max_x() - 100.).abs() < 2.);
+        }
+    }
+}
+
+#[test]
+fn input_setter_reducer() {
     use freya::radio::*;
 
     #[derive(Default)]
@@ -286,6 +439,80 @@ pub fn input_validator_test() {
 }
 
 #[test]
+fn input_clipboard_paste_updates_value_and_validates() {
+    use freya::clipboard::Clipboard;
+    use freya_core::events::modifiers::ModifiersExt;
+
+    fn app() -> impl IntoElement {
+        let value = use_state(String::new);
+        rect()
+            .child(
+                Input::new(value)
+                    .on_pre_key_down(move |event: Event<KeyboardEventData>| {
+                        if matches!(&event.key, Key::Character(character) if character == "v") {
+                            let contents = if value.peek().is_empty() {
+                                "123"
+                            } else {
+                                "invalid"
+                            };
+                            Clipboard::set_text_deferred(contents.to_string());
+                        }
+                        true
+                    })
+                    .on_validate(move |validator: InputValidator| {
+                        validator.set_valid(
+                            validator
+                                .text()
+                                .chars()
+                                .all(|character| character.is_ascii_digit()),
+                        );
+                    }),
+            )
+            .child(format!("value={}", value.read()))
+    }
+
+    let mut runner = launch_test(app);
+    runner.click_cursor((15., 15.));
+    let shortcut = |runner: &mut TestingRunner, character: &str| {
+        runner.send_event(PlatformEvent::Keyboard {
+            name: KeyboardEventName::KeyDown,
+            key: Key::Character(character.to_string()),
+            code: Code::Unidentified,
+            modifiers: Modifiers::ctrl_or_meta(),
+        });
+        runner.sync_and_update();
+        runner.handle_events_immediately();
+        runner.sync_and_update();
+    };
+    shortcut(&mut runner, "v");
+    assert!(
+        runner
+            .find(|_, element| {
+                Label::try_downcast(element).filter(|label| label.text.as_ref() == "value=123")
+            })
+            .is_some()
+    );
+
+    shortcut(&mut runner, "a");
+    shortcut(&mut runner, "v");
+    assert!(
+        runner
+            .find(|_, element| {
+                Label::try_downcast(element).filter(|label| label.text.as_ref() == "value=123")
+            })
+            .is_some()
+    );
+    assert!(
+        runner
+            .find(|_, element| {
+                Paragraph::try_downcast(element)
+                    .filter(|paragraph| paragraph.spans.iter().any(|span| span.text == "123"))
+            })
+            .is_some()
+    );
+}
+
+#[test]
 pub fn input_submit_test() {
     fn submit_app() -> impl IntoElement {
         let value = use_state(String::new);
@@ -352,6 +579,49 @@ pub fn input_multiline_test() {
             .filter(|label| label.text.as_ref() == "value=\"hello\\nworld\" submitted=false")
     });
     assert!(label.is_some());
+}
+
+#[test]
+fn input_multiline_unicode_navigation() {
+    fn app() -> impl IntoElement {
+        Input::new_with_editor(use_consume::<UseEditable>())
+            .multiline(true)
+            .width(Size::px(500.))
+            .height(Size::px(400.))
+            .auto_focus(true)
+    }
+
+    for text in [
+        "Hello, world!\nThis is an editable multiline text box.\n\n한국어도 돼요\n\nok what\nis going on",
+        "Hello\n한국어도 돼요\n\n🦀🦀\n한글\nok\n",
+    ] {
+        let (mut test, editor) = TestingRunner::new(
+            app,
+            (500., 400.).into(),
+            |runner| {
+                runner.provide_root_context(|| {
+                    UseEditable::create(text.to_string(), EditableConfig::new())
+                })
+            },
+            1.,
+        );
+        test.sync_and_update();
+
+        let line_count = editor.editor().peek().len_lines();
+        for row in 1..line_count {
+            test.press_key(Key::Named(NamedKey::ArrowDown));
+            let editor = editor.editor().peek();
+            assert_eq!(editor.cursor_row(), row, "moving down in {text:?}");
+            assert_eq!(editor.cursor_col(), 0);
+        }
+
+        for row in (0..line_count - 1).rev() {
+            test.press_key(Key::Named(NamedKey::ArrowUp));
+            let editor = editor.editor().peek();
+            assert_eq!(editor.cursor_row(), row, "moving up in {text:?}");
+            assert_eq!(editor.cursor_col(), 0);
+        }
+    }
 }
 
 #[test]

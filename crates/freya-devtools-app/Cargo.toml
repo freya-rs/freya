@@ -1,13 +1,13 @@
 [package]
 name = "freya-devtools-app"
-version = "0.5.0-rc.13"
+version.workspace = true
 description = "Devtools App for Freya app"
 edition = "2024"
 license = "MIT"
 authors = ["Marc Espín <mespinsanz@gmail.com>"]
 readme = "../../README.md"
 homepage = "https://freyaui.dev/"
-repository = "https://github.com/marc2332/freya"
+repository = "https://github.com/freya-rs/freya"
 keywords = ["gui", "ui", "desktop", "skia"]
 categories = ["gui", "asynchronous"]
 
