@@ -411,6 +411,7 @@ where
                     &mut inner_sizes,
                     must_cache_children,
                     true,
+                    phase,
                 );
 
                 // Re apply min max values after measuring with inner sized
@@ -553,6 +554,7 @@ where
                 &mut inner_sizes,
                 must_cache_children,
                 false,
+                phase,
             );
         }
 
@@ -592,6 +594,7 @@ where
         must_cache_children: bool,
         // Parent Node is dirty.
         parent_is_dirty: bool,
+        parent_phase: Phase,
     ) {
         let initial_area = *inner_area;
 
@@ -694,6 +697,7 @@ where
                             &child_areas.area,
                             is_last_child,
                             parent_is_dirty,
+                            parent_phase,
                             Phase::Initial,
                         );
 
@@ -830,12 +834,12 @@ where
                     .fold(0.0, f32::max);
 
                 match cross_axis {
-                    AlignAxis::Height if parent_node.height.inner_sized() => {
+                    AlignAxis::Height if parent_node.height.inner_sized_in_phase(parent_phase) => {
                         let gaps = parent_node.padding.vertical() + parent_node.margin.vertical();
                         initial_phase_parent_area.size.height = max_cross + gaps;
                         initial_phase_inner_area.size.height = max_cross;
                     }
-                    AlignAxis::Width if parent_node.width.inner_sized() => {
+                    AlignAxis::Width if parent_node.width.inner_sized_in_phase(parent_phase) => {
                         let gaps =
                             parent_node.padding.horizontal() + parent_node.margin.horizontal();
                         initial_phase_parent_area.size.width = max_cross + gaps;
@@ -856,6 +860,7 @@ where
                     &mut initial_phase_inner_area,
                     parent_node,
                     AlignmentDirection::Main,
+                    parent_phase,
                 );
 
                 // Align the Main axis
@@ -879,6 +884,7 @@ where
                     &mut initial_phase_inner_area,
                     parent_node,
                     AlignmentDirection::Cross,
+                    parent_phase,
                 );
             }
         }
@@ -993,6 +999,7 @@ where
                             &child_areas.area,
                             is_last_child,
                             parent_is_dirty,
+                            parent_phase,
                             Phase::Final,
                         );
                     }
@@ -1158,7 +1165,8 @@ where
         child_area: &Area,
         is_last_sibilin: bool,
         parent_is_dirty: bool,
-        phase: Phase,
+        parent_phase: Phase,
+        child_phase: Phase,
     ) {
         // Only apply the spacing to elements after `i > 0` and `i < len - 1`
         let spacing = if is_last_sibilin {
@@ -1175,12 +1183,12 @@ where
 
                 inner_sizes.height = child_area.height().max(inner_sizes.height);
                 inner_sizes.width += spacing.get();
-                if !child_node.width.is_flex() || phase == Phase::Final {
+                if !child_node.width.is_flex() || child_phase == Phase::Final {
                     inner_sizes.width += child_area.width();
                 }
 
                 // Keep the biggest height
-                if parent_is_dirty && parent_node.height.inner_sized() {
+                if parent_is_dirty && parent_node.height.inner_sized_in_phase(parent_phase) {
                     parent_area.size.height = parent_area.size.height.max(
                         child_area.size.height
                             + parent_node.padding.vertical()
@@ -1193,7 +1201,7 @@ where
                 }
 
                 // Accumulate width
-                if parent_is_dirty && parent_node.width.inner_sized() {
+                if parent_is_dirty && parent_node.width.inner_sized_in_phase(parent_phase) {
                     parent_area.size.width += child_area.size.width + spacing.get();
                 }
             }
@@ -1204,12 +1212,12 @@ where
 
                 inner_sizes.width = child_area.width().max(inner_sizes.width);
                 inner_sizes.height += spacing.get();
-                if !child_node.height.is_flex() || phase == Phase::Final {
+                if !child_node.height.is_flex() || child_phase == Phase::Final {
                     inner_sizes.height += child_area.height();
                 }
 
                 // Keep the biggest width
-                if parent_is_dirty && parent_node.width.inner_sized() {
+                if parent_is_dirty && parent_node.width.inner_sized_in_phase(parent_phase) {
                     parent_area.size.width = parent_area.size.width.max(
                         child_area.size.width
                             + parent_node.padding.horizontal()
@@ -1222,7 +1230,7 @@ where
                 }
 
                 // Accumulate height
-                if parent_is_dirty && parent_node.height.inner_sized() {
+                if parent_is_dirty && parent_node.height.inner_sized_in_phase(parent_phase) {
                     parent_area.size.height += child_area.size.height + spacing.get();
                 }
             }
@@ -1240,6 +1248,7 @@ where
         inner_area: &mut AreaOf<Inner>,
         parent_node: &Node,
         alignment_direction: AlignmentDirection,
+        parent_phase: Phase,
     ) {
         struct NodeData<'a> {
             pub inner_origin: &'a mut f32,
@@ -1275,7 +1284,10 @@ where
             two_sides_margin,
             available_size,
         } = match axis {
-            AlignAxis::Height if parent_node.height.inner_sized() && is_vertical_not_start => {
+            AlignAxis::Height
+                if parent_node.height.inner_sized_in_phase(parent_phase)
+                    && is_vertical_not_start =>
+            {
                 NodeData {
                     inner_origin: &mut inner_area.origin.y,
                     inner_size: &mut inner_area.size.height,
@@ -1288,7 +1300,10 @@ where
                     available_size: &mut available_area.size.height,
                 }
             }
-            AlignAxis::Width if parent_node.width.inner_sized() && is_horizontal_not_start => {
+            AlignAxis::Width
+                if parent_node.width.inner_sized_in_phase(parent_phase)
+                    && is_horizontal_not_start =>
+            {
                 NodeData {
                     inner_origin: &mut inner_area.origin.x,
                     inner_size: &mut inner_area.size.width,
