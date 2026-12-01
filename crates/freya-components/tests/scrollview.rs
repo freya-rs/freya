@@ -274,7 +274,7 @@ fn scroll_view_mixed_auto_hide_scrollbars() {
         }))
         .all();
     assert_eq!(scrollbars.len(), 2);
-    test.move_cursor((495., 20.));
+    test.move_cursor_to((495., 20.));
     test.sync_and_update();
     test.poll(Duration::from_millis(20), Duration::from_secs(2));
     for scrollbar in &scrollbars {
@@ -282,7 +282,7 @@ fn scroll_view_mixed_auto_hide_scrollbars() {
         assert!(!scrollbar.children().is_empty());
     }
 
-    test.move_cursor((100., 100.));
+    test.move_cursor_to((100., 100.));
     test.sync_and_update();
     test.poll(Duration::from_millis(20), Duration::from_secs(2));
 
@@ -321,7 +321,7 @@ pub fn scroll_view_wheel() {
     assert!(content[2].is_visible()); // 3. 400 -> 600, 400 < 500
     assert!(!content[3].is_visible()); // 4. 600 -> 800, 600 is NOT < 500, which means it is not visible.
 
-    test.scroll((5., 5.), (0., -300.));
+    test.scroll_at((5., 5.), (0., -300.));
 
     // Only the last three items are visible
     // Scrollview height is 500 but the user has scrolled 300 pixels
@@ -400,12 +400,12 @@ pub fn scroll_view_hover_updates_on_scroll() {
 
     assert_eq!(hovered_label(&test), "hovered None");
 
-    test.move_cursor((100., 350.));
+    test.move_cursor_to((100., 350.));
     test.sync_and_update();
     assert_eq!(hovered_label(&test), "hovered Some(1)");
 
     // Scrolling moves the third item under the cursor
-    test.scroll((100., 350.), (0., -300.));
+    test.scroll_at((100., 350.), (0., -300.));
     assert_eq!(hovered_label(&test), "hovered Some(2)");
 }
 
@@ -432,11 +432,11 @@ pub fn scroll_view_scrollbar() {
     assert!(!content[3].is_visible()); // 4. 600 -> 800, 600 is NOT < 500, which means it is not visible.
 
     // Simulate the user dragging the scrollbar
-    test.move_cursor((495., 20.));
+    test.move_cursor_to((495., 20.));
     test.sync_and_update();
     test.press_at((495., 20.));
     test.sync_and_update();
-    test.move_cursor((495., 320.));
+    test.move_cursor_to((495., 320.));
     test.sync_and_update();
     test.release_at((495., 320.));
     test.sync_and_update();
@@ -531,7 +531,7 @@ fn scroll_views_page_and_jump_along_the_scrollable_axis() {
 
             let thumb = if horizontal { (20., 195.) } else { (295., 20.) };
             test.press_at(thumb);
-            test.move_cursor(thumb);
+            test.move_cursor_to(thumb);
             test.release_at(thumb);
 
             let (arrow, line, page) = if horizontal {
@@ -691,9 +691,9 @@ pub fn scroll_view_scrollbar_smaller_than_thumb() {
     let mut test = launch_test(small_scroll_view_app);
     test.sync_and_update();
 
-    test.move_cursor((100., 24.));
+    test.move_cursor_to((100., 24.));
     test.sync_and_update();
-    test.scroll((100., 24.), (0., -20.));
+    test.scroll_at((100., 24.), (0., -20.));
     test.sync_and_update();
 
     let scrollview = test.query(&find::role(AccessibilityRole::ScrollView)).get();
@@ -702,11 +702,11 @@ pub fn scroll_view_scrollbar_smaller_than_thumb() {
         .area
         .min_y();
 
-    test.move_cursor((192., 5.));
+    test.move_cursor_to((192., 5.));
     test.sync_and_update();
     test.press_at((192., 5.));
     test.sync_and_update();
-    test.move_cursor((192., 30.));
+    test.move_cursor_to((192., 30.));
     test.sync_and_update();
     test.release_at((192., 30.));
     test.sync_and_update();

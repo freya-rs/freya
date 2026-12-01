@@ -109,7 +109,7 @@ pub fn menu_close_on_global_click() {
     );
 
     // Click outside the menu (global mouse up should close it)
-    test.move_cursor((400.0, 400.0));
+    test.move_cursor_to((400.0, 400.0));
     test.sync_and_update();
     test.press_at((400.0, 400.0));
     test.sync_and_update();
@@ -165,7 +165,7 @@ pub fn menu_with_submenu() {
     assert!(!label_texts.contains(&"PNG".to_string()));
 
     // Hover over the "Export" submenu to open it
-    test.move_cursor((50.0, 50.0));
+    test.move_cursor_to((50.0, 50.0));
     test.sync_and_update();
 
     // Now submenu items should be visible
@@ -180,7 +180,7 @@ pub fn menu_with_submenu() {
     assert!(label_texts.contains(&"PNG".to_string()));
 
     // Move mouse away from submenu
-    test.move_cursor((50.0, 20.0));
+    test.move_cursor_to((50.0, 20.0));
     test.sync_and_update();
 
     // Submenu items should disappear
@@ -234,7 +234,7 @@ pub fn menu_nested_submenus() {
     assert!(!label_texts.contains(&"More Options".to_string()));
 
     // Hover over "Options" to reveal first submenu
-    test.move_cursor((15.0, 15.0));
+    test.move_cursor_to((15.0, 15.0));
     test.sync_and_update();
 
     let labels = test.query(&find::element_type::<LabelElement>()).all();
@@ -250,7 +250,7 @@ pub fn menu_nested_submenus() {
     assert!(!label_texts.contains(&"Option 3".to_string()));
 
     // Hover over "More Options" to reveal nested submenu
-    test.move_cursor((150.0, 60.0));
+    test.move_cursor_to((150.0, 60.0));
     test.sync_and_update();
 
     let labels = test.query(&find::element_type::<LabelElement>()).all();
@@ -264,7 +264,7 @@ pub fn menu_nested_submenus() {
     assert!(label_texts.contains(&"Option 3".to_string()));
 
     // Move mouse away to close nested submenu
-    test.move_cursor((150.0, 20.0));
+    test.move_cursor_to((150.0, 20.0));
     test.sync_and_update();
 
     let labels = test.query(&find::element_type::<LabelElement>()).all();
@@ -281,7 +281,7 @@ pub fn menu_nested_submenus() {
     assert!(label_texts.contains(&"Option 1".to_string()));
 
     // Move completely away to close all submenus
-    test.move_cursor((20.0, 50.0));
+    test.move_cursor_to((20.0, 50.0));
     test.sync_and_update();
 
     let labels = test.query(&find::element_type::<LabelElement>()).all();

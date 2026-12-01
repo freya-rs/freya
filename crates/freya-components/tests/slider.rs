@@ -42,11 +42,11 @@ pub fn slider_mouse_drag_horizontal() {
     assert!((40..60).contains(&(value as i32)));
 
     // Drag to the right
-    test.move_cursor((150.0, 30.0));
+    test.move_cursor_to((150.0, 30.0));
     test.sync_and_update();
     test.press_at((150.0, 30.0));
     test.sync_and_update();
-    test.move_cursor((175.0, 30.0));
+    test.move_cursor_to((175.0, 30.0));
     test.sync_and_update();
     test.release_at((175.0, 30.0));
     test.sync_and_update();
@@ -216,7 +216,7 @@ pub fn slider_wheel() {
     test.sync_and_update();
 
     // Scroll up far past the maximum to test upper clamping
-    test.scroll((100.0, 30.0), (0.0, 5300.0));
+    test.scroll_at((100.0, 30.0), (0.0, 5300.0));
 
     let label = test
         .query(&find::text_matching(|text| text.starts_with("Value:")))
@@ -228,7 +228,7 @@ pub fn slider_wheel() {
     assert_eq!(value, 100.0);
 
     // Scroll down far past the minimum to test lower clamping
-    test.scroll((100.0, 30.0), (0.0, -5300.0));
+    test.scroll_at((100.0, 30.0), (0.0, -5300.0));
 
     let label = test
         .query(&find::text_matching(|text| text.starts_with("Value:")))
@@ -259,7 +259,7 @@ pub fn slider_scroll_disabled() {
     test.sync_and_update();
 
     // Try to scroll over the slider
-    test.scroll((100.0, 30.0), (0.0, 300.0));
+    test.scroll_at((100.0, 30.0), (0.0, 300.0));
 
     let label = test
         .query(&find::text_matching(|text| text.starts_with("Value:")))
@@ -307,9 +307,9 @@ pub fn slider_step() {
     test.press_key(Key::Named(NamedKey::ArrowLeft));
     assert_eq!(read_value(&mut test), 50.0);
 
-    test.scroll((100.0, 30.0), (0.0, 5.0));
+    test.scroll_at((100.0, 30.0), (0.0, 5.0));
     assert_eq!(read_value(&mut test), 60.0);
-    test.scroll((100.0, 30.0), (0.0, -5.0));
+    test.scroll_at((100.0, 30.0), (0.0, -5.0));
     assert_eq!(read_value(&mut test), 50.0);
 }
 

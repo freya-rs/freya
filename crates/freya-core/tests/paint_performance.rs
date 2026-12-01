@@ -458,14 +458,14 @@ fn images_medium() {
         1.,
     );
     test.render_to_surface();
-    test.move_cursor((-10., -10.));
+    test.move_cursor_to((-10., -10.));
     test.render_to_surface();
     count.set(0);
     let mut workload = PaintingWorkload { runner: test };
 
     workload.run(timings!("images-medium"), |runner, iteration| {
         let index = iteration % 10;
-        runner.move_cursor((
+        runner.move_cursor_to((
             (index % 5) as f64 * 180. + 90.,
             (index / 5) as f64 * 300. + 150.,
         ));
@@ -548,7 +548,7 @@ fn medium_code_editor_typing() {
 fn medium_scrolling() {
     let (mut workload, _) = mount(|| ScrollView::new().children((0..200).map(scroll_item)));
     workload.run(timings!("medium-scrolling"), |runner, _| {
-        runner.scroll((450., 300.), (0., -32.))
+        runner.scroll_at((450., 300.), (0., -32.))
     });
 }
 
@@ -560,7 +560,7 @@ fn medium_virtualscrolling() {
             .item_size(32.)
     });
     workload.run(timings!("medium-virtualscrolling"), |runner, _| {
-        runner.scroll((450., 300.), (0., -32.))
+        runner.scroll_at((450., 300.), (0., -32.))
     });
 }
 

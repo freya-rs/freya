@@ -66,7 +66,7 @@ fn drag_and_drop(
 pub fn drag_drop_with_mouse() {
     drag_and_drop(
         TestingRunner::press_at,
-        TestingRunner::move_cursor,
+        TestingRunner::move_cursor_to,
         TestingRunner::release_at,
     );
 }

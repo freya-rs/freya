@@ -109,11 +109,11 @@ pub fn resizable_container_drag_divider() {
     assert!((panel2_initial_height - 248.0).abs() < 10.0);
 
     // Drag the divider down (vertical container, so drag vertically)
-    test.move_cursor((250., 250.));
+    test.move_cursor_to((250., 250.));
     test.sync_and_update();
     test.press_at((250., 250.));
     test.sync_and_update();
-    test.move_cursor((250., 350.));
+    test.move_cursor_to((250., 350.));
     test.sync_and_update();
     test.release_at((250., 350.));
     test.sync_and_update();
@@ -148,12 +148,12 @@ pub fn resizable_container_min_size() {
     test.sync_and_update();
 
     // Try to drag the divider beyond the minimum size
-    test.move_cursor((250., 250.));
+    test.move_cursor_to((250., 250.));
     test.sync_and_update();
     test.press_at((250., 250.));
     test.sync_and_update();
     // Try to make Panel 1 very small (below its 100px minimum)
-    test.move_cursor((250., 50.));
+    test.move_cursor_to((250., 50.));
     test.sync_and_update();
     test.release_at((250., 50.));
     test.sync_and_update();

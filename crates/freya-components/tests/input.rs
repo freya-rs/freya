@@ -600,7 +600,7 @@ pub fn input_multiline_scrollbar_press_test() {
 
     test.click_at((100.0, 40.0));
     test.press_at((292.0, 30.0));
-    test.move_cursor((100.0, 90.0));
+    test.move_cursor_to((100.0, 90.0));
     test.sync_and_update();
 
     let highlights = test
@@ -733,7 +733,7 @@ pub fn input_drag_scrolls_to_cursor_test() {
 
     test.press_at((100.0, 15.0));
     test.sync_and_update();
-    test.move_cursor((170.0, 15.0));
+    test.move_cursor_to((170.0, 15.0));
     test.sync_and_update();
 
     let dragged_x = paragraph_x(&test);
@@ -741,7 +741,7 @@ pub fn input_drag_scrolls_to_cursor_test() {
     assert!(initial_x - dragged_x < 100.0);
 
     // Dragging back past the left edge scrolls back to the beginning
-    test.move_cursor((-500.0, 15.0));
+    test.move_cursor_to((-500.0, 15.0));
     test.sync_and_update();
 
     assert_eq!(paragraph_x(&test), initial_x);

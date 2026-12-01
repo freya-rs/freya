@@ -342,7 +342,7 @@ fn highlight_multiple_lines_single_editor() {
         button: Some(MouseButton::Left),
     });
     test.sync_and_update();
-    test.move_cursor((80.0, 25.0));
+    test.move_cursor_to((80.0, 25.0));
     test.send_event(PlatformEvent::Mouse {
         name: MouseEventName::MouseUp,
         cursor: (80.0, 25.0).into(),
@@ -405,7 +405,7 @@ fn drag_after_drag_is_not_a_multi_press() {
         button: Some(MouseButton::Left),
     });
     test.sync_and_update();
-    test.move_cursor((80.0, 3.0));
+    test.move_cursor_to((80.0, 3.0));
     test.send_event(PlatformEvent::Mouse {
         name: MouseEventName::MouseUp,
         cursor: (80.0, 3.0).into(),
@@ -420,7 +420,7 @@ fn drag_after_drag_is_not_a_multi_press() {
         .map(|element| element.highlights.clone());
     assert_eq!(highlights, Some(vec![(5, 10)]));
 
-    test.move_cursor((35.0, 3.0));
+    test.move_cursor_to((35.0, 3.0));
     test.send_event(PlatformEvent::Mouse {
         name: MouseEventName::MouseDown,
         cursor: (35.0, 3.0).into(),
@@ -521,8 +521,8 @@ fn highlights_single_line_multiple_editors() {
 
     test.press_at((35.0, 3.0));
     test.sync_and_update();
-    test.move_cursor((35.0, 3.0));
-    test.move_cursor((80.0, 35.0));
+    test.move_cursor_to((35.0, 3.0));
+    test.move_cursor_to((80.0, 35.0));
     test.release_at((80.0, 35.0));
     test.sync_and_update();
 
@@ -750,11 +750,11 @@ fn highlight_shift_click_multiple_lines_single_editor() {
     test.set_default_fonts(&["NotoSans".into()]);
 
     test.press_at((35.0, 3.0));
-    test.move_cursor((35.0, 3.0));
+    test.move_cursor_to((35.0, 3.0));
 
     test.press_key(Key::Named(NamedKey::Shift));
 
-    test.move_cursor((80.0, 40.0));
+    test.move_cursor_to((80.0, 40.0));
     test.release_at((80.0, 40.0));
 
     let highlights = test
@@ -860,11 +860,11 @@ fn highlights_shift_click_single_line_multiple_editors() {
     test.set_default_fonts(&["NotoSans".into()]);
 
     test.press_at((35.0, 3.0));
-    test.move_cursor((35.0, 3.0));
+    test.move_cursor_to((35.0, 3.0));
 
     test.press_key(Key::Named(NamedKey::Shift));
 
-    test.move_cursor((80.0, 35.0));
+    test.move_cursor_to((80.0, 35.0));
     test.release_at((80.0, 35.0));
 
     let highlights = test
@@ -1483,7 +1483,7 @@ fn replace_text() {
     );
 
     test.press_at((35.0, 3.0));
-    test.move_cursor((35.0, 3.0));
+    test.move_cursor_to((35.0, 3.0));
 
     let cursor = test
         .query(&find::element_type::<LabelElement>())
@@ -1492,7 +1492,7 @@ fn replace_text() {
     assert_eq!(cursor.as_deref(), Some("0:5"));
 
     test.press_key(Key::Named(NamedKey::Shift));
-    test.move_cursor((80.0, 3.0));
+    test.move_cursor_to((80.0, 3.0));
     test.release_at((80.0, 3.0));
 
     test.write_text("🦀");

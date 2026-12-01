@@ -20,7 +20,7 @@ fn selectable_text_drag_selects_text() {
     utils.sync_and_update();
 
     // Drag to another global position
-    utils.move_cursor((80.0, 25.0));
+    utils.move_cursor_to((80.0, 25.0));
     utils.sync_and_update();
 
     // Release the mouse button

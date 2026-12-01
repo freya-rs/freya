@@ -16,7 +16,7 @@ fn input_context_menu_edits_text() {
 
     let cursor = (15., 15.);
     for item in ["Select all", "Copy", "Delete", "Paste"] {
-        test.move_cursor(cursor);
+        test.move_cursor_to(cursor);
         for name in [MouseEventName::MouseDown, MouseEventName::MouseUp] {
             test.send_event(PlatformEvent::Mouse {
                 name,

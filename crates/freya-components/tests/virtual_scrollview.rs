@@ -36,7 +36,7 @@ fn virtual_scroll_view_large_offsets() {
             test.sync_and_update();
 
             for _ in 0..2 {
-                test.scroll((5., 5.), (0., -0.5));
+                test.scroll_at((5., 5.), (0., -0.5));
             }
 
             let children = scrollview.children()[0].children()[0].children();
@@ -143,7 +143,7 @@ pub fn virtual_scroll_view_wheel() {
         );
     }
 
-    test.scroll((5., 5.), (0., -300.));
+    test.scroll_at((5., 5.), (0., -300.));
 
     let content = scrollview.children()[0].children()[0].children();
     assert_eq!(content.len(), 11);
@@ -235,11 +235,11 @@ pub fn virtual_scroll_view_scrollbar() {
     }
 
     // Simulate the user dragging the scrollbar
-    test.move_cursor((495., 20.));
+    test.move_cursor_to((495., 20.));
     test.sync_and_update();
     test.press_at((495., 20.));
     test.sync_and_update();
-    test.move_cursor((495., 320.));
+    test.move_cursor_to((495., 320.));
     test.sync_and_update();
     test.release_at((495., 320.));
     test.sync_and_update();
@@ -324,7 +324,7 @@ pub fn virtual_scroll_view_max_height() {
         );
     }
 
-    test.scroll((5., 5.), (0., -300.));
+    test.scroll_at((5., 5.), (0., -300.));
 
     let content = scrollview.children()[0].children()[0].children();
     assert_eq!(content.len(), 6);
@@ -405,7 +405,7 @@ pub fn virtual_scroll_view_max_height_window_percent() {
     assert!(content.len() * 100 >= 250);
 
     // Scroll to the end, last item must be reachable
-    test.scroll((5., 5.), (0., -10000.));
+    test.scroll_at((5., 5.), (0., -10000.));
     let content = scrollview.children()[0].children()[0].children();
     assert_eq!(
         Label::try_downcast(&*content[content.len() - 1].element())
@@ -476,7 +476,7 @@ pub fn virtual_scroll_view_controlled() {
     );
 
     // Scroll the first view
-    test.scroll((100., 100.), (0., -300.));
+    test.scroll_at((100., 100.), (0., -300.));
 
     let content1 = scrollview1.children()[0].children()[0].children();
     let content2 = scrollview2.children()[0].children()[0].children();
@@ -493,7 +493,7 @@ pub fn virtual_scroll_view_controlled() {
     );
 
     // Scroll the second view
-    test.scroll((400., 100.), (0., -150.));
+    test.scroll_at((400., 100.), (0., -150.));
 
     let content1 = scrollview1.children()[0].children()[0].children();
     let content2 = scrollview2.children()[0].children()[0].children();
@@ -539,7 +539,7 @@ pub fn virtual_scroll_view_closure_item_size() {
     }
 
     // Scrolling 300 pixels lands on index 4, since 100 + 50 + 100 + 50 = 300.
-    test.scroll((5., 5.), (0., -300.));
+    test.scroll_at((5., 5.), (0., -300.));
 
     let content = scrollview.children()[0].children()[0].children();
     assert_eq!(content.len(), 7);
@@ -610,7 +610,7 @@ pub fn virtual_scroll_view_keyboard_navigation() {
     // Focus the scrollview without changing its scroll position.
     test.press_at((495., 20.));
     test.sync_and_update();
-    test.move_cursor((495., 20.));
+    test.move_cursor_to((495., 20.));
     test.sync_and_update();
     test.release_at((495., 20.));
     test.sync_and_update();
@@ -709,7 +709,7 @@ pub fn virtual_scroll_view_keyboard_navigation_horizontal() {
     // Focus the scrollview without changing its scroll position.
     test.press_at((20., 495.));
     test.sync_and_update();
-    test.move_cursor((20., 495.));
+    test.move_cursor_to((20., 495.));
     test.sync_and_update();
     test.release_at((20., 495.));
     test.sync_and_update();

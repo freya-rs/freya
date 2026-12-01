@@ -26,11 +26,11 @@ pub fn lazy_renders_once_visible() {
     test.sync_and_update();
     assert!(!is_rendered(&test));
 
-    test.scroll((250., 250.), (0., -300.));
+    test.scroll_at((250., 250.), (0., -300.));
     test.sync_and_update();
     assert!(is_rendered(&test));
 
-    test.scroll((250., 250.), (0., 300.));
+    test.scroll_at((250., 250.), (0., 300.));
     test.sync_and_update();
     assert!(is_rendered(&test));
 }
@@ -41,11 +41,11 @@ pub fn lazy_unrenders_when_hidden() {
     test.sync_and_update();
     assert!(!is_rendered(&test));
 
-    test.scroll((250., 250.), (0., -300.));
+    test.scroll_at((250., 250.), (0., -300.));
     test.sync_and_update();
     assert!(is_rendered(&test));
 
-    test.scroll((250., 250.), (0., 300.));
+    test.scroll_at((250., 250.), (0., 300.));
     test.sync_and_update();
     assert!(!is_rendered(&test));
 }

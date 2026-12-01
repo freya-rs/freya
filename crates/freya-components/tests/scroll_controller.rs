@@ -121,11 +121,11 @@ fn follower_views_preserve_controller_bounds() {
         assert_eq!(controller.position(), (200., 300.).into());
         assert_eq!(*controller.bounds.peek(), bounds);
 
-        test.scroll((450., 100.), (0., -100.));
+        test.scroll_at((450., 100.), (0., -100.));
         assert_eq!(controller.position(), (200., 400.).into());
         assert_eq!(*controller.bounds.peek(), bounds);
 
-        test.scroll((450., 100.), (-100., 0.));
+        test.scroll_at((450., 100.), (-100., 0.));
         assert_eq!(controller.position(), (300., 400.).into());
         assert_eq!(*controller.bounds.peek(), bounds);
     }

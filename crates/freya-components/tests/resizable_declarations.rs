@@ -133,7 +133,7 @@ fn keyed_moves_preserve_sizes_and_child_state() {
     assert_eq!(sizes(controller), vec![120., 180.]);
 
     test.press_at((122., 50.));
-    test.move_cursor((142., 50.));
+    test.move_cursor_to((142., 50.));
     test.release_at((142., 50.));
     let panels = snapshot(&test);
     assert!(panels[0].1 > 120.);
@@ -161,7 +161,7 @@ fn hide_show_uses_declaration_order_and_resets_removed_panels() {
     );
 
     test.press_at((152., 50.));
-    test.move_cursor((172., 50.));
+    test.move_cursor_to((172., 50.));
     test.release_at((172., 50.));
     let panels = snapshot(&test);
     assert!(panels[0].1 > 150.);
@@ -212,7 +212,7 @@ fn structural_changes_cancel_an_active_drag() {
             direction,
         });
         test.sync_and_update();
-        test.move_cursor((200., 200.));
+        test.move_cursor_to((200., 200.));
         test.release_at((200., 200.));
         assert_eq!(sizes(controller), vec![150.; names.len()]);
     }
@@ -223,14 +223,14 @@ fn only_the_active_divider_resizes_until_pointer_up() {
     let (mut test, _, controller) = launch(panels(&["A", "B", "C"]));
     test.sync_and_update();
     test.press_at((152., 50.));
-    test.move_cursor((172., 50.));
+    test.move_cursor_to((172., 50.));
     let resized = sizes(controller);
     assert!(resized[0] > 150.);
     assert!(resized[1] < 150.);
     assert_eq!(resized[2], 150.);
 
     test.release_at((172., 50.));
-    test.move_cursor((200., 50.));
+    test.move_cursor_to((200., 50.));
     assert_eq!(sizes(controller), resized);
 }
 
@@ -342,7 +342,7 @@ fn three_panel_dividers_resize_their_neighbors_in_both_directions() {
         let (mut test, _, controller) = launch(panels(&["A", "B", "C"]));
         test.sync_and_update();
         test.press_at((divider, 50.));
-        test.move_cursor((divider + distance, 50.));
+        test.move_cursor_to((divider + distance, 50.));
         test.release_at((divider + distance, 50.));
         test.sync_and_update();
 

@@ -71,21 +71,21 @@ fn double_click_drag_selects_words_in_both_directions() {
     runner.click_at((50.0, 3.0));
     runner.press_at((50.0, 3.0));
     for location in [(50.0, 3.0), (51.0, 3.0), (80.0, 3.0)] {
-        runner.move_cursor(location);
+        runner.move_cursor_to(location);
         assert_eq!(highlights(&runner), vec![(6, 16)]);
     }
 
-    runner.move_cursor((10.0, 3.0));
+    runner.move_cursor_to((10.0, 3.0));
     assert_eq!(highlights(&runner), vec![(16, 0)]);
 
-    runner.move_cursor((50.0, 3.0));
+    runner.move_cursor_to((50.0, 3.0));
     assert_eq!(highlights(&runner), vec![(6, 16)]);
 
-    runner.move_cursor((50.0, 25.0));
+    runner.move_cursor_to((50.0, 25.0));
     assert_eq!(highlights(&runner), vec![(6, 28)]);
 
     runner.release_at((50.0, 25.0));
-    runner.move_cursor((80.0, 3.0));
+    runner.move_cursor_to((80.0, 3.0));
     assert_eq!(highlights(&runner), vec![(6, 28)]);
 
     runner.press_at((50.0, 3.0));
@@ -103,14 +103,14 @@ fn triple_click_drag_selects_lines_in_both_directions() {
         runner.click_at(location);
         runner.press_at(location);
         for pointer_location in [location, (location.0 + 1.0, location.1)] {
-            runner.move_cursor(pointer_location);
+            runner.move_cursor_to(pointer_location);
             assert_eq!(highlights(&runner), vec![anchor]);
         }
 
-        runner.move_cursor(destination);
+        runner.move_cursor_to(destination);
         assert_eq!(highlights(&runner), vec![extended]);
 
-        runner.move_cursor(location);
+        runner.move_cursor_to(location);
         assert_eq!(highlights(&runner), vec![anchor]);
     }
 }
@@ -124,7 +124,7 @@ fn select_all_drag_keeps_all_text_selected() {
         }
         runner.press_at((50.0, 3.0));
         for location in [(50.0, 3.0), (10.0, 3.0), (200.0, 25.0)] {
-            runner.move_cursor(location);
+            runner.move_cursor_to(location);
             assert_eq!(highlights(&runner), vec![(0, 28)]);
         }
     }

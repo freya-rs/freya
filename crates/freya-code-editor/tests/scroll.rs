@@ -64,7 +64,7 @@ fn code_editor_preserves_horizontal_scroll() {
             .min_x()
     };
     let initial_x = paragraph_x(&test);
-    test.scroll((150., 150.), (-200., 0.));
+    test.scroll_at((150., 150.), (-200., 0.));
     let horizontal_x = paragraph_x(&test);
     assert!(horizontal_x < initial_x);
 
@@ -78,10 +78,10 @@ fn code_editor_preserves_horizontal_scroll() {
     });
     test.sync_and_update();
 
-    test.scroll((150., 150.), (0., -300.));
+    test.scroll_at((150., 150.), (0., -300.));
     assert_eq!(paragraph_x(&test), horizontal_x);
 
-    test.scroll((20., 150.), (0., -300.));
+    test.scroll_at((20., 150.), (0., -300.));
     assert_eq!(paragraph_x(&test), horizontal_x);
 
     test.write_text("x");
