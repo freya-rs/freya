@@ -265,8 +265,8 @@ impl WindowConfig {
             .expect("Failed to decode window icon")
             .into_rgba8();
         let (width, height) = image.dimensions();
-        let icon = RgbaIcon::new(image.into_raw(), width, height)
-            .expect("Failed to create window icon");
+        let icon =
+            RgbaIcon::new(image.into_raw(), width, height).expect("Failed to create window icon");
         self.with_icon(icon.into())
     }
 
