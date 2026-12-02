@@ -9,6 +9,6 @@
 ## Checklist
 
 - [ ] I have tested my changes.
-- [ ] I used AI assistance (e.g. ChatGPT, Copilot, etc.) to write this code.
+- [ ] I am confident of the changes.
 - [ ] I have added or updated documentation where relevant.
 - [ ] I have added or updated tests where relevant.
