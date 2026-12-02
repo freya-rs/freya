@@ -1045,6 +1045,7 @@ impl WinitRenderer {
                             return;
                         };
                         let resource_cache = driver.resource_cache_usage();
+                        let mut presentation_started = false;
                         let present_result = driver.present(
                             app.window.surface_size().cast(),
                             app.window.as_ref(),
@@ -1098,6 +1099,7 @@ impl WinitRenderer {
                                     render_callback(&mut *surface);
                                 }
 
+                                presentation_started = true;
                                 self.plugins.send(
                                     PluginEvent::BeforePresenting {
                                         window: app.window.as_ref(),
@@ -1115,14 +1117,16 @@ impl WinitRenderer {
                             needs_recovery = true;
                         }
 
-                        self.plugins.send(
-                            PluginEvent::AfterPresenting {
-                                window: app.window.as_ref(),
-                                font_collection: &self.font_collection,
-                                tree: &app.tree,
-                            },
-                            PluginHandle::new(&self.proxy),
-                        );
+                        if presentation_started {
+                            self.plugins.send(
+                                PluginEvent::AfterPresenting {
+                                    window: app.window.as_ref(),
+                                    font_collection: &self.font_collection,
+                                    tree: &app.tree,
+                                },
+                                PluginHandle::new(&self.proxy),
+                            );
+                        }
 
                         self.plugins.send(
                             PluginEvent::BeforeAccessibility {
