@@ -9,6 +9,6 @@
 ## Checklist
 
 - [ ] I have tested my changes.
-- [ ] I am confident of the changes.
+- [ ] I understand the changes and am confident they work as intended.
 - [ ] I have added or updated documentation where relevant.
 - [ ] I have added or updated tests where relevant.
