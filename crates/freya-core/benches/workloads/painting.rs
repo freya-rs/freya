@@ -307,6 +307,96 @@ fn animation_app() -> impl IntoElement {
     }))
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum TableFrame {
+    Full,
+    ChangedRow,
+    Unchanged,
+}
+
+pub(crate) fn paint_table(frame: TableFrame) {
+    let (mut runner, highlighted) = TestingRunner::new(
+        || {
+            let highlighted = use_consume::<State<bool>>();
+            ScrollView::new().children((0..200).map(|row| {
+                rect()
+                    .key(row)
+                    .height(Size::px(24.))
+                    .width(Size::fill())
+                    .background(if row == 0 && *highlighted.read() {
+                        (220, 230, 255)
+                    } else {
+                        (245, 245, 245)
+                    })
+                    .child(format!("Order {row}"))
+            }))
+        },
+        (900., 600.).into(),
+        |runner| runner.provide_root_context(|| State::create(false)),
+        1.,
+    );
+    let mut highlighted = highlighted;
+    if !matches!(frame, TableFrame::Full) {
+        runner.render_to_surface();
+    }
+    let iterations = if matches!(frame, TableFrame::Full) {
+        1
+    } else {
+        ITERATIONS
+    };
+    for _ in 0..iterations {
+        if matches!(frame, TableFrame::ChangedRow) {
+            highlighted.toggle();
+            runner.sync_and_update();
+        }
+        hotpath::measure_block!("paint table frame", {
+            runner.render_to_surface();
+        });
+    }
+}
+
+pub(crate) fn dashboard_search(restore: bool) {
+    let (mut runner, search) = TestingRunner::new(
+        || {
+            let search = use_consume::<State<String>>();
+            let rows = if search.read().is_empty() { 3000 } else { 0 };
+            rect()
+                .expanded()
+                .child(Input::new(search))
+                .child(ScrollView::new().children((0..rows).map(|row| {
+                    rect().key(row).horizontal().height(Size::px(24.)).children(
+                        (0..5).map(|column| label().text(format!("Order {row}: {column}"))),
+                    )
+                })))
+        },
+        (900., 600.).into(),
+        |runner| runner.provide_root_context(|| State::create(String::new())),
+        1.,
+    );
+    runner.animation_clock().disable();
+    runner.click_cursor((20., 12.));
+    if restore {
+        runner.write_text("z");
+        assert_eq!(&*search.read(), "z");
+    }
+    runner.render_to_surface();
+    crate::profile(|| {
+        hotpath::measure_block!("dashboard search frame", {
+            hotpath::measure_block!("dashboard search update", {
+                if restore {
+                    runner.press_key(Key::Named(NamedKey::Backspace));
+                } else {
+                    runner.write_text("z");
+                }
+            });
+            hotpath::measure_block!("dashboard search paint", {
+                runner.render_to_surface();
+            });
+        });
+    });
+    assert_eq!(&*search.read(), if restore { "" } else { "z" });
+}
+
 struct TimingNames {
     frame: &'static str,
     update: &'static str,
@@ -393,7 +483,7 @@ fn mount(app: impl Into<AppComponent>) -> (PaintingWorkload, Rc<Cell<usize>>) {
 }
 
 #[cfg_attr(feature = "hotpath", hotpath::measure)]
-fn small_ui() {
+pub(crate) fn small_ui() {
     let (mut workload, count) = mount(|| controls_app(2));
     let targets = workload.buttons();
     assert_eq!(targets.len(), 2);
@@ -405,7 +495,7 @@ fn small_ui() {
 }
 
 #[cfg_attr(feature = "hotpath", hotpath::measure)]
-fn medium_ui() {
+pub(crate) fn medium_ui() {
     let (mut workload, count) = mount(|| controls_app(12));
     let targets = workload.buttons();
     assert_eq!(targets.len(), 12);
@@ -417,7 +507,7 @@ fn medium_ui() {
 }
 
 #[cfg_attr(feature = "hotpath", hotpath::measure)]
-fn large_switches() {
+pub(crate) fn large_switches() {
     let (mut runner, count) = TestingRunner::new(
         switches_app,
         (COLUMNS as f32 * CELL_WIDTH, ROWS as f32 * CELL_HEIGHT).into(),
@@ -442,8 +532,8 @@ fn large_switches() {
 }
 
 #[cfg_attr(feature = "hotpath", hotpath::measure)]
-fn images_medium() {
-    let bytes = Bytes::from_static(include_bytes!("../../../examples/rust_logo.png"));
+pub(crate) fn images_medium() {
+    let bytes = Bytes::from_static(include_bytes!("../../../../examples/rust_logo.png"));
     let image = SkImage::from_encoded(SkData::new_copy(&bytes)).expect("Image must decode");
     let (mut runner, count) = TestingRunner::new(
         images_app,
@@ -472,7 +562,7 @@ fn images_medium() {
 }
 
 #[cfg_attr(feature = "hotpath", hotpath::measure)]
-fn medium_text() {
+pub(crate) fn medium_text() {
     let (mut workload, count) = mount(|| {
         ScrollView::new().children((0..20).map(|index| TextBlock {
             index,
@@ -487,7 +577,7 @@ fn medium_text() {
 }
 
 #[cfg_attr(feature = "hotpath", hotpath::measure)]
-fn large_text() {
+pub(crate) fn large_text() {
     let (mut workload, count) = mount(|| {
         ScrollView::new().children((0..200).map(|index| TextBlock {
             index,
@@ -502,7 +592,7 @@ fn large_text() {
 }
 
 #[cfg_attr(feature = "hotpath", hotpath::measure)]
-fn medium_code_editor_typing() {
+pub(crate) fn medium_code_editor_typing() {
     let source = (0..200)
         .map(|line| format!("fn function_{line}() -> usize {{ {line} }}\n"))
         .collect::<String>();
@@ -543,7 +633,7 @@ fn medium_code_editor_typing() {
 }
 
 #[cfg_attr(feature = "hotpath", hotpath::measure)]
-fn medium_scrolling() {
+pub(crate) fn medium_scrolling() {
     let (mut workload, _) = mount(|| ScrollView::new().children((0..200).map(scroll_item)));
     workload.run(timings!("medium-scrolling"), |runner, _| {
         runner.scroll((450., 300.), (0., -32.))
@@ -551,7 +641,7 @@ fn medium_scrolling() {
 }
 
 #[cfg_attr(feature = "hotpath", hotpath::measure)]
-fn medium_virtualscrolling() {
+pub(crate) fn medium_virtualscrolling() {
     let (mut workload, _) = mount(|| {
         VirtualScrollView::new(|item, _| scroll_item(item.index).into_element())
             .length(200usize)
@@ -563,7 +653,7 @@ fn medium_virtualscrolling() {
 }
 
 #[cfg_attr(feature = "hotpath", hotpath::measure)]
-fn medium_animation() {
+pub(crate) fn medium_animation() {
     let (mut runner, changed) = TestingRunner::new(
         animation_app,
         (900., 600.).into(),
@@ -589,43 +679,3 @@ fn medium_animation() {
     );
     assert!(changed.get());
 }
-
-#[cfg_attr(feature = "hotpath", hotpath::main(percentiles = [50, 95, 99], functions_limit = 0))]
-fn profile(workloads: &[fn()]) {
-    for workload in workloads {
-        workload();
-    }
-}
-
-macro_rules! profiling_tests {
-    ($($workload:ident),+ $(,)?) => {
-        #[test]
-        #[ignore = "Painting profiling workload"]
-        fn painting_suite() {
-            profile(&[$($workload),+]);
-        }
-
-        mod individual {
-            $(
-                #[test]
-                #[ignore = "Painting profiling workload"]
-                fn $workload() {
-                    crate::profile(&[crate::$workload]);
-                }
-            )+
-        }
-    };
-}
-
-profiling_tests!(
-    small_ui,
-    medium_ui,
-    large_switches,
-    images_medium,
-    medium_text,
-    large_text,
-    medium_code_editor_typing,
-    medium_scrolling,
-    medium_virtualscrolling,
-    medium_animation,
-);

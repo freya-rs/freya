@@ -14,22 +14,49 @@ jobs:
     strategy: &benchmark-strategy
       fail-fast: false
       matrix:
+        benchmark:
+          - build_rows_1000
+          - mount_flat_rows_1000
+          - mount_nested_rows_1000
+          - mount_grid_100x100
+          - rebuild_unchanged_1000
+          - rotate_keys_1000
+          - swap_tail_keys_1000
+          - swap_tail_keys_10000
+          - hit_test_grid
+          - dispatch_global_listeners
+          - pointer_cross_target
+          - bubble_deep_tree
+          - a11y_full_build
+          - a11y_update_label
+          - a11y_move_focus
+          - a11y_insert_rows
+          - a11y_remove_rows
+          - paint_small_ui
+          - paint_medium_ui
+          - paint_large_switch_grid
+          - paint_images
+          - paint_medium_text
+          - paint_large_text
+          - paint_full_table
+          - paint_after_one_row_change
+          - paint_unchanged_frame
+          - editor_type
+          - scroll_regular
+          - scroll_virtual
+          - animation_tick
+          - clear_rows_3000
+          - restore_rows_1000
+          - restore_rows_3000
+          - restore_rows_new_parent_3000
+          - dashboard_search_hide
+          - dashboard_search_restore
         include:
           - benchmark: dev_perf
             artifact: hotpath-dev
             report: dev_perf.json
             recipe: pd-ci
             policy: hotpath/policy.toml
-          - benchmark: core
-            artifact: hotpath-core
-            report: core.json
-            recipe: pc-ci
-            policy: hotpath/policy.toml
-          - benchmark: painting
-            artifact: hotpath-painting
-            report: painting.json
-            recipe: pp-ci
-            policy: hotpath/painting-policy.toml
           - benchmark: torin
             artifact: hotpath-torin
             report: torin.json
@@ -63,7 +90,7 @@ jobs:
       id-token: write
     env: &benchmark-env
       HOTPATH_BENCHMARK: ${{ matrix.benchmark }}
-      HOTPATH_POLICY_PATH: ${{ github.workspace }}/${{ matrix.policy }}
+      HOTPATH_POLICY_PATH: ${{ github.workspace }}/${{ matrix.policy || ((startsWith(matrix.benchmark, 'paint_') || startsWith(matrix.benchmark, 'dashboard_search_') || startsWith(matrix.benchmark, 'scroll_') || matrix.benchmark == 'editor_type' || matrix.benchmark == 'animation_tick') && 'hotpath/painting-policy.toml') || 'hotpath/policy.toml' }}
       HOTPATH_OUTPUT_FORMAT: json
       HOTPATH_USER_METADATA: runner=Linux-X64,toolchain=1.99.0,profile=optimized,valgrind=3.26.0
       # Blank (Criterion untouched) for the non-Criterion benchmarks.
@@ -89,28 +116,28 @@ jobs:
       - name: Run benchmark natively
         env:
           HOTPATH_OUTPUT_PATH: ${{ runner.temp }}/native.json
-        run: just ${{ matrix.recipe }}
+        run: just ${{ matrix.recipe || format('perf-ci {0}', matrix.benchmark) }}
       - name: Run benchmark under Callgrind and merge the native report
         env:
           HOTPATH_UPLOAD: ${{ github.event_name == 'push' && 'fail-on-error' || '0' }}
           HOTPATH_UPLOAD_RESPONSE_PATH: ${{ runner.temp }}/upload.json
-          HOTPATH_OUTPUT_PATH: ${{ github.workspace }}/${{ matrix.report }}
+          HOTPATH_OUTPUT_PATH: ${{ github.workspace }}/${{ matrix.report || format('{0}.json', matrix.benchmark) }}
           HOTPATH_MERGE_REPORT: ${{ runner.temp }}/native.json
           HOTPATH_CALLGRIND_OUT_FILE: ${{ runner.temp }}/callgrind.out.%p
           CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: valgrind -q --tool=callgrind --instr-atstart=no --callgrind-out-file=${{ runner.temp }}/callgrind.out.%p
         run: |
-          just ${{ matrix.recipe }}
+          just ${{ matrix.recipe || format('perf-ci {0}', matrix.benchmark) }}
           jq -e '.meta.run == "merged" and (.functions_icount.data | length > 0) and (.functions_timing.data | length > 0)' "$HOTPATH_OUTPUT_PATH" > /dev/null
           jq -e '.meta.policy.source | type == "string" and length > 0' "$HOTPATH_OUTPUT_PATH" > /dev/null
           if [ "$HOTPATH_UPLOAD" = fail-on-error ]; then
             test -s "$HOTPATH_UPLOAD_RESPONSE_PATH"
           fi
       - name: Upload report
-        if: github.event_name != 'push'
+        if: ${{ !cancelled() && hashFiles(matrix.report || format('{0}.json', matrix.benchmark)) != '' }}
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
-          name: ${{ matrix.artifact }}
-          path: ${{ matrix.report }}
+          name: ${{ matrix.artifact || format('hotpath-{0}', matrix.benchmark) }}
+          path: ${{ matrix.report || format('{0}.json', matrix.benchmark) }}
           retention-days: 1
           if-no-files-found: error
   report:

@@ -90,7 +90,8 @@ name = "dev_perf"
 harness = false
 
 [[bench]]
-name = "core_perf"
+name = "workload"
+path = "benches/workloads/main.rs"
 harness = false
 
 [target.'cfg(not(target_os = "emscripten"))'.dependencies]

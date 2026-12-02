@@ -80,17 +80,14 @@ pa:
 pd-ci:
     cargo bench --package freya-core --bench dev_perf --features "hotpath-callgrind, hotpath-alloc, hotpath-cloud"
 
-pc:
-    CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="{{callgrind_runner}}" cargo bench --package freya-core --bench core_perf --features "hotpath-callgrind, hotpath-alloc"
+perf-list:
+    cargo bench --package freya-core --bench workload -- --list
 
-pc-ci:
-    cargo bench --package freya-core --bench core_perf --features "hotpath-callgrind, hotpath-alloc, hotpath-cloud"
+perf workload:
+    HOTPATH_BENCHMARK="{{workload}}" CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="{{callgrind_runner}}" cargo bench --package freya-core --bench workload --features "hotpath-callgrind, hotpath-alloc" -- "{{workload}}"
 
-pp workload="painting_suite":
-    CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="{{callgrind_runner}}" cargo test --package freya-core --test paint_performance --release --features "hotpath-callgrind" "{{workload}}" -- --ignored --exact --nocapture --test-threads=1
-
-pp-ci:
-    cargo test --package freya-core --test paint_performance --release --features "hotpath-callgrind, hotpath-alloc, hotpath-cloud" painting_suite -- --ignored --exact --nocapture --test-threads=1
+perf-ci workload:
+    HOTPATH_BENCHMARK="{{workload}}" cargo bench --package freya-core --bench workload --features "hotpath-callgrind, hotpath-alloc, hotpath-cloud" -- "{{workload}}"
 
 pt:
     CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="{{callgrind_runner}}" cargo bench --package torin --bench callgrind --features "hotpath-callgrind, hotpath-alloc"

@@ -18,16 +18,47 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        benchmark:
+          - build_rows_1000
+          - mount_flat_rows_1000
+          - mount_nested_rows_1000
+          - mount_grid_100x100
+          - rebuild_unchanged_1000
+          - rotate_keys_1000
+          - swap_tail_keys_1000
+          - swap_tail_keys_10000
+          - hit_test_grid
+          - dispatch_global_listeners
+          - pointer_cross_target
+          - bubble_deep_tree
+          - a11y_full_build
+          - a11y_update_label
+          - a11y_move_focus
+          - a11y_insert_rows
+          - a11y_remove_rows
+          - paint_small_ui
+          - paint_medium_ui
+          - paint_large_switch_grid
+          - paint_images
+          - paint_medium_text
+          - paint_large_text
+          - paint_full_table
+          - paint_after_one_row_change
+          - paint_unchanged_frame
+          - editor_type
+          - scroll_regular
+          - scroll_virtual
+          - animation_tick
+          - clear_rows_3000
+          - restore_rows_1000
+          - restore_rows_3000
+          - restore_rows_new_parent_3000
+          - dashboard_search_hide
+          - dashboard_search_restore
         include:
           - benchmark: dev_perf
             artifact: hotpath-dev
             report: dev_perf.json
-          - benchmark: core
-            artifact: hotpath-core
-            report: core.json
-          - benchmark: painting
-            artifact: hotpath-painting
-            report: painting.json
           - benchmark: torin
             artifact: hotpath-torin
             report: torin.json
@@ -51,5 +82,5 @@ jobs:
       - uses: hotpath-rs/hotpath-relay@v1.0.0
         with:
           benchmark: ${{ matrix.benchmark }}
-          artifact_name: ${{ matrix.artifact }}
-          report_file: ${{ matrix.report }}
+          artifact_name: ${{ matrix.artifact || format('hotpath-{0}', matrix.benchmark) }}
+          report_file: ${{ matrix.report || format('{0}.json', matrix.benchmark) }}
