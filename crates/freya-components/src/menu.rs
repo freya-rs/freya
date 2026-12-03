@@ -132,6 +132,9 @@ impl Menu {
     }
 }
 
+#[derive(Clone)]
+struct MenuClose(Option<EventHandler<()>>);
+
 impl ComponentOwned for Menu {
     fn render(self) -> impl IntoElement {
         // Provide the menus ID generator
@@ -141,6 +144,8 @@ impl ComponentOwned for Menu {
             use_provide_context::<State<Vec<MenuId>>>(|| State::create(vec![ROOT_MENU]));
         // Provide this the ROOT Menu ID
         use_provide_context(|| ROOT_MENU);
+
+        provide_context(MenuClose(self.on_close.clone()));
 
         let on_escape = self.on_escape.or_else(|| self.on_close.clone());
         let on_global_key_down = move |e: Event<KeyboardEventData>| {
@@ -158,10 +163,8 @@ impl ComponentOwned for Menu {
             .on_press(move |ev: Event<PressEventData>| {
                 ev.stop_propagation();
             })
-            .on_global_pointer_up(move |_: Event<PointerEventData>| {
-                if let Some(on_close) = &self.on_close {
-                    on_close.call(());
-                }
+            .map(self.on_close, |el, on_close| {
+                el.on_pointer_press_outside(move |_: Event<PointerEventData>| on_close.call(()))
             })
             .on_global_key_down(on_global_key_down)
             .child(
@@ -398,6 +401,7 @@ impl ComponentContent for MenuItem {
         let a11y_id = use_a11y();
         let focus = use_focus(a11y_id);
         let MenuGroup { group_id } = use_consume::<MenuGroup>();
+        let on_close = use_try_consume::<MenuClose>().and_then(|close| close.0);
 
         let background = if self.selected {
             theme.select_background
@@ -438,13 +442,21 @@ impl ComponentContent for MenuItem {
         };
 
         let press_handler = self.on_press.clone();
-        let on_press = move |e: Event<PressEventData>| {
-            let prevent_default = e.get_prevent_default();
+        let submenu = self.submenu;
+        let on_press = move |event: Event<PressEventData>| {
+            let pointer_press = matches!(
+                event.data(),
+                PressEventData::Mouse(_) | PressEventData::Touch(_)
+            );
+            let default_allowed = event.get_prevent_default();
             if let Some(on_press) = &press_handler {
-                on_press.call(e);
+                on_press.call(event);
             }
-            if *prevent_default.borrow() {
+            if *default_allowed.borrow() {
                 a11y_id.request_focus();
+                if pointer_press && !submenu && let Some(on_close) = &on_close {
+                    on_close.call(());
+                }
             }
         };
 
