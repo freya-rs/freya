@@ -29,24 +29,25 @@ fn app() -> impl IntoElement {
     rect()
         .theme_background()
         .expanded()
-        .horizontal()
+        .padding(8.)
         .child(
             rect()
-                .width(Size::percent(50.))
+                .horizontal()
+                .spacing(8.)
                 .child(Button::new().on_press(on_toggle_menu).child("Open"))
-                .maybe_child(show_menu().then(|| nested_menu(show_menu))),
+                .child(
+                    rect()
+                        .child(Button::new().on_press(on_toggle_view_menu).child("View"))
+                        .maybe_child(show_view_menu().then(|| {
+                            Menu::new()
+                                .on_close(on_close_view_menu)
+                                .child(checkbox_menu_item("Show toolbar", show_toolbar))
+                                .child(checkbox_menu_item("Show sidebar", show_sidebar))
+                                .child(checkbox_menu_item("Show status bar", show_status_bar))
+                        })),
+                ),
         )
-        .child(
-            rect()
-                .child(Button::new().on_press(on_toggle_view_menu).child("View"))
-                .maybe_child(show_view_menu().then(|| {
-                    Menu::new()
-                        .on_close(on_close_view_menu)
-                        .child(checkbox_menu_item("Show toolbar", show_toolbar))
-                        .child(checkbox_menu_item("Show sidebar", show_sidebar))
-                        .child(checkbox_menu_item("Show status bar", show_status_bar))
-                })),
-        )
+        .maybe_child(show_menu().then(|| nested_menu(show_menu)))
 }
 
 fn nested_menu(mut show_menu: State<bool>) -> Menu {

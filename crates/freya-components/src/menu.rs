@@ -462,7 +462,10 @@ impl ComponentContent for MenuItem {
             }
             if *default_allowed.borrow() {
                 a11y_id.request_focus();
-                if pointer_press && !submenu && let Some(on_close) = &on_close {
+                if pointer_press
+                    && !submenu
+                    && let Some(on_close) = &on_close
+                {
                     on_close.call(());
                 }
             }
