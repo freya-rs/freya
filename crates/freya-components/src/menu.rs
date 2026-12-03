@@ -132,9 +132,6 @@ impl Menu {
     }
 }
 
-#[derive(Clone)]
-struct MenuClose(Option<EventHandler<()>>);
-
 impl ComponentOwned for Menu {
     fn render(self) -> impl IntoElement {
         // Provide the menus ID generator
@@ -145,7 +142,7 @@ impl ComponentOwned for Menu {
         // Provide this the ROOT Menu ID
         use_provide_context(|| ROOT_MENU);
 
-        provide_context(MenuClose(self.on_close.clone()));
+        let on_close = self.on_close.clone();
 
         let on_escape = self.on_escape.or_else(|| self.on_close.clone());
         let on_global_key_down = move |e: Event<KeyboardEventData>| {
@@ -169,6 +166,7 @@ impl ComponentOwned for Menu {
             .on_global_key_down(on_global_key_down)
             .child(
                 MenuContainer::new()
+                    .on_close(on_close)
                     .map(self.theme, |el, theme| el.theme(theme))
                     .children(self.children),
             )
@@ -194,6 +192,7 @@ impl ComponentOwned for Menu {
 #[derive(Clone, PartialEq)]
 pub struct MenuContainer {
     pub(crate) theme: Option<MenuContainerThemePartial>,
+    on_close: Option<EventHandler<()>>,
     children: Vec<Element>,
     layer: Layer,
     key: DiffKey,
@@ -203,6 +202,7 @@ impl Default for MenuContainer {
     fn default() -> Self {
         Self {
             theme: None,
+            on_close: None,
             children: Vec::new(),
             layer: Layer::Overlay,
             key: DiffKey::None,
@@ -233,6 +233,11 @@ impl MenuContainer {
         Self::default()
     }
 
+    fn on_close(mut self, on_close: Option<EventHandler<()>>) -> Self {
+        self.on_close = on_close;
+        self
+    }
+
     pub fn theme(mut self, theme: MenuContainerThemePartial) -> Self {
         self.theme = Some(theme);
         self
@@ -245,7 +250,10 @@ impl ComponentOwned for MenuContainer {
         let theme = get_theme!(self.theme, MenuContainerThemePreference, "menu_container");
         let mut measured = use_state(|| None::<(Area, Size2D)>);
 
-        use_provide_context(move || MenuGroup { group_id: a11y_id });
+        use_provide_context(|| MenuGroup {
+            group_id: a11y_id,
+            on_close: self.on_close,
+        });
 
         let floating = matches!(self.layer, Layer::Overlay | Layer::OverlayLevel(_));
         let (offset_x, offset_y, opacity) = match measured() {
@@ -296,6 +304,7 @@ impl ComponentOwned for MenuContainer {
 #[derive(Clone)]
 pub struct MenuGroup {
     pub group_id: AccessibilityId,
+    pub on_close: Option<EventHandler<()>>,
 }
 
 /// A clickable menu item with hover and focus states.
@@ -400,8 +409,7 @@ impl ComponentContent for MenuItem {
         let mut hovering = use_state(|| false);
         let a11y_id = use_a11y();
         let focus = use_focus(a11y_id);
-        let MenuGroup { group_id } = use_consume::<MenuGroup>();
-        let on_close = use_try_consume::<MenuClose>().and_then(|close| close.0);
+        let MenuGroup { group_id, on_close } = use_consume::<MenuGroup>();
 
         let background = if self.selected {
             theme.select_background
@@ -631,6 +639,7 @@ impl ComponentOwned for SubMenu {
             menu_id
         });
 
+        let MenuGroup { on_close, .. } = use_consume::<MenuGroup>();
         let show_submenu = menus.read().contains(&submenu_id);
 
         let on_pointer_enter = move |_| {
@@ -660,6 +669,7 @@ impl ComponentOwned for SubMenu {
                     .child(
                         rect().width(Size::window_percent(100.)).child(
                             MenuContainer::new()
+                                .on_close(on_close)
                                 .map(self.theme, |el, theme| el.theme(theme))
                                 .children(self.items),
                         ),

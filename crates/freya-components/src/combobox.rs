@@ -113,7 +113,10 @@ impl ComponentOwned for ComboBox {
         let mut input_area = use_state(|| None::<Area>);
         let mut list_size = use_state(|| None::<Size2D>);
         let theme = get_theme!(&self.theme, ComboBoxThemePreference, "combobox");
-        use_provide_context(|| MenuGroup { group_id: a11y_id });
+        use_provide_context(|| MenuGroup {
+            group_id: a11y_id,
+            on_close: None,
+        });
         let focus = use_focus(a11y_id);
         let is_focused = focus().is_focused();
         if !is_focused {

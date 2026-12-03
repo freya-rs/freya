@@ -276,6 +276,12 @@ pub fn menu_nested_submenus() {
     test.sync_and_update();
     assert!(test.query(&option_one).first().is_none());
     assert!(test.query(&more_options).first().is_none());
+
+    test.move_cursor_to((15., 15.));
+    test.move_cursor_to((150., 20.));
+    test.move_cursor_to((150., 60.));
+    test.click(&option_two);
+    assert!(test.query(&find::text("Options")).first().is_none());
 }
 
 #[test]
