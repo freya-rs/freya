@@ -336,7 +336,11 @@ fn paint_interactions(
 #[cfg_attr(not(feature = "hotpath"), allow(unused_variables))]
 fn paint_frames(
     runner: &mut TestingRunner,
-    names: TimingNames,
+    TimingNames {
+        frame,
+        update,
+        painting,
+    }: TimingNames,
     interval: Duration,
     mut action: impl FnMut(&mut TestingRunner, usize),
 ) {
@@ -344,12 +348,12 @@ fn paint_frames(
         if !interval.is_zero() {
             std::thread::sleep(interval);
         }
-        hotpath::measure_block!(names.frame, {
-            hotpath::measure_block!(names.update, {
+        hotpath::measure_block!(frame, {
+            hotpath::measure_block!(update, {
                 action(runner, iteration);
                 runner.poll_n(Duration::ZERO, 2);
             });
-            hotpath::measure_block!(names.painting, {
+            hotpath::measure_block!(painting, {
                 runner.render_to_surface();
             });
         });
