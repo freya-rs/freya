@@ -1,8 +1,3 @@
-use std::time::{
-    Duration,
-    Instant,
-};
-
 use freya_core::{
     integration::EventName,
     prelude::*,
@@ -66,8 +61,6 @@ fn measure_row_changes(app: fn() -> Element, expected_nodes: usize) {
     let fixtures: Vec<_> = (0..SAMPLES).map(|_| mounted_runner(app)).collect();
 
     crate::profile(|| {
-        let mut runner_total = Duration::ZERO;
-        let mut tree_total = Duration::ZERO;
         for (mut runner, mut tree, target) in fixtures {
             runner.handle_event(
                 target,
@@ -75,23 +68,12 @@ fn measure_row_changes(app: fn() -> Element, expected_nodes: usize) {
                 EventType::Mouse(MouseEventData::default()),
                 false,
             );
-            let mutations = hotpath::measure_block!("row change: reconciliation", {
-                let started = Instant::now();
-                let mutations = runner.sync_and_update();
-                runner_total += started.elapsed();
-                mutations
-            });
+            let mutations =
+                hotpath::measure_block!("row change: reconciliation", runner.sync_and_update());
             hotpath::measure_block!("row change: tree mutations", {
-                let started = Instant::now();
                 tree.apply_mutations(mutations, 1.0);
-                tree_total += started.elapsed();
             });
             assert_eq!(tree.elements.len(), expected_nodes);
         }
-        println!(
-            "row change: reconciliation {:?}, tree mutations {:?}",
-            runner_total / SAMPLES,
-            tree_total / SAMPLES
-        );
     });
 }
