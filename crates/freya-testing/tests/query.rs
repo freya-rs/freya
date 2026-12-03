@@ -21,33 +21,23 @@ fn searches_the_app_and_node_descendants_in_tree_order() {
     let delete = find::role_and_name(AccessibilityRole::Button, "Delete");
     let draft = find::role_and_name(AccessibilityRole::Row, "Draft invoice");
     let draft_row = test.query(&draft).get();
+    let delete_buttons = test.query(&delete);
 
-    assert_eq!(test.query(&delete).count(), 2);
-    let matches = test.query(&delete).all();
-    assert!(matches[0].center().y < matches[1].center().y);
-    assert_eq!(
-        test.query(&delete).first().unwrap().center(),
-        matches[0].center()
-    );
-    assert_eq!(draft_row.query(&delete).get().center(), matches[0].center());
+    assert_eq!(delete_buttons.count(), 2);
+    let matches = delete_buttons.all();
+    assert_eq!(matches.len(), 2);
+    let draft_delete = draft_row.query(&delete).get().center();
+    assert_eq!(matches[0].center(), draft_delete);
+    assert!(draft_delete.y < matches[1].center().y);
+    assert_eq!(delete_buttons.first().unwrap().center(), draft_delete);
     assert!(draft_row.query(&draft).find().is_none());
 }
 
 #[test]
-fn matches_exact_rendered_text_and_reuses_the_selector_after_events() {
-    let mut test = launch_test(|| {
-        let mut saved = use_state(|| false);
-        let on_save = move |_: Event<PressEventData>| saved.set(true);
-        rect()
-            .child(paragraph().span("Draft ").span("invoice"))
-            .child(Button::new().on_press(on_save).child(if *saved.read() {
-                "Saved"
-            } else {
-                "Save"
-            }))
-    });
-    let save = find::text("Save");
+fn matches_rendered_text_across_paragraph_spans() {
+    let test = launch_test(|| paragraph().span("Draft ").span("invoice"));
     let draft = test.query(&find::text("Draft invoice")).get();
+
     assert_eq!(draft.text().as_deref(), Some("Draft invoice"));
     assert_eq!(test.query(&find::text("Draft")).count(), 0);
     assert_eq!(test.query(&find::text_includes("invoice")).count(), 1);
@@ -60,12 +50,27 @@ fn matches_exact_rendered_text_and_reuses_the_selector_after_events() {
             .count(),
         0
     );
+}
+
+#[test]
+fn reuses_a_selector_after_clicking_matching_text() {
+    let mut test = launch_test(|| {
+        let mut saved = use_state(|| false);
+        let on_save = move |_: Event<PressEventData>| saved.set(true);
+
+        Button::new()
+            .on_press(on_save)
+            .child(if saved() { "Saved" } else { "Save" })
+    });
+    let save = find::text("Save");
+
     assert!(test.query(&save).find().is_some());
 
     test.click(&save);
 
-    assert!(test.query(&save).find().is_none());
-    assert!(test.query(&save).all().is_empty());
+    let remaining = test.query(&save);
+    assert!(remaining.find().is_none());
+    assert!(remaining.all().is_empty());
     assert_eq!(test.query(&find::text("Saved")).count(), 1);
 }
 
@@ -104,5 +109,5 @@ fn get_rejects_multiple_matches() {
 #[should_panic(expected = "Expected one node matching text \"Duplicate\", found 2")]
 fn find_rejects_multiple_matches() {
     let test = launch_test(|| rect().child("Duplicate").child("Duplicate"));
-    assert!(test.query(&find::text("Duplicate")).find().is_some());
+    let _ = test.query(&find::text("Duplicate")).find();
 }

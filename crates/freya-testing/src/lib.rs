@@ -123,6 +123,7 @@ pub fn launch_test(app: impl Into<AppComponent>) -> TestingRunner {
 /// # Example
 ///
 /// ```rust
+/// use freya::prelude::Size;
 /// use freya_testing::prelude::*;
 ///
 /// fn app() -> impl IntoElement {

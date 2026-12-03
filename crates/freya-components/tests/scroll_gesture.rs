@@ -135,7 +135,12 @@ fn other_platforms_keep_direct_pixel_scrolling() {
     }
 }
 
-fn touch(test: &mut TestingRunner, name: TouchEventName, finger_id: u64, location: (f64, f64)) {
+fn send_touch(
+    test: &mut TestingRunner,
+    name: TouchEventName,
+    finger_id: u64,
+    location: (f64, f64),
+) {
     let phase = match name {
         TouchEventName::TouchStart => TouchPhase::Started,
         TouchEventName::TouchMove => TouchPhase::Moved,
@@ -156,33 +161,41 @@ fn touch(test: &mut TestingRunner, name: TouchEventName, finger_id: u64, locatio
 fn touch_drag_follows_its_finger() {
     for virtualized in [false, true] {
         let (mut test, controller) = setup(virtualized, TargetPlatform::Android);
-        test.press_touch((100., 400.));
-        test.move_touch((100., 350.));
+        test.press_touch_at((100., 400.));
+        test.move_touch_to((100., 350.));
         let dragged = position(&test, controller).1;
         assert!(dragged > 0.);
 
-        // A second finger neither moves the content nor ends the drag.
-        touch(&mut test, TouchEventName::TouchStart, 1, (100., 300.));
-        touch(&mut test, TouchEventName::TouchMove, 1, (100., 200.));
-        assert_eq!(position(&test, controller), (dragged, dragged));
-        touch(&mut test, TouchEventName::TouchEnd, 1, (100., 200.));
+        send_touch(&mut test, TouchEventName::TouchStart, 1, (100., 300.));
+        send_touch(&mut test, TouchEventName::TouchMove, 1, (100., 200.));
+        assert_eq!(
+            position(&test, controller),
+            (dragged, dragged),
+            "a second finger must not scroll an active drag"
+        );
+        send_touch(&mut test, TouchEventName::TouchEnd, 1, (100., 200.));
         assert_eq!(position(&test, controller), (dragged, dragged));
 
-        test.move_touch((100., 300.));
+        test.move_touch_to((100., 300.));
         let continued = position(&test, controller).1;
-        assert_eq!(continued, dragged + 50.);
+        assert_eq!(
+            continued,
+            dragged + 50.,
+            "the first finger must keep its drag"
+        );
 
-        // Pressing again with the same finger restarts the drag.
-        test.press_touch((100., 400.));
-        test.move_touch((100., 350.));
+        test.press_touch_at((100., 400.));
+        test.move_touch_to((100., 350.));
         let restarted = position(&test, controller).1;
-        assert!(restarted > continued);
+        assert!(restarted > continued, "a new press must restart the drag");
 
-        // After a cancel, another finger can drag.
-        touch(&mut test, TouchEventName::TouchCancel, 0, (100., 350.));
-        touch(&mut test, TouchEventName::TouchStart, 1, (100., 400.));
-        touch(&mut test, TouchEventName::TouchMove, 1, (100., 350.));
-        assert!(position(&test, controller).1 > restarted);
+        send_touch(&mut test, TouchEventName::TouchCancel, 0, (100., 350.));
+        send_touch(&mut test, TouchEventName::TouchStart, 1, (100., 400.));
+        send_touch(&mut test, TouchEventName::TouchMove, 1, (100., 350.));
+        assert!(
+            position(&test, controller).1 > restarted,
+            "another finger must be able to drag after cancellation"
+        );
     }
 }
 
@@ -211,13 +224,13 @@ fn touch_drag_ends_when_its_view_is_removed() {
     );
     test.sync_and_update();
 
-    test.press_touch((100., 150.));
-    test.move_touch((50., 150.));
-    *show_inner.write() = false;
+    test.press_touch_at((100., 150.));
+    test.move_touch_to((50., 150.));
+    show_inner.set(false);
     test.sync_and_update();
 
-    touch(&mut test, TouchEventName::TouchStart, 1, (100., 400.));
-    touch(&mut test, TouchEventName::TouchMove, 1, (100., 350.));
+    send_touch(&mut test, TouchEventName::TouchStart, 1, (100., 400.));
+    send_touch(&mut test, TouchEventName::TouchMove, 1, (100., 350.));
     assert!(position(&test, page).1 > 0.);
 }
 
