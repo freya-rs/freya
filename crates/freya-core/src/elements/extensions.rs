@@ -306,6 +306,9 @@ pub trait EventHandlersExt: Sized {
         capture_global_pointer_move => EventName::CaptureGlobalPointerMove;
         /// Like [`on_global_pointer_up`](Self::on_global_pointer_up), but fires during the top-down capture phase.
         capture_global_pointer_up => EventName::CaptureGlobalPointerUp;
+
+        /// Fires on release when a primary mouse press or touch starts and ends outside this element's subtree.
+        pointer_press_outside => EventName::PointerPressOutside;
     }
 
     event_handlers! {
