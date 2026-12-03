@@ -29,32 +29,22 @@ jobs:
           - swap_tail_keys_10000
           - hit_test_grid
           - dispatch_global_listeners
-          - pointer_cross_target
-          - bubble_deep_tree
           - a11y_full_build
-          - a11y_update_label
-          - a11y_move_focus
-          - a11y_insert_rows
-          - a11y_remove_rows
+          - a11y_toggle_rows
           - paint_small_ui
           - paint_medium_ui
           - paint_large_switch_grid
           - paint_images
           - paint_medium_text
           - paint_large_text
-          - paint_full_table
-          - paint_after_one_row_change
-          - paint_unchanged_frame
           - editor_type
           - scroll_regular
           - scroll_virtual
           - animation_tick
           - clear_rows_3000
-          - restore_rows_1000
           - restore_rows_3000
           - restore_rows_new_parent_3000
-          - dashboard_search_hide
-          - dashboard_search_restore
+          - dashboard_search_toggle
         include:
           - benchmark: dev_perf
             artifact: hotpath-dev

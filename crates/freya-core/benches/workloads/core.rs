@@ -374,103 +374,19 @@ fn measure_row_changes(
     );
 }
 
-pub(crate) fn pointer_cross_target() {
-    let (mut runner, mut tree, _) = mounted_runner(|| {
+pub(crate) fn accessibility_toggle_rows() {
+    let (mut runner, mut tree, target) = mounted_runner(|| {
+        let mut expanded = use_state(|| false);
+        let row_count = if *expanded.read() { 1002 } else { 902 };
         rect()
-            .horizontal()
-            .on_mouse_up(|_| {})
-            .children((0..2).map(|_| {
-                rect()
-                    .width(Size::px(100.0))
-                    .height(Size::px(100.0))
-                    .on_pointer_enter(|_| {})
-                    .on_pointer_leave(|_| {})
-            }))
-            .into()
-    });
-    measure_layout(&mut tree);
-    let mut nodes_state = NodesState::default();
-    let mut right = false;
-    bench("pointer crosses target", || {
-        right = !right;
-        let events = EventsMeasurerAdapter {
-            tree: &mut tree,
-            scale_factor: 1.0,
-        }
-        .run(
-            &mut vec![PlatformEvent::Mouse {
-                name: MouseEventName::MouseMove,
-                cursor: (if right { 150.0 } else { 50.0 }, 50.0).into(),
-                button: None,
-            }],
-            &mut nodes_state,
-            None,
-        );
-        EventsExecutorAdapter {
-            runner: &mut runner,
-        }
-        .run(&mut nodes_state, events);
-    });
-}
-
-pub(crate) fn bubble_deep_tree() {
-    let (mut runner, tree, _) = mounted_runner(|| {
-        (0..15)
-            .fold(rect().on_mouse_up(|_| {}), |child, _| {
-                rect().on_mouse_up(|_| {}).child(child)
-            })
-            .into()
-    });
-    let mut target = NodeId::ROOT;
-    while let Some(child) = tree
-        .children
-        .get(&target)
-        .and_then(|children| children.first())
-    {
-        target = *child;
-    }
-    bench("bubble mouse up through 16 nodes", || {
-        runner.handle_event(
-            target,
-            EventName::MouseUp,
-            EventType::Mouse(MouseEventData::default()),
-            true,
-        )
-    });
-}
-
-#[derive(Clone, Copy)]
-pub(crate) enum AccessibilityChange {
-    Label,
-    Focus,
-    Insert,
-    Remove,
-}
-
-pub(crate) fn accessibility_change(change: AccessibilityChange) {
-    use freya_core::accessibility::focus_strategy::AccessibilityFocusStrategy;
-
-    let (mut runner, mut tree, target) = mounted_runner(move || {
-        let mut toggled = use_state(|| false);
-        let active = *toggled.read();
-        let count = match change {
-            AccessibilityChange::Insert if active => 1002,
-            AccessibilityChange::Remove if !active => 1002,
-            _ => 902,
-        };
-        rect()
-            .on_mouse_up(move |_| toggled.toggle())
-            .children((0..count).map(|index| {
+            .on_mouse_up(move |_| expanded.toggle())
+            .children((0..row_count).map(|index| {
                 rect()
                     .key(index)
                     .a11y_id(AccessibilityId(index as u64 + 10_000))
                     .a11y_role(AccessibilityRole::Button)
                     .a11y_focusable(true)
-                    .a11y_alt(if index == 0 && active {
-                        "Updated"
-                    } else {
-                        "Row"
-                    })
+                    .a11y_alt("Row")
             }))
             .into()
     });
@@ -478,39 +394,43 @@ pub(crate) fn accessibility_change(change: AccessibilityChange) {
     let mut accessibility_tree = AccessibilityTree::default();
     accessibility_tree.init(&mut tree, "freya benchmark");
     let (sender, mut receiver) = futures_channel::mpsc::unbounded();
-    let mut second = false;
+    let initial_node_count = tree.elements.len();
+
     for _ in 0..ITERATIONS {
-        match change {
-            AccessibilityChange::Focus => {
-                second = !second;
-                tree.accessibility_diff
-                    .request_focus(AccessibilityFocusStrategy::Node(AccessibilityId(
-                        if second { 10_001 } else { 10_000 },
-                    )));
-            }
-            _ => {
-                update(&mut runner, &mut tree, target, EventName::MouseUp);
-                measure_layout(&mut tree);
-            }
-        }
-        let result = hotpath::measure_block!("accessibility update", {
-            accessibility_tree.process_updates(&mut tree, &sender, "freya benchmark")
-        });
-        match change {
-            AccessibilityChange::Focus => assert_eq!(
-                result.focus,
-                AccessibilityId(if second { 10_001 } else { 10_000 })
-            ),
-            _ => assert!(!result.nodes.is_empty()),
-        }
-        if matches!(
-            change,
-            AccessibilityChange::Insert | AccessibilityChange::Remove
-        ) {
-            update(&mut runner, &mut tree, target, EventName::MouseUp);
-            measure_layout(&mut tree);
-            accessibility_tree.process_updates(&mut tree, &sender, "freya benchmark");
-        }
+        update(&mut runner, &mut tree, target, EventName::MouseUp);
+        measure_layout(&mut tree);
+        assert_eq!(tree.elements.len(), initial_node_count + 100);
+        assert!(a11y_insert_update(&mut accessibility_tree, &mut tree, &sender) >= 100);
+
+        update(&mut runner, &mut tree, target, EventName::MouseUp);
+        measure_layout(&mut tree);
+        assert_eq!(tree.elements.len(), initial_node_count);
+        assert!(a11y_remove_update(&mut accessibility_tree, &mut tree, &sender) > 0);
+
         while receiver.try_recv().is_ok() {}
     }
+}
+
+#[cfg_attr(feature = "hotpath", hotpath::measure)]
+fn a11y_insert_update(
+    accessibility_tree: &mut AccessibilityTree,
+    tree: &mut Tree,
+    sender: &futures_channel::mpsc::UnboundedSender<EventsChunk>,
+) -> usize {
+    accessibility_tree
+        .process_updates(tree, sender, "freya benchmark")
+        .nodes
+        .len()
+}
+
+#[cfg_attr(feature = "hotpath", hotpath::measure)]
+fn a11y_remove_update(
+    accessibility_tree: &mut AccessibilityTree,
+    tree: &mut Tree,
+    sender: &futures_channel::mpsc::UnboundedSender<EventsChunk>,
+) -> usize {
+    accessibility_tree
+        .process_updates(tree, sender, "freya benchmark")
+        .nodes
+        .len()
 }

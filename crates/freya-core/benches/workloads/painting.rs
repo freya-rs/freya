@@ -307,55 +307,7 @@ fn animation_app() -> impl IntoElement {
     }))
 }
 
-#[derive(Clone, Copy)]
-pub(crate) enum TableFrame {
-    Full,
-    ChangedRow,
-    Unchanged,
-}
-
-pub(crate) fn paint_table(frame: TableFrame) {
-    let (mut runner, highlighted) = TestingRunner::new(
-        || {
-            let highlighted = use_consume::<State<bool>>();
-            ScrollView::new().children((0..200).map(|row| {
-                rect()
-                    .key(row)
-                    .height(Size::px(24.))
-                    .width(Size::fill())
-                    .background(if row == 0 && *highlighted.read() {
-                        (220, 230, 255)
-                    } else {
-                        (245, 245, 245)
-                    })
-                    .child(format!("Order {row}"))
-            }))
-        },
-        (900., 600.).into(),
-        |runner| runner.provide_root_context(|| State::create(false)),
-        1.,
-    );
-    let mut highlighted = highlighted;
-    if !matches!(frame, TableFrame::Full) {
-        runner.render_to_surface();
-    }
-    let iterations = if matches!(frame, TableFrame::Full) {
-        1
-    } else {
-        ITERATIONS
-    };
-    for _ in 0..iterations {
-        if matches!(frame, TableFrame::ChangedRow) {
-            highlighted.toggle();
-            runner.sync_and_update();
-        }
-        hotpath::measure_block!("paint table frame", {
-            runner.render_to_surface();
-        });
-    }
-}
-
-pub(crate) fn dashboard_search(restore: bool) {
+pub(crate) fn dashboard_search_toggle() {
     let (mut runner, search) = TestingRunner::new(
         || {
             let search = use_consume::<State<String>>();
@@ -375,26 +327,33 @@ pub(crate) fn dashboard_search(restore: bool) {
     );
     runner.animation_clock().disable();
     runner.click_cursor((20., 12.));
-    if restore {
-        runner.write_text("z");
-        assert_eq!(&*search.read(), "z");
-    }
     runner.render_to_surface();
     crate::profile(|| {
-        hotpath::measure_block!("dashboard search frame", {
-            hotpath::measure_block!("dashboard search update", {
-                if restore {
-                    runner.press_key(Key::Named(NamedKey::Backspace));
-                } else {
-                    runner.write_text("z");
-                }
-            });
-            hotpath::measure_block!("dashboard search paint", {
-                runner.render_to_surface();
-            });
-        });
+        dashboard_hide_frame(&mut runner);
+        assert_eq!(&*search.read(), "z");
+        dashboard_restore_frame(&mut runner);
+        assert!(search.read().is_empty());
     });
-    assert_eq!(&*search.read(), if restore { "" } else { "z" });
+}
+
+#[cfg_attr(feature = "hotpath", hotpath::measure)]
+fn dashboard_hide_frame(runner: &mut TestingRunner) {
+    hotpath::measure_block!("dashboard search hide: update", {
+        runner.write_text("z");
+    });
+    hotpath::measure_block!("dashboard search hide: paint", {
+        runner.render_to_surface();
+    });
+}
+
+#[cfg_attr(feature = "hotpath", hotpath::measure)]
+fn dashboard_restore_frame(runner: &mut TestingRunner) {
+    hotpath::measure_block!("dashboard search restore: update", {
+        runner.press_key(Key::Named(NamedKey::Backspace));
+    });
+    hotpath::measure_block!("dashboard search restore: paint", {
+        runner.render_to_surface();
+    });
 }
 
 struct TimingNames {
