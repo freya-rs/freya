@@ -52,10 +52,10 @@ const WORKLOADS: &[(&str, fn())] = &[
         profile(painting::medium_virtualscrolling)
     }),
     ("animation_tick", || profile(painting::medium_animation)),
-    ("clear_rows_3000", bulk_rows::clear_rows),
-    ("restore_rows_3000", bulk_rows::restore_rows),
+    ("clear_rows_1000", bulk_rows::clear_rows),
+    ("restore_rows_1000", bulk_rows::restore_rows),
     (
-        "restore_rows_new_parent_3000",
+        "restore_rows_new_parent_1000",
         bulk_rows::restore_rows_new_parent,
     ),
     (

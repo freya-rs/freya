@@ -37,9 +37,9 @@ jobs:
           - scroll_regular
           - scroll_virtual
           - animation_tick
-          - clear_rows_3000
-          - restore_rows_3000
-          - restore_rows_new_parent_3000
+          - clear_rows_1000
+          - restore_rows_1000
+          - restore_rows_new_parent_1000
           - dashboard_search_toggle
         include:
           - benchmark: dev_perf
