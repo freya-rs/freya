@@ -39,6 +39,22 @@ fn app() -> impl IntoElement {
                     rect()
                         .child(Button::new().on_press(on_toggle_view_menu).child("View"))
                         .maybe_child(show_view_menu().then(|| {
+                            let checkbox_menu_item = |text: &str, mut checked: State<bool>| {
+                                let on_toggle = move |event: Event<PressEventData>| {
+                                    event.prevent_default();
+                                    checked.toggle();
+                                };
+
+                                MenuButton::new().on_press(on_toggle).child(
+                                    rect()
+                                        .horizontal()
+                                        .cross_align(Alignment::Center)
+                                        .spacing(8.)
+                                        .child(Checkbox::new().selected(checked()))
+                                        .child(text),
+                                )
+                            };
+
                             Menu::new()
                                 .on_close(on_close_view_menu)
                                 .child(checkbox_menu_item("Show toolbar", show_toolbar))
@@ -83,20 +99,4 @@ fn nested_menu(mut show_menu: State<bool>) -> Menu {
                 .label("Options"),
         )
         .child(MenuButton::new().child("Close").on_press(on_close_item))
-}
-
-fn checkbox_menu_item(text: &str, mut checked: State<bool>) -> MenuButton {
-    let on_toggle = move |event: Event<PressEventData>| {
-        event.prevent_default();
-        checked.toggle();
-    };
-
-    MenuButton::new().on_press(on_toggle).child(
-        rect()
-            .horizontal()
-            .cross_align(Alignment::Center)
-            .spacing(8.)
-            .child(Checkbox::new().selected(checked()))
-            .child(text),
-    )
 }
