@@ -7,4 +7,4 @@ edition = "2024"
 workspace = true
 
 [dependencies]
-freya = { workspace = true, features = ["video"] }
+freya = { workspace = true, features = ["icons-lucide", "video"] }

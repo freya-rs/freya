@@ -8,7 +8,7 @@
 
 ## Checklist
 
+- [ ] I understand the changes and am confident they work as intended.
 - [ ] I have tested my changes.
-- [ ] I used AI assistance (e.g. ChatGPT, Copilot, etc.) to write this code.
 - [ ] I have added or updated documentation where relevant.
 - [ ] I have added or updated tests where relevant.
