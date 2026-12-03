@@ -261,6 +261,13 @@ impl Size {
         matches!(self, Self::Inner | Self::FillMinimum)
     }
 
+    pub(crate) const fn inner_sized_in_phase(&self, phase: Phase) -> bool {
+        match phase {
+            Phase::Initial => self.inner_sized(),
+            Phase::Final => matches!(self, Self::Inner),
+        }
+    }
+
     pub fn pretty(&self) -> String {
         match self {
             Self::Inner => "auto".to_string(),

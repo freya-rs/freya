@@ -39,6 +39,12 @@ c-ci:
     cargo clippy --workspace --examples --bins --features "all-debug" -- -D warnings
     RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --workspace --features "all-debug"
 
+c-features *cargo_hack_flags:
+    nightly_rustc="${FREYA_NIGHTLY_RUSTC:-$(rustup which --toolchain {{nightly_toolchain}} rustc)}" && \
+        PATH="$(dirname "$nightly_rustc"):$PATH" RUSTC="$nightly_rustc" \
+        cargo hack check --workspace --each-feature --exclude-all-features \
+        --exclude-features gl,vulkan,metal,wayland,x11 {{cargo_hack_flags}}
+
 e example:
     cargo run --example {{example}}
 
