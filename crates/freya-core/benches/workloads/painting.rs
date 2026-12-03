@@ -307,40 +307,14 @@ fn animation_app() -> impl IntoElement {
     }))
 }
 
-struct TimingNames {
-    frame: &'static str,
-    update: &'static str,
-    painting: &'static str,
-}
-
-macro_rules! timings {
-    ($name:literal) => {
-        TimingNames {
-            frame: concat!($name, "/frame"),
-            update: concat!($name, "/update"),
-            painting: concat!($name, "/painting"),
-        }
-    };
-}
-
-fn paint_interactions(
-    runner: &mut TestingRunner,
-    names: TimingNames,
-    action: impl FnMut(&mut TestingRunner, usize),
-) {
+fn paint_interactions(runner: &mut TestingRunner, action: impl FnMut(&mut TestingRunner, usize)) {
     let initial = runner.render();
-    paint_frames(runner, names, Duration::ZERO, action);
+    paint_frames(runner, Duration::ZERO, action);
     assert_ne!(initial.as_bytes(), runner.render().as_bytes());
 }
 
-#[cfg_attr(not(feature = "hotpath"), allow(unused_variables))]
 fn paint_frames(
     runner: &mut TestingRunner,
-    TimingNames {
-        frame,
-        update,
-        painting,
-    }: TimingNames,
     interval: Duration,
     mut action: impl FnMut(&mut TestingRunner, usize),
 ) {
@@ -348,12 +322,12 @@ fn paint_frames(
         if !interval.is_zero() {
             std::thread::sleep(interval);
         }
-        hotpath::measure_block!(frame, {
-            hotpath::measure_block!(update, {
+        hotpath::measure_block!("frame", {
+            hotpath::measure_block!("update", {
                 action(runner, iteration);
                 runner.poll_n(Duration::ZERO, 2);
             });
-            hotpath::measure_block!(painting, {
+            hotpath::measure_block!("paint", {
                 runner.render_to_surface();
             });
         });
@@ -394,7 +368,7 @@ pub(crate) fn small_ui() {
     let targets = button_centers(&runner);
     assert_eq!(targets.len(), 2);
 
-    paint_interactions(&mut runner, timings!("small-ui"), |runner, iteration| {
+    paint_interactions(&mut runner, |runner, iteration| {
         runner.click_cursor(targets[iteration % targets.len()]);
     });
     assert_eq!(count.get(), ITERATIONS);
@@ -406,7 +380,7 @@ pub(crate) fn medium_ui() {
     let targets = button_centers(&runner);
     assert_eq!(targets.len(), 12);
 
-    paint_interactions(&mut runner, timings!("medium-ui"), |runner, iteration| {
+    paint_interactions(&mut runner, |runner, iteration| {
         runner.click_cursor(targets[iteration % targets.len()]);
     });
     assert_eq!(count.get(), ITERATIONS);
@@ -426,17 +400,13 @@ pub(crate) fn large_switches() {
     runner.animation_clock().disable();
     runner.render_to_surface();
 
-    paint_interactions(
-        &mut runner,
-        timings!("large-switches"),
-        |runner, iteration| {
-            let index = 1 + iteration * 17 % (COLUMNS * ROWS - 1);
-            runner.click_cursor((
-                (index % COLUMNS) as f64 * f64::from(CELL_WIDTH) + 24.,
-                (index / COLUMNS) as f64 * f64::from(CELL_HEIGHT) + 14.,
-            ));
-        },
-    );
+    paint_interactions(&mut runner, |runner, iteration| {
+        let index = 1 + iteration * 17 % (COLUMNS * ROWS - 1);
+        runner.click_cursor((
+            (index % COLUMNS) as f64 * f64::from(CELL_WIDTH) + 24.,
+            (index / COLUMNS) as f64 * f64::from(CELL_HEIGHT) + 14.,
+        ));
+    });
     assert_eq!(count.get(), ITERATIONS);
 }
 
@@ -459,17 +429,13 @@ pub(crate) fn images_medium() {
     runner.render_to_surface();
     count.set(0);
 
-    paint_interactions(
-        &mut runner,
-        timings!("images-medium"),
-        |runner, iteration| {
-            let index = iteration % 10;
-            runner.move_cursor((
-                (index % 5) as f64 * 180. + 90.,
-                (index / 5) as f64 * 300. + 150.,
-            ));
-        },
-    );
+    paint_interactions(&mut runner, |runner, iteration| {
+        let index = iteration % 10;
+        runner.move_cursor((
+            (index % 5) as f64 * 180. + 90.,
+            (index / 5) as f64 * 300. + 150.,
+        ));
+    });
     assert_eq!(count.get(), ITERATIONS);
 }
 
@@ -482,9 +448,7 @@ pub(crate) fn medium_text() {
             key: (&index).into(),
         }))
     });
-    paint_interactions(&mut runner, timings!("medium-text"), |runner, _| {
-        runner.click_cursor((100., 40.))
-    });
+    paint_interactions(&mut runner, |runner, _| runner.click_cursor((100., 40.)));
     assert_eq!(count.get(), ITERATIONS);
 }
 
@@ -497,9 +461,7 @@ pub(crate) fn large_text() {
             key: (&index).into(),
         }))
     });
-    paint_interactions(&mut runner, timings!("large-text"), |runner, _| {
-        runner.click_cursor((100., 40.))
-    });
+    paint_interactions(&mut runner, |runner, _| runner.click_cursor((100., 40.)));
     assert_eq!(count.get(), ITERATIONS);
 }
 
@@ -532,11 +494,7 @@ pub(crate) fn medium_code_editor_typing() {
     runner.press_key(Key::Named(NamedKey::End));
     runner.render_to_surface();
 
-    paint_interactions(
-        &mut runner,
-        timings!("medium-code-editor-typing"),
-        |runner, _| runner.write_text("x"),
-    );
+    paint_interactions(&mut runner, |runner, _| runner.write_text("x"));
     let editor = editor.peek();
     assert_eq!(editor.rope.len_chars(), initial_length + ITERATIONS);
     assert_eq!(
@@ -548,7 +506,7 @@ pub(crate) fn medium_code_editor_typing() {
 #[cfg_attr(feature = "hotpath", hotpath::measure)]
 pub(crate) fn medium_scrolling() {
     let (mut runner, _) = mount(|| ScrollView::new().children((0..200).map(scroll_item)));
-    paint_interactions(&mut runner, timings!("medium-scrolling"), |runner, _| {
+    paint_interactions(&mut runner, |runner, _| {
         runner.scroll((450., 300.), (0., -32.))
     });
 }
@@ -560,11 +518,9 @@ pub(crate) fn medium_virtualscrolling() {
             .length(200usize)
             .item_size(32.)
     });
-    paint_interactions(
-        &mut runner,
-        timings!("medium-virtualscrolling"),
-        |runner, _| runner.scroll((450., 300.), (0., -32.)),
-    );
+    paint_interactions(&mut runner, |runner, _| {
+        runner.scroll((450., 300.), (0., -32.))
+    });
 }
 
 #[cfg_attr(feature = "hotpath", hotpath::measure)]
@@ -584,7 +540,6 @@ pub(crate) fn medium_animation() {
 
     paint_frames(
         &mut runner,
-        timings!("medium-animation"),
         if cfg!(feature = "hotpath-callgrind") {
             Duration::ZERO
         } else {

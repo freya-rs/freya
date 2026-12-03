@@ -40,10 +40,10 @@ pub(crate) fn dashboard_search_toggle() {
     hotpath::measure(label = "painting::dashboard_hide_frame")
 )]
 fn dashboard_hide_frame(runner: &mut TestingRunner) {
-    hotpath::measure_block!("dashboard search hide: update", {
+    hotpath::measure_block!("hide/update", {
         runner.write_text("z");
     });
-    hotpath::measure_block!("dashboard search hide: paint", {
+    hotpath::measure_block!("hide/paint", {
         runner.render_to_surface();
     });
 }
@@ -53,10 +53,10 @@ fn dashboard_hide_frame(runner: &mut TestingRunner) {
     hotpath::measure(label = "painting::dashboard_restore_frame")
 )]
 fn dashboard_restore_frame(runner: &mut TestingRunner) {
-    hotpath::measure_block!("dashboard search restore: update", {
+    hotpath::measure_block!("restore/update", {
         runner.press_key(Key::Named(NamedKey::Backspace));
     });
-    hotpath::measure_block!("dashboard search restore: paint", {
+    hotpath::measure_block!("restore/paint", {
         runner.render_to_surface();
     });
 }
