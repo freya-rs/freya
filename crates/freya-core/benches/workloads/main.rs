@@ -1,4 +1,8 @@
+mod accessibility;
+mod bulk_rows;
 mod core;
+mod dashboard;
+mod events;
 mod painting;
 
 use crate::core::{
@@ -24,10 +28,13 @@ const WORKLOADS: &[(&str, fn())] = &[
     ("swap_tail_keys_10000", || {
         core::reconcile(RunnerReorder::SwapTail, SPARSE_ROWS)
     }),
-    ("hit_test_grid", core::hit_test_grid),
-    ("dispatch_global_listeners", core::dispatch_global_listeners),
-    ("a11y_full_build", core::accessibility),
-    ("a11y_toggle_rows", core::accessibility_toggle_rows),
+    ("hit_test_grid", events::hit_test_grid),
+    (
+        "dispatch_global_listeners",
+        events::dispatch_global_listeners,
+    ),
+    ("a11y_full_build", accessibility::accessibility),
+    ("a11y_toggle_rows", accessibility::accessibility_toggle_rows),
     ("paint_small_ui", painting::small_ui),
     ("paint_medium_ui", painting::medium_ui),
     ("paint_large_switch_grid", painting::large_switches),
@@ -41,12 +48,16 @@ const WORKLOADS: &[(&str, fn())] = &[
 ];
 
 const PREPARED_WORKLOADS: &[(&str, fn())] = &[
-    ("clear_rows_3000", || core::change_rows(3000, false, false)),
-    ("restore_rows_3000", || core::change_rows(3000, false, true)),
-    ("restore_rows_new_parent_3000", || {
-        core::change_rows(3000, true, true)
-    }),
-    ("dashboard_search_toggle", painting::dashboard_search_toggle),
+    ("clear_rows_3000", bulk_rows::clear_rows),
+    ("restore_rows_3000", bulk_rows::restore_rows),
+    (
+        "restore_rows_new_parent_3000",
+        bulk_rows::restore_rows_new_parent,
+    ),
+    (
+        "dashboard_search_toggle",
+        dashboard::dashboard_search_toggle,
+    ),
 ];
 
 fn main() {

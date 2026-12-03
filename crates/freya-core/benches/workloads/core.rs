@@ -1,7 +1,6 @@
 use std::hint::black_box;
 
 use freya_core::{
-    accessibility::tree::AccessibilityTree,
     integration::*,
     prelude::*,
 };
@@ -9,10 +8,6 @@ use freya_engine::prelude::{
     FontCollection,
     FontMgr,
     TypefaceFontProvider,
-};
-use ragnarok::{
-    EventsExecutorRunner,
-    EventsMeasurerRunner,
 };
 use torin::{
     prelude::Size2D,
@@ -23,8 +18,7 @@ pub(crate) const ROWS: usize = 1000;
 pub(crate) const SPARSE_ROWS: usize = 10_000;
 const CONTAINERS: usize = 100;
 const CASCADE_ROWS: usize = 100;
-const GRID_SIDE: usize = 30;
-const ITERATIONS: usize = 30;
+pub(crate) const ITERATIONS: usize = 30;
 
 pub(crate) fn bench<T>(name: &'static str, mut scenario: impl FnMut() -> T) {
     let started = std::time::Instant::now();
@@ -39,7 +33,7 @@ pub(crate) fn bench<T>(name: &'static str, mut scenario: impl FnMut() -> T) {
     );
 }
 
-fn mounted_runner(app: impl Fn() -> Element + 'static) -> (Runner, Tree, NodeId) {
+pub(crate) fn mounted_runner(app: impl Fn() -> Element + 'static) -> (Runner, Tree, NodeId) {
     let mut runner = Runner::new(app);
     let mut tree = Tree::default();
     tree.apply_mutations(runner.sync_and_update(), 1.0);
@@ -51,7 +45,7 @@ fn mounted_runner(app: impl Fn() -> Element + 'static) -> (Runner, Tree, NodeId)
     (runner, tree, target)
 }
 
-fn update(runner: &mut Runner, tree: &mut Tree, target: NodeId, event: EventName) {
+pub(crate) fn update(runner: &mut Runner, tree: &mut Tree, target: NodeId, event: EventName) {
     runner.handle_event(
         target,
         event,
@@ -161,7 +155,7 @@ pub(crate) fn reconcile(reorder: RunnerReorder, row_count: usize) {
     });
 }
 
-fn cascade_app() -> Element {
+pub(crate) fn cascade_app() -> Element {
     let mut color_version = use_state(|| 0u64);
     let mut effect_version = use_state(|| 0u64);
     let mut layer_version = use_state(|| 0u64);
@@ -206,231 +200,4 @@ pub(crate) fn measure_layout(tree: &mut Tree) {
         1.0,
         &[],
     );
-}
-
-fn grid_app(global_listeners: bool) -> Element {
-    rect()
-        .on_mouse_up(|_| {})
-        .children((0..GRID_SIDE).map(move |row| {
-            rect()
-                .key(row)
-                .horizontal()
-                .height(Size::percent(100.0 / GRID_SIDE as f32))
-                .children((0..GRID_SIDE).map(move |column| {
-                    rect()
-                        .key(column)
-                        .width(Size::percent(100.0 / GRID_SIDE as f32))
-                        .maybe(global_listeners, |el| el.on_global_pointer_up(|_| {}))
-                        .maybe(!global_listeners, |el| {
-                            el.on_mouse_move(|_| {}).on_mouse_down(|_| {})
-                        })
-                        .child(
-                            rect()
-                                .width(Size::px(20.0))
-                                .height(Size::px(20.0))
-                                .background((0, 119, 255)),
-                        )
-                        .into_element()
-                }))
-                .into_element()
-        }))
-        .into()
-}
-
-pub(crate) fn hit_test_grid() {
-    let (_runner, mut tree, _) = mounted_runner(|| grid_app(false));
-    measure_layout(&mut tree);
-
-    let mut nodes_state = NodesState::default();
-    let mut cursor_x = 0.0;
-    bench("events: hit test a grid of listeners", || {
-        cursor_x = (cursor_x + 1.0) % 400.0;
-        EventsMeasurerAdapter {
-            tree: &mut tree,
-            scale_factor: 1.0,
-        }
-        .run(
-            &mut vec![PlatformEvent::Mouse {
-                name: MouseEventName::MouseMove,
-                cursor: (cursor_x, 200.0).into(),
-                button: None,
-            }],
-            &mut nodes_state,
-            None,
-        )
-    });
-}
-
-pub(crate) fn dispatch_global_listeners() {
-    let (mut runner, mut tree, _) = mounted_runner(|| grid_app(true));
-    measure_layout(&mut tree);
-
-    let mut nodes_state = NodesState::default();
-    bench("events: dispatch to a grid of global listeners", || {
-        let processed_events = EventsMeasurerAdapter {
-            tree: &mut tree,
-            scale_factor: 1.0,
-        }
-        .run(
-            &mut vec![PlatformEvent::Mouse {
-                name: MouseEventName::MouseUp,
-                cursor: (5.0, 5.0).into(),
-                button: Some(MouseButton::Left),
-            }],
-            &mut nodes_state,
-            None,
-        );
-
-        EventsExecutorAdapter {
-            runner: &mut runner,
-        }
-        .run(&mut nodes_state, processed_events)
-    });
-}
-
-#[cfg_attr(feature = "hotpath", hotpath::measure)]
-pub(crate) fn accessibility() {
-    let (_runner, mut tree, _) = mounted_runner(cascade_app);
-    measure_layout(&mut tree);
-
-    let mut accessibility_tree = AccessibilityTree::default();
-    bench("accessibility: full build", || {
-        accessibility_tree.init(&mut tree, "freya benchmark")
-    });
-}
-
-fn restore_rows_app(row_count: usize, group_rows: bool, initially_visible: bool) -> Element {
-    let mut visible = use_state(|| initially_visible);
-    let is_visible = *visible.read();
-    let rows = (0..if is_visible { row_count } else { 0 }).map(|index| {
-        rect()
-            .key(index)
-            .horizontal()
-            .children((0..5).map(|column| {
-                rect()
-                    .child(label().text(format!("{index}: {column}")))
-                    .child(rect())
-            }))
-    });
-
-    rect()
-        .on_mouse_up(move |_| visible.toggle())
-        .map(Some(is_visible && group_rows), |table, grouped| {
-            if grouped {
-                table.child(rect().children(rows))
-            } else {
-                table.children(rows)
-            }
-        })
-        .into()
-}
-
-pub(crate) fn change_rows(row_count: usize, group_rows: bool, restore: bool) {
-    const SAMPLES: usize = 3;
-    let fixtures: Vec<_> = (0..SAMPLES)
-        .map(|_| mounted_runner(move || restore_rows_app(row_count, group_rows, !restore)))
-        .collect();
-    crate::profile(|| measure_row_changes(fixtures, row_count, group_rows, restore));
-}
-
-fn measure_row_changes(
-    fixtures: Vec<(Runner, Tree, NodeId)>,
-    row_count: usize,
-    group_rows: bool,
-    restore: bool,
-) {
-    let samples = fixtures.len() as u32;
-    let mut runner_total = std::time::Duration::ZERO;
-    let mut tree_total = std::time::Duration::ZERO;
-    for (mut runner, mut tree, target) in fixtures {
-        runner.handle_event(
-            target,
-            EventName::MouseUp,
-            EventType::Mouse(MouseEventData::default()),
-            false,
-        );
-        let mutations = hotpath::measure_block!("row change: reconciliation", {
-            let started = std::time::Instant::now();
-            let mutations = runner.sync_and_update();
-            runner_total += started.elapsed();
-            mutations
-        });
-        hotpath::measure_block!("row change: tree mutations", {
-            let started = std::time::Instant::now();
-            tree.apply_mutations(mutations, 1.0);
-            tree_total += started.elapsed();
-        });
-        let expected = if restore {
-            2 + usize::from(group_rows) + 16 * row_count
-        } else {
-            2
-        };
-        assert_eq!(tree.elements.len(), expected);
-    }
-    println!(
-        "row change: reconciliation {:?}, tree mutations {:?}",
-        runner_total / samples,
-        tree_total / samples
-    );
-}
-
-pub(crate) fn accessibility_toggle_rows() {
-    let (mut runner, mut tree, target) = mounted_runner(|| {
-        let mut expanded = use_state(|| false);
-        let row_count = if *expanded.read() { 1002 } else { 902 };
-        rect()
-            .on_mouse_up(move |_| expanded.toggle())
-            .children((0..row_count).map(|index| {
-                rect()
-                    .key(index)
-                    .a11y_id(AccessibilityId(index as u64 + 10_000))
-                    .a11y_role(AccessibilityRole::Button)
-                    .a11y_focusable(true)
-                    .a11y_alt("Row")
-            }))
-            .into()
-    });
-    measure_layout(&mut tree);
-    let mut accessibility_tree = AccessibilityTree::default();
-    accessibility_tree.init(&mut tree, "freya benchmark");
-    let (sender, mut receiver) = futures_channel::mpsc::unbounded();
-    let initial_node_count = tree.elements.len();
-
-    for _ in 0..ITERATIONS {
-        update(&mut runner, &mut tree, target, EventName::MouseUp);
-        measure_layout(&mut tree);
-        assert_eq!(tree.elements.len(), initial_node_count + 100);
-        assert!(a11y_insert_update(&mut accessibility_tree, &mut tree, &sender) >= 100);
-
-        update(&mut runner, &mut tree, target, EventName::MouseUp);
-        measure_layout(&mut tree);
-        assert_eq!(tree.elements.len(), initial_node_count);
-        assert!(a11y_remove_update(&mut accessibility_tree, &mut tree, &sender) > 0);
-
-        while receiver.try_recv().is_ok() {}
-    }
-}
-
-#[cfg_attr(feature = "hotpath", hotpath::measure)]
-fn a11y_insert_update(
-    accessibility_tree: &mut AccessibilityTree,
-    tree: &mut Tree,
-    sender: &futures_channel::mpsc::UnboundedSender<EventsChunk>,
-) -> usize {
-    accessibility_tree
-        .process_updates(tree, sender, "freya benchmark")
-        .nodes
-        .len()
-}
-
-#[cfg_attr(feature = "hotpath", hotpath::measure)]
-fn a11y_remove_update(
-    accessibility_tree: &mut AccessibilityTree,
-    tree: &mut Tree,
-    sender: &futures_channel::mpsc::UnboundedSender<EventsChunk>,
-) -> usize {
-    accessibility_tree
-        .process_updates(tree, sender, "freya benchmark")
-        .nodes
-        .len()
 }
