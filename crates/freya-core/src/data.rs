@@ -140,7 +140,6 @@ pub struct TextStyleState {
     pub font_width: FontWidth,
     pub letter_spacing: LetterSpacing,
     pub font_features: Vec<FontFeature>,
-    #[cfg_attr(feature = "serde", serde(default))]
     pub font_arguments: Vec<FontArgument>,
 }
 
