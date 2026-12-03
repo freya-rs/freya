@@ -262,6 +262,31 @@ impl ragnarok::SourceEvent for PlatformEvent {
         )
     }
 
+    fn pointer_id(&self) -> Option<ragnarok::PointerId> {
+        match self {
+            Self::Mouse {
+                button: Some(MouseButton::Left),
+                ..
+            }
+            | Self::PointerCancel { .. } => Some(ragnarok::PointerId::Mouse),
+            Self::Touch { finger_id, .. } => Some(ragnarok::PointerId::Touch(*finger_id)),
+            _ => None,
+        }
+    }
+
+    fn is_pointer_released(&self) -> bool {
+        matches!(
+            self,
+            Self::Mouse {
+                name: MouseEventName::MouseUp,
+                ..
+            } | Self::Touch {
+                phase: TouchPhase::Ended,
+                ..
+            }
+        )
+    }
+
     fn is_pointer_exit(&self) -> bool {
         matches!(self, Self::PointerExit { .. })
     }

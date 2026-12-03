@@ -36,6 +36,11 @@ where
 
     fn try_area_of(&self, key: &Self::Key) -> Option<Area>;
 
+    /// The non-bubbling event to emit after a pointer press outside a listener's subtree.
+    fn press_outside_event(&self) -> Option<Self::Name> {
+        None
+    }
+
     fn new_emmitable_event(
         &self,
         key: Self::Key,
@@ -60,13 +65,12 @@ impl<T: EventsMeasurer + private::Sealed> EventsMeasurerRunner for T {
         nodes_state: &mut NodesState<Self::Key>,
         focus_id: Option<Self::Key>,
     ) -> ProcessedEvents<Self::Key, Self::Name, Self::Emmitable, Self::Source> {
+        let press_outside = self
+            .press_outside_event()
+            .filter(|name| self.get_listeners_of(name).next().is_some());
+
         // Get potential events that could be emitted based on the elements layout and viewports
-        let potential_events = measure_potential_events::<
-            Self::Key,
-            Self::Name,
-            Self::Source,
-            Self::Emmitable,
-        >(source_events, self, focus_id);
+        let potential_events = measure_potential_events(source_events, self, focus_id);
 
         // Get what events can be actually emitted based on what elements are listening
         let mut emmitable_events =
@@ -89,6 +93,18 @@ impl<T: EventsMeasurer + private::Sealed> EventsMeasurerRunner for T {
             source_events,
             &mut emmitable_events,
         );
+        if let Some(name) = press_outside {
+            nodes_state.measure_press_outside(
+                self,
+                name,
+                source_events,
+                &potential_events,
+                &mut emmitable_events,
+            );
+        } else {
+            nodes_state.clear_press_outside();
+        }
+
         // Join all the emmitable events and sort them
         emmitable_events.extend(collateral_emmitable_events);
         emmitable_events.sort_unstable();

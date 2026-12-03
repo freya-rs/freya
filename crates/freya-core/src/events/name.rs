@@ -7,6 +7,7 @@ pub enum EventName {
 
     // Platform Mouse or Touch
     PointerPress,
+    PointerPressOutside,
     PointerDown,
     PointerMove,
     PointerEnter,
@@ -84,8 +85,8 @@ impl EventName {
             event if event.is_left() => 2,
             // Over events have priority over enter events.
             event if event.is_non_exclusive_enter() => 3,
-            // Non-capture globals fire last.
             event if event.is_global() => 5,
+            Self::PointerPressOutside => 6,
             _ => 4,
         }
     }
@@ -203,10 +204,16 @@ impl ragnarok::NameOfEvent for EventName {
             Self::KeyUp => {
                 events.insert(Self::GlobalKeyUp);
             }
-            Self::MouseUp | Self::TouchEnd => {
-                events.extend([Self::PointerPress, Self::GlobalPointerUp])
-            }
-            Self::PointerPress => events.extend([Self::MouseUp, Self::GlobalPointerUp]),
+            Self::MouseUp | Self::TouchEnd => events.extend([
+                Self::PointerPress,
+                Self::GlobalPointerUp,
+                Self::PointerPressOutside,
+            ]),
+            Self::PointerPress => events.extend([
+                Self::MouseUp,
+                Self::GlobalPointerUp,
+                Self::PointerPressOutside,
+            ]),
             Self::MouseDown | Self::TouchStart => {
                 events.extend([Self::PointerDown, Self::GlobalPointerDown])
             }
@@ -228,6 +235,7 @@ impl ragnarok::NameOfEvent for EventName {
                     Self::TouchEnd,
                     Self::PointerPress,
                     Self::GlobalPointerUp,
+                    Self::PointerPressOutside,
                 ]);
             }
 
@@ -260,7 +268,8 @@ impl ragnarok::NameOfEvent for EventName {
     }
 
     fn does_bubble(&self) -> bool {
-        !self.is_moved()
+        *self != Self::PointerPressOutside
+            && !self.is_moved()
             && !self.is_enter()
             && !self.is_left()
             && !self.is_global()
