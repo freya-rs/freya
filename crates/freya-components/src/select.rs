@@ -140,7 +140,10 @@ impl Component for Select {
         let mut open = use_state(|| false);
         let mut button_area = use_state(|| None::<Area>);
         let mut list_size = use_state(|| None::<Size2D>);
-        use_provide_context(|| MenuGroup { group_id: a11y_id });
+        use_provide_context(|| MenuGroup {
+            group_id: a11y_id,
+            on_close: None,
+        });
 
         let focused = use_memo(move || {
             a11y_id.is_focused()
