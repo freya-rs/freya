@@ -510,9 +510,8 @@ fn main() {
     test.sync_and_update();
     assert_eq!(*state.peek(), 0);
 
-    // Simulate user interactions
-    test.click_cursor((15., 15.));
-    assert_eq!(*state.peek(), 1);
+    test.click(&find::text("Clicked: 0"));
+    assert_eq!(test.query(&find::text("Clicked: 1")).count(), 1);
 
     // Render the current ui state to a file
     test.render_to_file("./demo-1.png");

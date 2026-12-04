@@ -1859,12 +1859,9 @@ Simulate the actual input with `freya-testing` and assert what the user sees
 ```rust
 let mut test = launch_test(counter_app);
 
-test.click_cursor((15., 15.));
+test.click(&find::role(AccessibilityRole::Button));
 
-let updated_label = test.find(|_, element| {
-    Label::try_downcast(element).filter(|label| label.text.as_ref() == "Count: 1")
-});
-assert!(updated_label.is_some());
+assert_eq!(test.query(&find::text("Count: 1")).count(), 1);
 ```
 
 **WRONG:** Set the counter directly to test that its button works

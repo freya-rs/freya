@@ -289,12 +289,10 @@ fn accessibility_button_click() {
         1.,
     );
     let button = test
-        .find(|_, element| {
-            let accessibility = element.accessibility();
-            (accessibility.builder.role() == AccessibilityRole::Button)
-                .then(|| accessibility.into_owned())
-        })
-        .unwrap();
+        .query(&find::role(AccessibilityRole::Button))
+        .get()
+        .element();
+    let button = button.accessibility();
     assert!(button.builder.supports_action(AccessibilityAction::Click));
     assert!(test.send_accessibility_action(action_request(
         AccessibilityAction::Click,

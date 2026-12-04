@@ -46,12 +46,8 @@ pub fn radio_basic_usage() {
     test.sync_and_update();
 
     let label = test
-        .find(|node, element| {
-            Label::try_downcast(element)
-                .filter(|l| l.text.starts_with("Count:"))
-                .map(|_| node)
-        })
-        .unwrap();
+        .query(&find::text_matching(|text| text.starts_with("Count:")))
+        .get();
 
     assert_eq!(
         Label::try_downcast(&*label.element()).unwrap().text,
@@ -59,15 +55,11 @@ pub fn radio_basic_usage() {
     );
 
     // Click the increment button
-    test.click_cursor((25.0, 25.0));
+    test.click_at((25.0, 25.0));
 
     let label = test
-        .find(|node, element| {
-            Label::try_downcast(element)
-                .filter(|l| l.text.starts_with("Count:"))
-                .map(|_| node)
-        })
-        .unwrap();
+        .query(&find::text_matching(|text| text.starts_with("Count:")))
+        .get();
 
     assert_eq!(
         Label::try_downcast(&*label.element()).unwrap().text,
@@ -121,11 +113,9 @@ pub fn radio_multiple_subscribers_same_channel() {
     let mut test = launch_test(radio_app);
     test.sync_and_update();
 
-    let labels = test.find_many(|node, element| {
-        Label::try_downcast(element)
-            .filter(|l| l.text.starts_with("Display"))
-            .map(|_| node)
-    });
+    let labels = test
+        .query(&find::text_matching(|text| text.starts_with("Display")))
+        .all();
 
     assert_eq!(labels.len(), 2);
     assert_eq!(
@@ -138,13 +128,11 @@ pub fn radio_multiple_subscribers_same_channel() {
     );
 
     // Click the increment button - should notify both displays since they're on the Increment channel
-    test.click_cursor((50.0, 20.0));
+    test.click_at((50.0, 20.0));
 
-    let labels = test.find_many(|node, element| {
-        Label::try_downcast(element)
-            .filter(|l| l.text.starts_with("Display"))
-            .map(|_| node)
-    });
+    let labels = test
+        .query(&find::text_matching(|text| text.starts_with("Display")))
+        .all();
 
     // Both displays should update
     assert_eq!(
@@ -219,20 +207,12 @@ pub fn radio_channel_isolation() {
     test.sync_and_update();
 
     let inc_label = test
-        .find(|node, element| {
-            Label::try_downcast(element)
-                .filter(|l| l.text.starts_with("Inc:"))
-                .map(|_| node)
-        })
-        .unwrap();
+        .query(&find::text_matching(|text| text.starts_with("Inc:")))
+        .get();
 
     let dec_label = test
-        .find(|node, element| {
-            Label::try_downcast(element)
-                .filter(|l| l.text.starts_with("Dec:"))
-                .map(|_| node)
-        })
-        .unwrap();
+        .query(&find::text_matching(|text| text.starts_with("Dec:")))
+        .get();
 
     assert_eq!(
         Label::try_downcast(&*inc_label.element()).unwrap().text,
@@ -244,23 +224,15 @@ pub fn radio_channel_isolation() {
     );
 
     // Click increment button - only IncrementDisplay should update
-    test.click_cursor((50.0, 20.0));
+    test.click_at((50.0, 20.0));
 
     let inc_label = test
-        .find(|node, element| {
-            Label::try_downcast(element)
-                .filter(|l| l.text.starts_with("Inc:"))
-                .map(|_| node)
-        })
-        .unwrap();
+        .query(&find::text_matching(|text| text.starts_with("Inc:")))
+        .get();
 
     let dec_label = test
-        .find(|node, element| {
-            Label::try_downcast(element)
-                .filter(|l| l.text.starts_with("Dec:"))
-                .map(|_| node)
-        })
-        .unwrap();
+        .query(&find::text_matching(|text| text.starts_with("Dec:")))
+        .get();
 
     // Only Inc should update to 1, Dec should stay at 0 (not notified)
     assert_eq!(
@@ -273,23 +245,15 @@ pub fn radio_channel_isolation() {
     );
 
     // Click decrement button - only DecrementDisplay should update
-    test.click_cursor((50.0, 60.0));
+    test.click_at((50.0, 60.0));
 
     let inc_label = test
-        .find(|node, element| {
-            Label::try_downcast(element)
-                .filter(|l| l.text.starts_with("Inc:"))
-                .map(|_| node)
-        })
-        .unwrap();
+        .query(&find::text_matching(|text| text.starts_with("Inc:")))
+        .get();
 
     let dec_label = test
-        .find(|node, element| {
-            Label::try_downcast(element)
-                .filter(|l| l.text.starts_with("Dec:"))
-                .map(|_| node)
-        })
-        .unwrap();
+        .query(&find::text_matching(|text| text.starts_with("Dec:")))
+        .get();
 
     // Inc should stay at 1 (not notified), Dec should update to 0
     assert_eq!(
@@ -353,20 +317,12 @@ pub fn radio_derived_channels() {
     // Actually, let's add increment/decrement buttons first
 
     let inc_label = test
-        .find(|node, element| {
-            Label::try_downcast(element)
-                .filter(|l| l.text.starts_with("Inc:"))
-                .map(|_| node)
-        })
-        .unwrap();
+        .query(&find::text_matching(|text| text.starts_with("Inc:")))
+        .get();
 
     let dec_label = test
-        .find(|node, element| {
-            Label::try_downcast(element)
-                .filter(|l| l.text.starts_with("Dec:"))
-                .map(|_| node)
-        })
-        .unwrap();
+        .query(&find::text_matching(|text| text.starts_with("Dec:")))
+        .get();
 
     assert_eq!(
         Label::try_downcast(&*inc_label.element()).unwrap().text,
@@ -378,23 +334,15 @@ pub fn radio_derived_channels() {
     );
 
     // Click reset button - should notify both Increment and Decrement channels via derive_channel
-    test.click_cursor((50.0, 20.0));
+    test.click_at((50.0, 20.0));
 
     let inc_label = test
-        .find(|node, element| {
-            Label::try_downcast(element)
-                .filter(|l| l.text.starts_with("Inc:"))
-                .map(|_| node)
-        })
-        .unwrap();
+        .query(&find::text_matching(|text| text.starts_with("Inc:")))
+        .get();
 
     let dec_label = test
-        .find(|node, element| {
-            Label::try_downcast(element)
-                .filter(|l| l.text.starts_with("Dec:"))
-                .map(|_| node)
-        })
-        .unwrap();
+        .query(&find::text_matching(|text| text.starts_with("Dec:")))
+        .get();
 
     // Both should still show 0 and both should have been notified (re-rendered)
     assert_eq!(

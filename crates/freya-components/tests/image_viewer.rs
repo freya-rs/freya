@@ -1,15 +1,19 @@
-use std::rc::Rc;
-
-use freya::{
-    elements::image::Image,
-    prelude::*,
+use std::{
+    rc::Rc,
+    time::Duration,
 };
+
+use freya::prelude::*;
 use freya_components::cache::{
     Asset,
     AssetAge,
     AssetCacher,
     AssetConfiguration,
     use_asset,
+};
+use freya_core::elements::{
+    image::ImageElement,
+    label::LabelElement,
 };
 use freya_testing::prelude::*;
 
@@ -39,54 +43,33 @@ pub fn image_viewer_source_change() {
     let mut test = launch_test(image_viewer_app);
     test.sync_and_update();
 
-    // Wait for the first image to load
-    test.poll(
-        std::time::Duration::from_millis(1),
-        std::time::Duration::from_millis(200),
-    );
-    test.sync_and_update();
+    let image = find::element_type::<ImageElement>();
+    test.wait_until(Duration::from_secs(1), |test| {
+        test.query(&image).find().is_some()
+    });
+    let initial_image = test.query(&image).get().downcast::<ImageElement>().unwrap();
 
-    let image_element = test.find(|node, element| Image::try_downcast(element).map(|_| node));
-    assert!(
-        image_element.is_some(),
-        "Image element should be rendered after initial load"
-    );
-
-    // Click the button to change the source
-    let button = test
-        .find(|node, element| {
-            Label::try_downcast(element)
-                .filter(|label| label.text.as_ref() == "Switch")
-                .map(|_| node)
-        })
-        .unwrap();
-    let button_area = button.layout().area;
-    test.click_cursor(button_area.center().to_f64());
+    test.click(&find::text("Switch"));
     test.sync_and_update();
 
     // The new source should be loading, showing the loader again
-    let loader_rect = test.find(|node, element| {
-        Rect::try_downcast(element)
-            .filter(|rect| rect.layout.main_alignment == Alignment::Center)
-            .map(|_| node)
-    });
+    let loader_rect = test
+        .query(&find::predicate("centered rectangle", |_, element| {
+            Rect::try_downcast(element)
+                .is_some_and(|rect| rect.layout.main_alignment == Alignment::Center)
+        }))
+        .first();
     assert!(
         loader_rect.is_some(),
         "Should show loading indicator after source change"
     );
 
-    // Wait for the new image to load
-    test.poll(
-        std::time::Duration::from_millis(1),
-        std::time::Duration::from_millis(200),
-    );
-    test.sync_and_update();
-
-    let image_element = test.find(|node, element| Image::try_downcast(element).map(|_| node));
-    assert!(
-        image_element.is_some(),
-        "Image element should be rendered after new source loads"
-    );
+    test.wait_until(Duration::from_secs(1), |test| {
+        test.query(&image)
+            .find()
+            .and_then(|node| node.downcast::<ImageElement>())
+            .is_some_and(|element| element.image_handle != initial_image.image_handle)
+    });
 }
 
 #[test]
@@ -130,7 +113,8 @@ pub fn image_viewer_asset_age_zero_clears_cache_on_unmount() {
             std::time::Duration::from_millis(50),
         );
         test.sync_and_update();
-        test.find_many(|node, element| Label::try_downcast(element).map(|_| node))
+        test.query(&find::element_type::<LabelElement>())
+            .all()
             .into_iter()
             .find_map(|l| {
                 Label::try_downcast(&*l.element())
@@ -144,7 +128,7 @@ pub fn image_viewer_asset_age_zero_clears_cache_on_unmount() {
 
     assert_eq!(read_size(&mut test), "1");
 
-    test.click_cursor((20.0, 30.0));
+    test.click_at((20.0, 30.0));
     test.sync_and_update();
 
     test.poll(
@@ -174,31 +158,22 @@ pub fn image_viewer_load_and_render() {
     test.sync_and_update();
 
     // Initially should show a loading indicator (CircularLoader)
-    let loader_rect = test.find(|node, element| {
-        Rect::try_downcast(element)
-            .filter(|rect| rect.layout.main_alignment == Alignment::Center)
-            .map(|_| node)
-    });
+    let loader_rect = test
+        .query(&find::predicate("centered rectangle", |_, element| {
+            Rect::try_downcast(element)
+                .is_some_and(|rect| rect.layout.main_alignment == Alignment::Center)
+        }))
+        .first();
 
     assert!(
         loader_rect.is_some(),
         "Should show loading indicator initially"
     );
 
-    // Wait a bit for the image to load and render
-    test.poll(
-        std::time::Duration::from_millis(1),
-        std::time::Duration::from_millis(200),
-    );
-    test.sync_and_update();
-
-    // After loading, the Image element should be rendered
-    let image_element = test.find(|node, element| Image::try_downcast(element).map(|_| node));
-
-    assert!(
-        image_element.is_some(),
-        "Image element should be rendered after loading"
-    );
+    let image = find::element_type::<ImageElement>();
+    test.wait_until(Duration::from_secs(1), |test| {
+        test.query(&image).find().is_some()
+    });
 }
 
 #[test]
@@ -215,22 +190,10 @@ pub fn image_viewer_custom_error_renderer() {
     let mut test = launch_test(image_viewer_app);
     test.sync_and_update();
 
-    test.poll(
-        std::time::Duration::from_millis(1),
-        std::time::Duration::from_millis(200),
-    );
-    test.sync_and_update();
-
-    let custom_label = test.find(|node, element| {
-        Label::try_downcast(element)
-            .filter(|label| label.text.as_ref().starts_with("custom-error:"))
-            .map(|_| node)
+    let custom_error = find::text_matching(|text| text.starts_with("custom-error:"));
+    test.wait_until(Duration::from_secs(1), |test| {
+        test.query(&custom_error).find().is_some()
     });
-
-    assert!(
-        custom_label.is_some(),
-        "Custom error renderer should be invoked when the image fails to load"
-    );
 }
 
 #[test]
@@ -277,7 +240,8 @@ pub fn asset_load_completing_after_unmount_does_not_leak() {
             std::time::Duration::from_millis(50),
         );
         test.sync_and_update();
-        test.find_many(|node, element| Label::try_downcast(element).map(|_| node))
+        test.query(&find::element_type::<LabelElement>())
+            .all()
             .into_iter()
             .find_map(|l| {
                 Label::try_downcast(&*l.element())
@@ -290,15 +254,9 @@ pub fn asset_load_completing_after_unmount_does_not_leak() {
     };
 
     let click_label = |test: &mut TestingRunner, text: &str| {
-        let button = test
-            .find(|node, element| {
-                Label::try_downcast(element)
-                    .filter(|label| label.text.as_ref() == text)
-                    .map(|_| node)
-            })
-            .unwrap();
+        let button = test.query(&find::text(text)).get();
         let area = button.layout().area;
-        test.click_cursor(area.center().to_f64());
+        test.click_at(area.center().to_f64());
     };
 
     let mut test = launch_test(app);
@@ -376,7 +334,8 @@ pub fn image_viewer_source_change_clears_previous_asset() {
             std::time::Duration::from_millis(50),
         );
         test.sync_and_update();
-        test.find_many(|node, element| Label::try_downcast(element).map(|_| node))
+        test.query(&find::element_type::<LabelElement>())
+            .all()
             .into_iter()
             .find_map(|l| {
                 Label::try_downcast(&*l.element())
@@ -402,15 +361,9 @@ pub fn image_viewer_source_change_clears_previous_asset() {
         "only the first source should be cached"
     );
 
-    let button = test
-        .find(|node, element| {
-            Label::try_downcast(element)
-                .filter(|label| label.text.as_ref() == "switch")
-                .map(|_| node)
-        })
-        .unwrap();
+    let button = test.query(&find::text("switch")).get();
     let button_area = button.layout().area;
-    test.click_cursor(button_area.center().to_f64());
+    test.click_at(button_area.center().to_f64());
     test.sync_and_update();
     test.poll(
         std::time::Duration::from_millis(1),

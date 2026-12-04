@@ -48,6 +48,37 @@ jobs:
     - name: Build with devtools feature
       run: cargo build --package freya --features devtools
 
+  feature-checks:
+    runs-on: blacksmith-4vcpu-ubuntu-2604
+    timeout-minutes: 30
+    concurrency:
+      group: rust-feature-checks-${{ github.ref }}
+      cancel-in-progress: true
+
+    steps:
+    - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      with:
+        submodules: true
+    - name: Install just and cargo-hack
+      uses: taiki-e/install-action@80e6af7a2ec7f280fffe2d0a9d3a12a9d11d86e9 # v2.75.1
+      with:
+        tool: just,cargo-hack
+    - name: Read pinned nightly toolchain
+      id: nightly
+      run: echo "toolchain=$(just rv-nightly)" >> "$GITHUB_OUTPUT"
+    - name: Install Rust nightly
+      uses: actions-rust-lang/setup-rust-toolchain@46268bd060767258de96ed93c1251119784f2ab6 # v1
+      with:
+        toolchain: ${{ steps.nightly.outputs.toolchain }}
+        rustflags: ''
+        cache-save-if: ${{ github.ref == 'refs/heads/main' }}
+    - name: Install Linux dependencies
+      run: |
+        sudo apt update
+        sudo apt install -y build-essential libssl-dev pkg-config cmake libclang-dev libudev-dev libasound2-dev liblzma-dev libfontconfig1-dev libfreetype6-dev libegl1-mesa-dev libgl1-mesa-dev libgles2-mesa-dev libwayland-dev
+    - name: Check workspace features individually
+      run: just c-features --locked
+
   build-macos:
     runs-on: blacksmith-6vcpu-macos-15
     concurrency:

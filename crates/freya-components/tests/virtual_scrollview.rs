@@ -28,15 +28,7 @@ fn virtual_scroll_view_large_offsets() {
         );
         test.sync_and_update();
 
-        let scrollview = test
-            .find(|node, element| {
-                Rect::try_downcast(element)
-                    .filter(|rect| {
-                        rect.accessibility.builder.role() == AccessibilityRole::ScrollView
-                    })
-                    .map(|_| node)
-            })
-            .unwrap();
+        let scrollview = test.query(&find::role(AccessibilityRole::ScrollView)).get();
         let end = length as f64 * 25. - 500.;
 
         if length <= 100_000_000 {
@@ -44,7 +36,7 @@ fn virtual_scroll_view_large_offsets() {
             test.sync_and_update();
 
             for _ in 0..2 {
-                test.scroll((5., 5.), (0., -0.5));
+                test.scroll_at((5., 5.), (0., -0.5));
             }
 
             let children = scrollview.children()[0].children()[0].children();
@@ -99,26 +91,21 @@ fn virtual_scroll_view_auto_hide_scrollbars() {
                 })
         });
         test.sync_and_update();
-        let scrollbars = test.find_many(|node, element| {
-            Rect::try_downcast(element)
-                .filter(|rect| rect.relative_layer == 999.into())
-                .map(|_| node)
-        });
-        assert_eq!(scrollbars.len(), 1);
-        assert!(scrollbars[0].layout().area.width() > 0.);
-        assert!(scrollbars[0].layout().area.height() > 0.);
+        let scrollbar = test
+            .query(&find::predicate("scrollbar layer", |_, element| {
+                Rect::try_downcast(element).is_some_and(|rect| rect.relative_layer == 999.into())
+            }))
+            .get();
+        let area = scrollbar.layout().area;
+        assert!(area.width() > 0.);
+        assert!(area.height() > 0.);
 
         test.poll(Duration::from_millis(20), Duration::from_millis(1000));
 
-        assert_eq!(
-            scrollbars[0].layout().area.width() > 0.,
-            !auto_hide_scrollbars
-        );
-        assert_eq!(
-            scrollbars[0].layout().area.height() > 0.,
-            !auto_hide_scrollbars
-        );
-        assert_eq!(scrollbars[0].children().is_empty(), auto_hide_scrollbars);
+        let area = scrollbar.layout().area;
+        assert_eq!(area.width() > 0., !auto_hide_scrollbars);
+        assert_eq!(area.height() > 0., !auto_hide_scrollbars);
+        assert_eq!(scrollbar.children().is_empty(), auto_hide_scrollbars);
     }
 }
 
@@ -138,13 +125,7 @@ pub fn virtual_scroll_view_wheel() {
 
     let mut test = launch_test(virtual_scroll_view_wheel_app);
     test.sync_and_update();
-    let scrollview = test
-        .find(|node, element| {
-            Rect::try_downcast(element)
-                .filter(|rect| rect.accessibility.builder.role() == AccessibilityRole::ScrollView)
-                .map(move |_| node)
-        })
-        .unwrap();
+    let scrollview = test.query(&find::role(AccessibilityRole::ScrollView)).get();
     let content = scrollview.children()[0].children()[0].children();
 
     assert_eq!(content.len(), 11);
@@ -158,7 +139,7 @@ pub fn virtual_scroll_view_wheel() {
         );
     }
 
-    test.scroll((5., 5.), (0., -300.));
+    test.scroll_at((5., 5.), (0., -300.));
 
     let content = scrollview.children()[0].children()[0].children();
     assert_eq!(content.len(), 11);
@@ -190,13 +171,7 @@ pub fn virtual_scroll_view_smooth_scrolling() {
 
     let mut test = launch_test(virtual_scroll_view_smooth_app);
     test.sync_and_update();
-    let scrollview = test
-        .find(|node, element| {
-            Rect::try_downcast(element)
-                .filter(|rect| rect.accessibility.builder.role() == AccessibilityRole::ScrollView)
-                .map(move |_| node)
-        })
-        .unwrap();
+    let scrollview = test.query(&find::role(AccessibilityRole::ScrollView)).get();
 
     test.send_event(PlatformEvent::Wheel {
         name: WheelEventName::Wheel,
@@ -242,13 +217,7 @@ pub fn virtual_scroll_view_scrollbar() {
     let mut test = launch_test(virtual_scroll_view_scrollbar_app);
     test.animation_clock().disable();
     test.sync_and_update();
-    let scrollview = test
-        .find(|node, element| {
-            Rect::try_downcast(element)
-                .filter(|rect| rect.accessibility.builder.role() == AccessibilityRole::ScrollView)
-                .map(move |_| node)
-        })
-        .unwrap();
+    let scrollview = test.query(&find::role(AccessibilityRole::ScrollView)).get();
     let content = scrollview.children()[0].children()[0].children();
 
     assert_eq!(content.len(), 11);
@@ -263,13 +232,13 @@ pub fn virtual_scroll_view_scrollbar() {
     }
 
     // Simulate the user dragging the scrollbar
-    test.move_cursor((495., 20.));
+    test.move_cursor_to((495., 20.));
     test.sync_and_update();
-    test.press_cursor((495., 20.));
+    test.press_at((495., 20.));
     test.sync_and_update();
-    test.move_cursor((495., 320.));
+    test.move_cursor_to((495., 320.));
     test.sync_and_update();
-    test.release_cursor((495., 320.));
+    test.release_at((495., 320.));
     test.sync_and_update();
 
     let content = scrollview.children()[0].children()[0].children();
@@ -334,13 +303,7 @@ pub fn virtual_scroll_view_max_height() {
 
     let mut test = launch_test(virtual_scroll_view_max_height_app);
     test.sync_and_update();
-    let scrollview = test
-        .find(|node, element| {
-            Rect::try_downcast(element)
-                .filter(|rect| rect.accessibility.builder.role() == AccessibilityRole::ScrollView)
-                .map(move |_| node)
-        })
-        .unwrap();
+    let scrollview = test.query(&find::role(AccessibilityRole::ScrollView)).get();
 
     // Capped at 250 by max_height
     assert_eq!(scrollview.layout().area.height(), 250.);
@@ -358,7 +321,7 @@ pub fn virtual_scroll_view_max_height() {
         );
     }
 
-    test.scroll((5., 5.), (0., -300.));
+    test.scroll_at((5., 5.), (0., -300.));
 
     let content = scrollview.children()[0].children()[0].children();
     assert_eq!(content.len(), 6);
@@ -392,13 +355,7 @@ pub fn virtual_scroll_view_min_height() {
 
     let mut test = launch_test(virtual_scroll_view_min_height_app);
     test.sync_and_update();
-    let scrollview = test
-        .find(|node, element| {
-            Rect::try_downcast(element)
-                .filter(|rect| rect.accessibility.builder.role() == AccessibilityRole::ScrollView)
-                .map(move |_| node)
-        })
-        .unwrap();
+    let scrollview = test.query(&find::role(AccessibilityRole::ScrollView)).get();
 
     // Grown to 300 by min_height despite the 100 from the parent
     assert_eq!(scrollview.layout().area.height(), 300.);
@@ -435,13 +392,7 @@ pub fn virtual_scroll_view_max_height_window_percent() {
 
     let mut test = launch_test(app);
     test.sync_and_update();
-    let scrollview = test
-        .find(|node, element| {
-            Rect::try_downcast(element)
-                .filter(|rect| rect.accessibility.builder.role() == AccessibilityRole::ScrollView)
-                .map(move |_| node)
-        })
-        .unwrap();
+    let scrollview = test.query(&find::role(AccessibilityRole::ScrollView)).get();
 
     // Capped at half of the 500 window
     assert_eq!(scrollview.layout().area.height(), 250.);
@@ -451,7 +402,7 @@ pub fn virtual_scroll_view_max_height_window_percent() {
     assert!(content.len() * 100 >= 250);
 
     // Scroll to the end, last item must be reachable
-    test.scroll((5., 5.), (0., -10000.));
+    test.scroll_at((5., 5.), (0., -10000.));
     let content = scrollview.children()[0].children()[0].children();
     assert_eq!(
         Label::try_downcast(&*content[content.len() - 1].element())
@@ -504,11 +455,7 @@ pub fn virtual_scroll_view_controlled() {
     let mut test = launch_test(virtual_scroll_view_controlled_app);
     test.sync_and_update();
 
-    let scrollviews = test.find_many(|node, element| {
-        Rect::try_downcast(element)
-            .filter(|rect| rect.accessibility.builder.role() == AccessibilityRole::ScrollView)
-            .map(move |_| node)
-    });
+    let scrollviews = test.query(&find::role(AccessibilityRole::ScrollView)).all();
     let scrollview1 = &scrollviews[0];
     let scrollview2 = &scrollviews[1];
 
@@ -526,7 +473,7 @@ pub fn virtual_scroll_view_controlled() {
     );
 
     // Scroll the first view
-    test.scroll((100., 100.), (0., -300.));
+    test.scroll_at((100., 100.), (0., -300.));
 
     let content1 = scrollview1.children()[0].children()[0].children();
     let content2 = scrollview2.children()[0].children()[0].children();
@@ -543,7 +490,7 @@ pub fn virtual_scroll_view_controlled() {
     );
 
     // Scroll the second view
-    test.scroll((400., 100.), (0., -150.));
+    test.scroll_at((400., 100.), (0., -150.));
 
     let content1 = scrollview1.children()[0].children()[0].children();
     let content2 = scrollview2.children()[0].children()[0].children();
@@ -576,13 +523,7 @@ pub fn virtual_scroll_view_closure_item_size() {
 
     let mut test = launch_test(virtual_scroll_view_closure_app);
     test.sync_and_update();
-    let scrollview = test
-        .find(|node, element| {
-            Rect::try_downcast(element)
-                .filter(|rect| rect.accessibility.builder.role() == AccessibilityRole::ScrollView)
-                .map(move |_| node)
-        })
-        .unwrap();
+    let scrollview = test.query(&find::role(AccessibilityRole::ScrollView)).get();
     let content = scrollview.children()[0].children()[0].children();
 
     // Heights accumulate as 100, 150, 250, 300, 400, 450, 550, so the 7th item
@@ -595,7 +536,7 @@ pub fn virtual_scroll_view_closure_item_size() {
     }
 
     // Scrolling 300 pixels lands on index 4, since 100 + 50 + 100 + 50 = 300.
-    test.scroll((5., 5.), (0., -300.));
+    test.scroll_at((5., 5.), (0., -300.));
 
     let content = scrollview.children()[0].children()[0].children();
     assert_eq!(content.len(), 7);
@@ -622,13 +563,7 @@ pub fn virtual_scroll_view_closure_item_size_horizontal() {
 
     let mut test = launch_test(virtual_scroll_view_closure_horizontal_app);
     test.sync_and_update();
-    let scrollview = test
-        .find(|node, element| {
-            Rect::try_downcast(element)
-                .filter(|rect| rect.accessibility.builder.role() == AccessibilityRole::ScrollView)
-                .map(move |_| node)
-        })
-        .unwrap();
+    let scrollview = test.query(&find::role(AccessibilityRole::ScrollView)).get();
     let content = scrollview.children()[0].children()[0].children();
 
     // Widths accumulate as 120, 180, 300, 360, 480, 540, so 6 items cover the 500px viewport.
@@ -658,13 +593,7 @@ pub fn virtual_scroll_view_keyboard_navigation() {
     test.animation_clock().disable();
     test.sync_and_update();
 
-    let scrollview = test
-        .find(|node, element| {
-            Rect::try_downcast(element)
-                .filter(|rect| rect.accessibility.builder.role() == AccessibilityRole::ScrollView)
-                .map(move |_| node)
-        })
-        .unwrap();
+    let scrollview = test.query(&find::role(AccessibilityRole::ScrollView)).get();
     let content = scrollview.children()[0].children()[0].children();
 
     assert_eq!(content.len(), 11);
@@ -676,11 +605,11 @@ pub fn virtual_scroll_view_keyboard_navigation() {
     );
 
     // Focus the scrollview without changing its scroll position.
-    test.press_cursor((495., 20.));
+    test.press_at((495., 20.));
     test.sync_and_update();
-    test.move_cursor((495., 20.));
+    test.move_cursor_to((495., 20.));
     test.sync_and_update();
-    test.release_cursor((495., 20.));
+    test.release_at((495., 20.));
     test.sync_and_update();
 
     let content = scrollview.children()[0].children()[0].children();
@@ -763,13 +692,7 @@ pub fn virtual_scroll_view_keyboard_navigation_horizontal() {
     test.animation_clock().disable();
     test.sync_and_update();
 
-    let scrollview = test
-        .find(|node, element| {
-            Rect::try_downcast(element)
-                .filter(|rect| rect.accessibility.builder.role() == AccessibilityRole::ScrollView)
-                .map(move |_| node)
-        })
-        .unwrap();
+    let scrollview = test.query(&find::role(AccessibilityRole::ScrollView)).get();
     let content = scrollview.children()[0].children()[0].children();
 
     assert_eq!(content.len(), 11);
@@ -781,11 +704,11 @@ pub fn virtual_scroll_view_keyboard_navigation_horizontal() {
     );
 
     // Focus the scrollview without changing its scroll position.
-    test.press_cursor((20., 495.));
+    test.press_at((20., 495.));
     test.sync_and_update();
-    test.move_cursor((20., 495.));
+    test.move_cursor_to((20., 495.));
     test.sync_and_update();
-    test.release_cursor((20., 495.));
+    test.release_at((20., 495.));
     test.sync_and_update();
 
     let content = scrollview.children()[0].children()[0].children();

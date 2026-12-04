@@ -24,14 +24,13 @@ pub fn color_picker_sv_selects_correct_color() {
 
     // Open popup
     let preview = test
-        .find(|node, element| {
-            Rect::try_downcast(element)
-                .filter(|_| {
-                    (node.layout().area.size.width - 40.0).abs() < 1.0
-                        && (node.layout().area.size.height - 24.0).abs() < 1.0
-                })
-                .map(|_| node)
-        })
+        .query(&find::predicate("color field", |node, element| {
+            Rect::try_downcast(element).is_some() && {
+                (node.layout().area.size.width - 40.0).abs() < 1.0
+                    && (node.layout().area.size.height - 24.0).abs() < 1.0
+            }
+        }))
+        .first()
         .unwrap();
 
     let preview_area = preview.layout().area;
@@ -40,7 +39,7 @@ pub fn color_picker_sv_selects_correct_color() {
         preview_area.min_y() as f64 + (preview_area.size.height as f64) / 2.0,
     );
 
-    test.click_cursor(preview_center);
+    test.click_at(preview_center);
     test.sync_and_update();
 
     // Wait for popup to appear
@@ -49,26 +48,26 @@ pub fn color_picker_sv_selects_correct_color() {
 
     // Find popup and sv area
     let popup = test
-        .find(|node, element| {
-            Rect::try_downcast(element)
-                .filter(|_| (node.layout().area.size.width - 220.0).abs() < 5.0)
-                .map(|_| node)
-        })
+        .query(&find::predicate("color picker popup", |node, element| {
+            Rect::try_downcast(element).is_some() && {
+                (node.layout().area.size.width - 220.0).abs() < 5.0
+            }
+        }))
+        .first()
         .unwrap();
 
     let popup_area = popup.layout().area;
 
     let sv = test
-        .find(|node, element| {
-            Rect::try_downcast(element)
-                .filter(|_| {
-                    let a = node.layout().area;
-                    (a.size.height - 140.0).abs() < 10.0
-                        && a.min_x() >= popup_area.min_x()
-                        && a.min_y() >= popup_area.min_y()
-                })
-                .map(|_| node)
-        })
+        .query(&find::predicate("color field", |node, element| {
+            Rect::try_downcast(element).is_some() && {
+                let area = node.layout().area;
+                (area.size.height - 140.0).abs() < 10.0
+                    && area.min_x() >= popup_area.min_x()
+                    && area.min_y() >= popup_area.min_y()
+            }
+        }))
+        .first()
         .unwrap();
 
     let sv_area = sv.layout().area;
@@ -89,19 +88,15 @@ pub fn color_picker_sv_selects_correct_color() {
     let expected = Color::from_hsv(initial_h, sat, v);
 
     // Click and wait
-    test.click_cursor(sv_point);
+    test.click_at(sv_point);
     test.sync_and_update();
     test.poll_n(Duration::from_millis(5), 20);
     test.sync_and_update();
 
     // Read label
     let label_node = test
-        .find(|node, element| {
-            Label::try_downcast(element)
-                .filter(|l| l.text.starts_with("Color:"))
-                .map(|_| node)
-        })
-        .unwrap();
+        .query(&find::text_matching(|text| text.starts_with("Color:")))
+        .get();
 
     let label_text = Label::try_downcast(&*label_node.element())
         .unwrap()
@@ -153,14 +148,13 @@ pub fn color_picker_hue_changes_color() {
 
     // Open popup
     let preview = test
-        .find(|node, element| {
-            Rect::try_downcast(element)
-                .filter(|_| {
-                    (node.layout().area.size.width - 40.0).abs() < 1.0
-                        && (node.layout().area.size.height - 24.0).abs() < 1.0
-                })
-                .map(|_| node)
-        })
+        .query(&find::predicate("color field", |node, element| {
+            Rect::try_downcast(element).is_some() && {
+                (node.layout().area.size.width - 40.0).abs() < 1.0
+                    && (node.layout().area.size.height - 24.0).abs() < 1.0
+            }
+        }))
+        .first()
         .unwrap();
 
     let preview_area = preview.layout().area;
@@ -169,33 +163,33 @@ pub fn color_picker_hue_changes_color() {
         preview_area.min_y() as f64 + (preview_area.size.height as f64) / 2.0,
     );
 
-    test.click_cursor(preview_center);
+    test.click_at(preview_center);
     test.sync_and_update();
     test.poll_n(Duration::from_millis(5), 100);
     test.sync_and_update();
 
     // Find popup and hue bar
     let popup = test
-        .find(|node, element| {
-            Rect::try_downcast(element)
-                .filter(|_| (node.layout().area.size.width - 220.0).abs() < 5.0)
-                .map(|_| node)
-        })
+        .query(&find::predicate("color picker popup", |node, element| {
+            Rect::try_downcast(element).is_some() && {
+                (node.layout().area.size.width - 220.0).abs() < 5.0
+            }
+        }))
+        .first()
         .unwrap();
 
     let popup_area = popup.layout().area;
 
     let hue = test
-        .find(|node, element| {
-            Rect::try_downcast(element)
-                .filter(|_| {
-                    let a = node.layout().area;
-                    (a.size.height - 18.0).abs() < 5.0
-                        && a.min_x() >= popup_area.min_x()
-                        && a.min_y() >= popup_area.min_y()
-                })
-                .map(|_| node)
-        })
+        .query(&find::predicate("color picker control", |node, element| {
+            Rect::try_downcast(element).is_some() && {
+                let area = node.layout().area;
+                (area.size.height - 18.0).abs() < 5.0
+                    && area.min_x() >= popup_area.min_x()
+                    && area.min_y() >= popup_area.min_y()
+            }
+        }))
+        .first()
         .unwrap();
 
     let hue_area = hue.layout().area;
@@ -207,18 +201,14 @@ pub fn color_picker_hue_changes_color() {
     // Expected hue: ~180 deg
     let expected = Color::from_hsv(180.0, 1.0, 1.0);
 
-    test.click_cursor(hue_point);
+    test.click_at(hue_point);
     test.sync_and_update();
     test.poll_n(Duration::from_millis(5), 20);
     test.sync_and_update();
 
     let label_node = test
-        .find(|node, element| {
-            Label::try_downcast(element)
-                .filter(|l| l.text.starts_with("Color:"))
-                .map(|_| node)
-        })
-        .unwrap();
+        .query(&find::text_matching(|text| text.starts_with("Color:")))
+        .get();
 
     let label_text = Label::try_downcast(&*label_node.element())
         .unwrap()
@@ -269,14 +259,13 @@ pub fn color_picker_can_reach_pure_red() {
 
     // Open popup
     let preview = test
-        .find(|node, element| {
-            Rect::try_downcast(element)
-                .filter(|_| {
-                    (node.layout().area.size.width - 40.0).abs() < 1.0
-                        && (node.layout().area.size.height - 24.0).abs() < 1.0
-                })
-                .map(|_| node)
-        })
+        .query(&find::predicate("color field", |node, element| {
+            Rect::try_downcast(element).is_some() && {
+                (node.layout().area.size.width - 40.0).abs() < 1.0
+                    && (node.layout().area.size.height - 24.0).abs() < 1.0
+            }
+        }))
+        .first()
         .unwrap();
 
     let preview_area = preview.layout().area;
@@ -285,33 +274,33 @@ pub fn color_picker_can_reach_pure_red() {
         preview_area.min_y() as f64 + (preview_area.size.height as f64) / 2.0,
     );
 
-    test.click_cursor(preview_center);
+    test.click_at(preview_center);
     test.sync_and_update();
     test.poll_n(Duration::from_millis(5), 100);
     test.sync_and_update();
 
     // Find popup and sv area
     let popup = test
-        .find(|node, element| {
-            Rect::try_downcast(element)
-                .filter(|_| (node.layout().area.size.width - 220.0).abs() < 5.0)
-                .map(|_| node)
-        })
+        .query(&find::predicate("color picker popup", |node, element| {
+            Rect::try_downcast(element).is_some() && {
+                (node.layout().area.size.width - 220.0).abs() < 5.0
+            }
+        }))
+        .first()
         .unwrap();
 
     let popup_area = popup.layout().area;
 
     let sv = test
-        .find(|node, element| {
-            Rect::try_downcast(element)
-                .filter(|_| {
-                    let a = node.layout().area;
-                    (a.size.height - 140.0).abs() < 10.0
-                        && a.min_x() >= popup_area.min_x()
-                        && a.min_y() >= popup_area.min_y()
-                })
-                .map(|_| node)
-        })
+        .query(&find::predicate("color field", |node, element| {
+            Rect::try_downcast(element).is_some() && {
+                let area = node.layout().area;
+                (area.size.height - 140.0).abs() < 10.0
+                    && area.min_x() >= popup_area.min_x()
+                    && area.min_y() >= popup_area.min_y()
+            }
+        }))
+        .first()
         .unwrap();
 
     let sv_area = sv.layout().area;
@@ -322,19 +311,15 @@ pub fn color_picker_can_reach_pure_red() {
         sv_area.min_y() as f64,
     );
 
-    test.click_cursor(sv_point);
+    test.click_at(sv_point);
     test.sync_and_update();
     test.poll_n(Duration::from_millis(5), 20);
     test.sync_and_update();
 
     // Read label
     let label_node = test
-        .find(|node, element| {
-            Label::try_downcast(element)
-                .filter(|l| l.text.starts_with("Color:"))
-                .map(|_| node)
-        })
-        .unwrap();
+        .query(&find::text_matching(|text| text.starts_with("Color:")))
+        .get();
 
     let label_text = Label::try_downcast(&*label_node.element())
         .unwrap()
@@ -390,19 +375,18 @@ pub fn color_picker_popup_stays_in_window_when_picker_moves() {
 
     // Open the popup while the picker sits at the left edge
     let preview = test
-        .find(|node, element| {
-            Rect::try_downcast(element)
-                .filter(|_| {
-                    let area = node.layout().area;
-                    (area.size.width - 40.0).abs() < 1.0 && (area.size.height - 24.0).abs() < 1.0
-                })
-                .map(|_| node)
-        })
+        .query(&find::predicate("color field", |node, element| {
+            Rect::try_downcast(element).is_some() && {
+                let area = node.layout().area;
+                (area.size.width - 40.0).abs() < 1.0 && (area.size.height - 24.0).abs() < 1.0
+            }
+        }))
+        .first()
         .unwrap()
         .layout()
         .area;
 
-    test.click_cursor((
+    test.click_at((
         preview.min_x() as f64 + preview.size.width as f64 / 2.0,
         preview.min_y() as f64 + preview.size.height as f64 / 2.0,
     ));
@@ -417,11 +401,12 @@ pub fn color_picker_popup_stays_in_window_when_picker_moves() {
     test.sync_and_update();
 
     let popup = test
-        .find(|node, element| {
-            Rect::try_downcast(element)
-                .filter(|_| (node.layout().area.size.width - 220.0).abs() < 5.0)
-                .map(|_| node)
-        })
+        .query(&find::predicate("color picker popup", |node, element| {
+            Rect::try_downcast(element).is_some() && {
+                (node.layout().area.size.width - 220.0).abs() < 5.0
+            }
+        }))
+        .first()
         .unwrap()
         .layout()
         .area;

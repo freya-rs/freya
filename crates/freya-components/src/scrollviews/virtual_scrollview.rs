@@ -28,6 +28,7 @@ use crate::scrollviews::{
         get_scrollbar_pos_and_size,
         handle_key_event,
         is_scrollbar_visible,
+        wheel_movement,
     },
     touch_drag::use_touch_drag,
     use_scroll_controller,
@@ -553,16 +554,8 @@ impl<D: PartialEq + 'static, B: Fn(VirtualItem, &D) -> Element + 'static> Compon
         };
 
         let on_wheel = move |e: Event<WheelEventData>| {
-            // Only invert direction on deviced-sourced wheel events
-            let invert_direction = e.delta.is_device()
-                && (*pressing_shift.read() || invert_scroll_wheel)
-                && (!*pressing_shift.read() || !invert_scroll_wheel);
-
-            let (x_movement, y_movement) = if invert_direction {
-                (e.delta_y, e.delta_x)
-            } else {
-                (e.delta_x, e.delta_y)
-            };
+            let (x_movement, y_movement) =
+                wheel_movement(e.data(), *pressing_shift.read(), invert_scroll_wheel);
 
             // TODO(marc2332): Enable and test touchpad smooth scrolling in mac and windows
             let scroll_gesture =

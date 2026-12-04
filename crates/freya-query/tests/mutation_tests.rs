@@ -4,6 +4,7 @@ use std::{
 };
 
 use freya::prelude::Size;
+use freya_core::elements::label::LabelElement;
 use freya_query::prelude::*;
 use freya_testing::prelude::*;
 
@@ -69,7 +70,8 @@ fn mutation_basic() {
     test.sync_and_update();
 
     let label = test
-        .find(|node, element| Label::try_downcast(element).map(|_| node))
+        .query(&find::element_type::<LabelElement>())
+        .first()
         .unwrap();
 
     let initial_text = &Label::try_downcast(&*label.element()).unwrap().text;
@@ -85,7 +87,8 @@ fn mutation_basic() {
     );
 
     let label = test
-        .find(|node, element| Label::try_downcast(element).map(|_| node))
+        .query(&find::element_type::<LabelElement>())
+        .first()
         .unwrap();
 
     assert!(
@@ -163,7 +166,7 @@ fn mutation_reactive_context_reruns_on_identity_change() {
     assert_eq!(&*observed.peek(), &[true]);
 
     // Changing the identity re-runs the mutation with user `1`, which fails.
-    test.click_cursor((100.0, 100.0));
+    test.click_at((100.0, 100.0));
     test.poll(
         std::time::Duration::from_millis(10),
         std::time::Duration::from_millis(200),

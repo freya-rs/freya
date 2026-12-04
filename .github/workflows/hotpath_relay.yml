@@ -18,28 +18,47 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - benchmark: dev_perf
-            artifact: hotpath-dev
-            report: dev_perf.json
-          - benchmark: core
-            artifact: hotpath-core
-            report: core.json
-          - benchmark: painting
-            artifact: hotpath-painting
-            report: painting.json
-          - benchmark: torin
-            artifact: hotpath-torin
-            report: torin.json
-          - benchmark: torin-criterion-binary-12
-            artifact: hotpath-torin-criterion-binary-12
-            report: torin-criterion-binary-12.json
-          - benchmark: torin-criterion-wide-5-cached
-            artifact: hotpath-torin-criterion-wide-5-cached
-            report: torin-criterion-wide-5-cached.json
-          - benchmark: torin-criterion-aligned-8
-            artifact: hotpath-torin-criterion-aligned-8
-            report: torin-criterion-aligned-8.json
+        benchmark:
+          - build_rows_1000
+          - mount_flat_rows_1000
+          - mount_nested_rows_1000
+          - mount_grid_100x100
+          - rebuild_unchanged_1000
+          - rotate_keys_1000
+          - swap_tail_keys_1000
+          - swap_tail_keys_10000
+          - hit_test_grid
+          - dispatch_global_listeners
+          - a11y_full_build
+          - a11y_toggle_rows
+          - paint_small_ui
+          - paint_medium_ui
+          - paint_large_switch_grid
+          - paint_images
+          - paint_medium_text
+          - paint_large_text
+          - editor_type
+          - scroll_regular
+          - scroll_virtual
+          - animation_tick
+          - clear_rows_3000
+          - restore_rows_3000
+          - restore_rows_new_parent_3000
+          - dashboard_search_toggle
+          - torin-criterion-flat-1000
+          - torin-criterion-flat-10000
+          - torin-criterion-flat-100000
+          - torin-criterion-binary-12
+          - torin-criterion-binary-14
+          - torin-criterion-binary-17
+          - torin-criterion-wide-5
+          - torin-criterion-wide-5-cached
+          - torin-criterion-wide-7
+          - torin-criterion-wide-7-cached
+          - torin-criterion-aligned-8
+          - torin-criterion-distant-branches-1
+          - torin-criterion-distant-branches-2
+          - torin-criterion-distant-branches-8
     permissions:
       actions: read
       id-token: write
@@ -51,5 +70,5 @@ jobs:
       - uses: hotpath-rs/hotpath-relay@v1.0.0
         with:
           benchmark: ${{ matrix.benchmark }}
-          artifact_name: ${{ matrix.artifact }}
-          report_file: ${{ matrix.report }}
+          artifact_name: hotpath-${{ matrix.benchmark }}
+          report_file: ${{ matrix.benchmark }}.json

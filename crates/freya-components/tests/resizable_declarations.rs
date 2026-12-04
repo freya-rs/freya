@@ -1,4 +1,5 @@
 use freya::prelude::*;
+use freya_core::elements::label::LabelElement;
 use freya_testing::prelude::*;
 
 #[derive(PartialEq)]
@@ -96,7 +97,8 @@ fn sizes(controller: State<ResizableContext>) -> Vec<f32> {
 }
 
 fn snapshot(test: &TestingRunner) -> Vec<(String, f32)> {
-    test.find_many(|node, element| Label::try_downcast(element).map(|_| node))
+    test.query(&find::element_type::<LabelElement>())
+        .all()
         .iter()
         .map(|node| {
             (
@@ -114,7 +116,7 @@ fn snapshot(test: &TestingRunner) -> Vec<(String, f32)> {
 fn keyed_moves_preserve_sizes_and_child_state() {
     let (mut test, mut configuration, mut controller) = launch(panels(&["A", "B"]));
     test.sync_and_update();
-    test.click_cursor((50., 50.));
+    test.click_at((50., 50.));
     assert!(controller.write().apply_resize(1, 30., 500.));
     test.sync_and_update();
     assert_eq!(
@@ -130,9 +132,9 @@ fn keyed_moves_preserve_sizes_and_child_state() {
     );
     assert_eq!(sizes(controller), vec![120., 180.]);
 
-    test.press_cursor((122., 50.));
-    test.move_cursor((142., 50.));
-    test.release_cursor((142., 50.));
+    test.press_at((122., 50.));
+    test.move_cursor_to((142., 50.));
+    test.release_at((142., 50.));
     let panels = snapshot(&test);
     assert!(panels[0].1 > 120.);
     assert!(panels[1].1 < 180.);
@@ -143,7 +145,7 @@ fn keyed_moves_preserve_sizes_and_child_state() {
 fn hide_show_uses_declaration_order_and_resets_removed_panels() {
     let (mut test, mut configuration, mut controller) = launch(panels(&["A", "B"]));
     test.sync_and_update();
-    test.click_cursor((50., 50.));
+    test.click_at((50., 50.));
     controller.write().apply_resize(1, 30., 500.);
     test.sync_and_update();
 
@@ -158,9 +160,9 @@ fn hide_show_uses_declaration_order_and_resets_removed_panels() {
         vec![("A:0".into(), 150.), ("B:0".into(), 120.)]
     );
 
-    test.press_cursor((152., 50.));
-    test.move_cursor((172., 50.));
-    test.release_cursor((172., 50.));
+    test.press_at((152., 50.));
+    test.move_cursor_to((172., 50.));
+    test.release_at((172., 50.));
     let panels = snapshot(&test);
     assert!(panels[0].1 > 150.);
     assert!(panels[1].1 < 120.);
@@ -170,7 +172,7 @@ fn hide_show_uses_declaration_order_and_resets_removed_panels() {
 fn middle_insertion_and_removal_preserve_surviving_panels() {
     let (mut test, mut configuration, mut controller) = launch(panels(&["A", "C"]));
     test.sync_and_update();
-    test.click_cursor((200., 50.));
+    test.click_at((200., 50.));
     controller.write().apply_resize(1, 20., 500.);
     test.sync_and_update();
 
@@ -203,15 +205,15 @@ fn structural_changes_cancel_an_active_drag() {
     ] {
         let (mut test, mut configuration, controller) = launch(panels(&["A", "B"]));
         test.sync_and_update();
-        test.press_cursor((152., 50.));
+        test.press_at((152., 50.));
 
         configuration.set(Configuration {
             panels: panels(&names),
             direction,
         });
         test.sync_and_update();
-        test.move_cursor((200., 200.));
-        test.release_cursor((200., 200.));
+        test.move_cursor_to((200., 200.));
+        test.release_at((200., 200.));
         assert_eq!(sizes(controller), vec![150.; names.len()]);
     }
 }
@@ -220,15 +222,15 @@ fn structural_changes_cancel_an_active_drag() {
 fn only_the_active_divider_resizes_until_pointer_up() {
     let (mut test, _, controller) = launch(panels(&["A", "B", "C"]));
     test.sync_and_update();
-    test.press_cursor((152., 50.));
-    test.move_cursor((172., 50.));
+    test.press_at((152., 50.));
+    test.move_cursor_to((172., 50.));
     let resized = sizes(controller);
     assert!(resized[0] > 150.);
     assert!(resized[1] < 150.);
     assert_eq!(resized[2], 150.);
 
-    test.release_cursor((172., 50.));
-    test.move_cursor((200., 50.));
+    test.release_at((172., 50.));
+    test.move_cursor_to((200., 50.));
     assert_eq!(sizes(controller), resized);
 }
 
@@ -339,9 +341,9 @@ fn three_panel_dividers_resize_their_neighbors_in_both_directions() {
     ] {
         let (mut test, _, controller) = launch(panels(&["A", "B", "C"]));
         test.sync_and_update();
-        test.press_cursor((divider, 50.));
-        test.move_cursor((divider + distance, 50.));
-        test.release_cursor((divider + distance, 50.));
+        test.press_at((divider, 50.));
+        test.move_cursor_to((divider + distance, 50.));
+        test.release_at((divider + distance, 50.));
         test.sync_and_update();
 
         for (actual, expected) in sizes(controller).iter().zip(&expected) {

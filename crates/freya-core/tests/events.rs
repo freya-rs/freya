@@ -146,8 +146,8 @@ fn preventing_capture_pointer_up_preserves_other_capture_handlers() {
         1.,
     );
     test.sync_and_update();
-    test.press_touch((15., 15.));
-    test.release_touch((15., 15.));
+    test.press_touch_at((15., 15.));
+    test.release_touch_at((15., 15.));
 
     let mut recorded = events.peek().clone();
     recorded.sort_unstable();
@@ -318,7 +318,7 @@ fn stacked_event_handlers() {
         1.,
     );
     test.sync_and_update();
-    test.click_cursor((15., 15.));
+    test.click_at((15., 15.));
     assert_eq!(&*calls.peek(), &["first", "second", "press"]);
 }
 
@@ -343,7 +343,7 @@ fn stacked_handler_clone_does_not_change_original() {
         1.,
     );
     test.sync_and_update();
-    test.click_cursor((15., 15.));
+    test.click_at((15., 15.));
     assert_eq!(&*calls.peek(), &["original", "stacked"]);
 }
 
@@ -371,7 +371,7 @@ fn stacked_handlers_share_default_prevention() {
         1.,
     );
     test.sync_and_update();
-    test.click_cursor((15., 15.));
+    test.click_at((15., 15.));
     assert_eq!(&*calls.peek(), &["stacked"]);
 }
 
@@ -416,8 +416,8 @@ fn stop_stack_skips_remaining_handlers_but_preserves_bubbling() {
         1.,
     );
     test.sync_and_update();
-    test.click_cursor((15., 15.));
-    test.click_cursor((15., 15.));
+    test.click_at((15., 15.));
+    test.click_at((15., 15.));
     assert_eq!(
         &*calls.peek(),
         &[
@@ -465,23 +465,23 @@ fn pointer_enter_leave_at_large_coordinates() {
     );
     test.sync_and_update();
 
-    test.move_cursor((10., 10.));
+    test.move_cursor_to((10., 10.));
     test.sync_and_update();
     assert_eq!(*state.peek(), 0);
 
-    test.move_cursor((50., 3050.));
+    test.move_cursor_to((50., 3050.));
     test.sync_and_update();
     assert_eq!(*state.peek(), 1);
 
-    test.move_cursor((60., 3060.));
+    test.move_cursor_to((60., 3060.));
     test.sync_and_update();
     assert_eq!(*state.peek(), 1);
 
-    test.move_cursor((10., 10.));
+    test.move_cursor_to((10., 10.));
     test.sync_and_update();
     assert_eq!(*state.peek(), 11);
 
-    test.move_cursor((5_000., 3150.));
+    test.move_cursor_to((5_000., 3150.));
     test.sync_and_update();
     assert_eq!(*state.peek(), 111);
 }
@@ -522,27 +522,27 @@ fn large_coordinate_hover_does_not_trigger_other_elements() {
     );
     test.sync_and_update();
 
-    test.move_cursor((200., 200.));
+    test.move_cursor_to((200., 200.));
     test.sync_and_update();
     assert_eq!(*counters.0.peek(), (0, 0));
 
-    test.move_cursor((50., 50.));
+    test.move_cursor_to((50., 50.));
     test.sync_and_update();
     assert_eq!(*counters.0.peek(), (1, 0));
 
-    test.move_cursor((200., 200.));
+    test.move_cursor_to((200., 200.));
     test.sync_and_update();
     assert_eq!(*counters.0.peek(), (11, 0));
 
-    test.move_cursor((50., 3050.));
+    test.move_cursor_to((50., 3050.));
     test.sync_and_update();
     assert_eq!(*counters.0.peek(), (11, 1));
 
-    test.move_cursor((60., 3060.));
+    test.move_cursor_to((60., 3060.));
     test.sync_and_update();
     assert_eq!(*counters.0.peek(), (11, 1));
 
-    test.move_cursor((200., 200.));
+    test.move_cursor_to((200., 200.));
     test.sync_and_update();
     assert_eq!(*counters.0.peek(), (11, 11));
 }
@@ -584,11 +584,11 @@ fn text_blocks_events_to_lower_layers() {
     test.sync_and_update();
 
     // Clicking over the text only reaches the button, not the rect behind it
-    test.click_cursor((5., 5.));
+    test.click_at((5., 5.));
     assert_eq!(*counters.0.peek(), (1, 0));
 
     // Clicking away from the button reaches the rect behind it
-    test.click_cursor((200., 200.));
+    test.click_at((200., 200.));
     assert_eq!(*counters.0.peek(), (1, 1));
 }
 
@@ -680,7 +680,7 @@ fn check_pointer_leave_without_exit(with_move: bool, with_enter: bool) {
     test.sync_and_update();
 
     for index in 0..8 {
-        test.move_cursor((100. + index as f64 * 15., 100.));
+        test.move_cursor_to((100. + index as f64 * 15., 100.));
         test.sync_and_update();
     }
 
@@ -709,7 +709,7 @@ fn check_pointer_leave_without_exit(with_move: bool, with_enter: bool) {
 
     let mut expected_events = events.peek().clone();
     expected_events.push("leave");
-    test.move_cursor((10., 10.));
+    test.move_cursor_to((10., 10.));
     test.sync_and_update();
     assert_eq!(*events.peek(), expected_events);
 }
@@ -758,7 +758,7 @@ fn cursor_visibility_property() {
         1.,
     );
     test.sync_and_update();
-    test.move_cursor((25., 25.));
+    test.move_cursor_to((25., 25.));
     test.sync_and_update();
     assert!(!test.cursor_visible());
     assert_eq!(test.cursor_icon(), CursorIcon::Pointer);
@@ -772,12 +772,12 @@ fn cursor_visibility_property() {
     test.sync_and_update();
     assert!(!test.cursor_visible());
 
-    test.move_cursor((150., 150.));
+    test.move_cursor_to((150., 150.));
     test.sync_and_update();
     assert!(test.cursor_visible());
     assert_eq!(test.cursor_icon(), CursorIcon::Default);
 
-    test.move_cursor((25., 25.));
+    test.move_cursor_to((25., 25.));
     test.sync_and_update();
     assert!(!test.cursor_visible());
 
@@ -816,17 +816,17 @@ fn cursor_property() {
     test.sync_and_update();
 
     // The inner child cursor wins over its parent's
-    test.move_cursor((25., 25.));
+    test.move_cursor_to((25., 25.));
     test.sync_and_update();
     assert_eq!(test.cursor_icon(), CursorIcon::Grab);
 
     // Outside the inner child the parent cursor applies
-    test.move_cursor((75., 75.));
+    test.move_cursor_to((75., 75.));
     test.sync_and_update();
     assert_eq!(test.cursor_icon(), CursorIcon::Text);
 
     // No hovered node defines a cursor
-    test.move_cursor((50., 150.));
+    test.move_cursor_to((50., 150.));
     test.sync_and_update();
     assert_eq!(test.cursor_icon(), CursorIcon::default());
 }

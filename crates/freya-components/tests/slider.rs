@@ -19,12 +19,8 @@ pub fn slider_mouse_drag_horizontal() {
     test.sync_and_update();
 
     let label = test
-        .find(|node, element| {
-            Label::try_downcast(element)
-                .filter(|l| l.text.starts_with("Value:"))
-                .map(|_| node)
-        })
-        .unwrap();
+        .query(&find::text_matching(|text| text.starts_with("Value:")))
+        .get();
 
     assert_eq!(
         Label::try_downcast(&*label.element()).unwrap().text,
@@ -32,16 +28,12 @@ pub fn slider_mouse_drag_horizontal() {
     );
 
     // Click at the middle of the slider (should be around 50%)
-    test.click_cursor((105.0, 30.0));
+    test.click_at((105.0, 30.0));
     test.sync_and_update();
 
     let label = test
-        .find(|node, element| {
-            Label::try_downcast(element)
-                .filter(|l| l.text.starts_with("Value:"))
-                .map(|_| node)
-        })
-        .unwrap();
+        .query(&find::text_matching(|text| text.starts_with("Value:")))
+        .get();
 
     let value_text = Label::try_downcast(&*label.element()).unwrap().text;
     let value: f64 = value_text.replace("Value: ", "").parse().unwrap();
@@ -50,22 +42,18 @@ pub fn slider_mouse_drag_horizontal() {
     assert!((40..60).contains(&(value as i32)));
 
     // Drag to the right
-    test.move_cursor((150.0, 30.0));
+    test.move_cursor_to((150.0, 30.0));
     test.sync_and_update();
-    test.press_cursor((150.0, 30.0));
+    test.press_at((150.0, 30.0));
     test.sync_and_update();
-    test.move_cursor((175.0, 30.0));
+    test.move_cursor_to((175.0, 30.0));
     test.sync_and_update();
-    test.release_cursor((175.0, 30.0));
+    test.release_at((175.0, 30.0));
     test.sync_and_update();
 
     let label = test
-        .find(|node, element| {
-            Label::try_downcast(element)
-                .filter(|l| l.text.starts_with("Value:"))
-                .map(|_| node)
-        })
-        .unwrap();
+        .query(&find::text_matching(|text| text.starts_with("Value:")))
+        .get();
 
     let value_text = Label::try_downcast(&*label.element()).unwrap().text;
     let value: f64 = value_text.replace("Value: ", "").parse().unwrap();
@@ -92,7 +80,7 @@ pub fn slider_keyboard_horizontal() {
     test.sync_and_update();
 
     // Focus the slider by clicking on it
-    test.click_cursor((100.0, 30.0));
+    test.click_at((100.0, 30.0));
 
     // Press ArrowRight to increase value
     for _ in 0..5 {
@@ -100,12 +88,8 @@ pub fn slider_keyboard_horizontal() {
     }
 
     let label = test
-        .find(|node, element| {
-            Label::try_downcast(element)
-                .filter(|l| l.text.starts_with("Value:"))
-                .map(|_| node)
-        })
-        .unwrap();
+        .query(&find::text_matching(|text| text.starts_with("Value:")))
+        .get();
 
     let value_text = Label::try_downcast(&*label.element()).unwrap().text;
     let value: f64 = value_text.replace("Value: ", "").parse().unwrap();
@@ -119,12 +103,8 @@ pub fn slider_keyboard_horizontal() {
     }
 
     let label = test
-        .find(|node, element| {
-            Label::try_downcast(element)
-                .filter(|l| l.text.starts_with("Value:"))
-                .map(|_| node)
-        })
-        .unwrap();
+        .query(&find::text_matching(|text| text.starts_with("Value:")))
+        .get();
 
     let value_text = Label::try_downcast(&*label.element()).unwrap().text;
     let value: f64 = value_text.replace("Value: ", "").parse().unwrap();
@@ -153,15 +133,11 @@ pub fn slider_vertical() {
 
     // Click at the middle of the vertical slider
     // For vertical, coordinates are inverted (top = 100%, bottom = 0%)
-    test.click_cursor((20.0, 105.0));
+    test.click_at((20.0, 105.0));
 
     let label = test
-        .find(|node, element| {
-            Label::try_downcast(element)
-                .filter(|l| l.text.starts_with("Value:"))
-                .map(|_| node)
-        })
-        .unwrap();
+        .query(&find::text_matching(|text| text.starts_with("Value:")))
+        .get();
 
     let value_text = Label::try_downcast(&*label.element()).unwrap().text;
     let value: f64 = value_text.replace("Value: ", "").parse().unwrap();
@@ -189,7 +165,7 @@ pub fn slider_keyboard_vertical() {
     test.sync_and_update();
 
     // Focus the slider by clicking on it
-    test.click_cursor((20.0, 105.0));
+    test.click_at((20.0, 105.0));
 
     // Press ArrowUp to increase value (vertical slider)
     for _ in 0..5 {
@@ -197,12 +173,8 @@ pub fn slider_keyboard_vertical() {
     }
 
     let label = test
-        .find(|node, element| {
-            Label::try_downcast(element)
-                .filter(|l| l.text.starts_with("Value:"))
-                .map(|_| node)
-        })
-        .unwrap();
+        .query(&find::text_matching(|text| text.starts_with("Value:")))
+        .get();
 
     let value_text = Label::try_downcast(&*label.element()).unwrap().text;
     let value: f64 = value_text.replace("Value: ", "").parse().unwrap();
@@ -216,12 +188,8 @@ pub fn slider_keyboard_vertical() {
     }
 
     let label = test
-        .find(|node, element| {
-            Label::try_downcast(element)
-                .filter(|l| l.text.starts_with("Value:"))
-                .map(|_| node)
-        })
-        .unwrap();
+        .query(&find::text_matching(|text| text.starts_with("Value:")))
+        .get();
 
     let value_text = Label::try_downcast(&*label.element()).unwrap().text;
     let value: f64 = value_text.replace("Value: ", "").parse().unwrap();
@@ -248,15 +216,11 @@ pub fn slider_wheel() {
     test.sync_and_update();
 
     // Scroll up far past the maximum to test upper clamping
-    test.scroll((100.0, 30.0), (0.0, 5300.0));
+    test.scroll_at((100.0, 30.0), (0.0, 5300.0));
 
     let label = test
-        .find(|node, element| {
-            Label::try_downcast(element)
-                .filter(|l| l.text.starts_with("Value:"))
-                .map(|_| node)
-        })
-        .unwrap();
+        .query(&find::text_matching(|text| text.starts_with("Value:")))
+        .get();
 
     let value_text = Label::try_downcast(&*label.element()).unwrap().text;
     let value: f64 = value_text.replace("Value: ", "").parse().unwrap();
@@ -264,15 +228,11 @@ pub fn slider_wheel() {
     assert_eq!(value, 100.0);
 
     // Scroll down far past the minimum to test lower clamping
-    test.scroll((100.0, 30.0), (0.0, -5300.0));
+    test.scroll_at((100.0, 30.0), (0.0, -5300.0));
 
     let label = test
-        .find(|node, element| {
-            Label::try_downcast(element)
-                .filter(|l| l.text.starts_with("Value:"))
-                .map(|_| node)
-        })
-        .unwrap();
+        .query(&find::text_matching(|text| text.starts_with("Value:")))
+        .get();
 
     let value_text = Label::try_downcast(&*label.element()).unwrap().text;
     let value: f64 = value_text.replace("Value: ", "").parse().unwrap();
@@ -299,15 +259,11 @@ pub fn slider_scroll_disabled() {
     test.sync_and_update();
 
     // Try to scroll over the slider
-    test.scroll((100.0, 30.0), (0.0, 300.0));
+    test.scroll_at((100.0, 30.0), (0.0, 300.0));
 
     let label = test
-        .find(|node, element| {
-            Label::try_downcast(element)
-                .filter(|l| l.text.starts_with("Value:"))
-                .map(|_| node)
-        })
-        .unwrap();
+        .query(&find::text_matching(|text| text.starts_with("Value:")))
+        .get();
 
     let value_text = Label::try_downcast(&*label.element()).unwrap().text;
     let value: f64 = value_text.replace("Value: ", "").parse().unwrap();
@@ -336,17 +292,13 @@ pub fn slider_step() {
 
     let read_value = |test: &mut TestingRunner| -> f64 {
         let label = test
-            .find(|node, element| {
-                Label::try_downcast(element)
-                    .filter(|l| l.text.starts_with("Value:"))
-                    .map(|_| node)
-            })
-            .unwrap();
+            .query(&find::text_matching(|text| text.starts_with("Value:")))
+            .get();
         let value_text = Label::try_downcast(&*label.element()).unwrap().text;
         value_text.replace("Value: ", "").parse().unwrap()
     };
 
-    test.click_cursor((105.0, 30.0));
+    test.click_at((105.0, 30.0));
     test.sync_and_update();
     assert_eq!(read_value(&mut test), 50.0);
 
@@ -355,9 +307,9 @@ pub fn slider_step() {
     test.press_key(Key::Named(NamedKey::ArrowLeft));
     assert_eq!(read_value(&mut test), 50.0);
 
-    test.scroll((100.0, 30.0), (0.0, 5.0));
+    test.scroll_at((100.0, 30.0), (0.0, 5.0));
     assert_eq!(read_value(&mut test), 60.0);
-    test.scroll((100.0, 30.0), (0.0, -5.0));
+    test.scroll_at((100.0, 30.0), (0.0, -5.0));
     assert_eq!(read_value(&mut test), 50.0);
 }
 
@@ -380,15 +332,11 @@ pub fn slider_disabled() {
     test.sync_and_update();
 
     // Try to click the slider
-    test.click_cursor((150.0, 30.0));
+    test.click_at((150.0, 30.0));
 
     let label = test
-        .find(|node, element| {
-            Label::try_downcast(element)
-                .filter(|l| l.text.starts_with("Value:"))
-                .map(|_| node)
-        })
-        .unwrap();
+        .query(&find::text_matching(|text| text.starts_with("Value:")))
+        .get();
 
     let value_text = Label::try_downcast(&*label.element()).unwrap().text;
     let value: f64 = value_text.replace("Value: ", "").parse().unwrap();
@@ -400,12 +348,8 @@ pub fn slider_disabled() {
     test.press_key(Key::Named(NamedKey::ArrowRight));
 
     let label = test
-        .find(|node, element| {
-            Label::try_downcast(element)
-                .filter(|l| l.text.starts_with("Value:"))
-                .map(|_| node)
-        })
-        .unwrap();
+        .query(&find::text_matching(|text| text.starts_with("Value:")))
+        .get();
 
     let value_text = Label::try_downcast(&*label.element()).unwrap().text;
     let value: f64 = value_text.replace("Value: ", "").parse().unwrap();
