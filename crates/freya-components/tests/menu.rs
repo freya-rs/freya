@@ -148,51 +148,23 @@ pub fn menu_with_submenu() {
     let mut test = launch_test(menu_app);
     test.sync_and_update();
 
-    // Initially, submenu items should not be visible
-    let labels = test.query(&find::element_type::<LabelElement>()).all();
+    let pdf = find::text("PDF");
+    let png = find::text("PNG");
+    for item in ["Open", "Export", "Close"] {
+        assert!(test.query(&find::text(item)).first().is_some(), "{item}");
+    }
+    assert!(test.query(&pdf).first().is_none());
+    assert!(test.query(&png).first().is_none());
 
-    let label_texts: Vec<String> = labels
-        .iter()
-        .map(|l| Label::try_downcast(&*l.element()).unwrap().text.to_string())
-        .collect();
-
-    assert!(label_texts.contains(&"Open".to_string()));
-    assert!(label_texts.contains(&"Export".to_string()));
-    assert!(label_texts.contains(&"Close".to_string()));
-
-    // PDF and PNG should not be visible initially
-    assert!(!label_texts.contains(&"PDF".to_string()));
-    assert!(!label_texts.contains(&"PNG".to_string()));
-
-    // Hover over the "Export" submenu to open it
     test.move_cursor_to((50.0, 50.0));
     test.sync_and_update();
+    assert!(test.query(&pdf).first().is_some());
+    assert!(test.query(&png).first().is_some());
 
-    // Now submenu items should be visible
-    let labels = test.query(&find::element_type::<LabelElement>()).all();
-
-    let label_texts: Vec<String> = labels
-        .iter()
-        .map(|l| Label::try_downcast(&*l.element()).unwrap().text.to_string())
-        .collect();
-
-    assert!(label_texts.contains(&"PDF".to_string()));
-    assert!(label_texts.contains(&"PNG".to_string()));
-
-    // Move mouse away from submenu
     test.move_cursor_to((50.0, 20.0));
     test.sync_and_update();
-
-    // Submenu items should disappear
-    let labels = test.query(&find::element_type::<LabelElement>()).all();
-
-    let label_texts: Vec<String> = labels
-        .iter()
-        .map(|l| Label::try_downcast(&*l.element()).unwrap().text.to_string())
-        .collect();
-
-    assert!(!label_texts.contains(&"PDF".to_string()));
-    assert!(!label_texts.contains(&"PNG".to_string()));
+    assert!(test.query(&pdf).first().is_none());
+    assert!(test.query(&png).first().is_none());
 }
 
 #[test]
@@ -221,79 +193,37 @@ pub fn menu_nested_submenus() {
     let mut test = launch_test(menu_app);
     test.sync_and_update();
 
-    // Initially, only "Options" should be visible
-    let labels = test.query(&find::element_type::<LabelElement>()).all();
+    let option_one = find::text("Option 1");
+    let option_two = find::text("Option 2");
+    let option_three = find::text("Option 3");
+    let more_options = find::text("More Options");
 
-    let label_texts: Vec<String> = labels
-        .iter()
-        .map(|l| Label::try_downcast(&*l.element()).unwrap().text.to_string())
-        .collect();
+    assert!(test.query(&find::text("Options")).first().is_some());
+    assert!(test.query(&option_one).first().is_none());
+    assert!(test.query(&more_options).first().is_none());
 
-    assert!(label_texts.contains(&"Options".to_string()));
-    assert!(!label_texts.contains(&"Option 1".to_string()));
-    assert!(!label_texts.contains(&"More Options".to_string()));
-
-    // Hover over "Options" to reveal first submenu
     test.move_cursor_to((15.0, 15.0));
     test.sync_and_update();
+    assert!(test.query(&option_one).first().is_some());
+    assert!(test.query(&more_options).first().is_some());
+    assert!(test.query(&option_two).first().is_none());
+    assert!(test.query(&option_three).first().is_none());
 
-    let labels = test.query(&find::element_type::<LabelElement>()).all();
-
-    let label_texts: Vec<String> = labels
-        .iter()
-        .map(|l| Label::try_downcast(&*l.element()).unwrap().text.to_string())
-        .collect();
-
-    assert!(label_texts.contains(&"Option 1".to_string()));
-    assert!(label_texts.contains(&"More Options".to_string()));
-    assert!(!label_texts.contains(&"Option 2".to_string()));
-    assert!(!label_texts.contains(&"Option 3".to_string()));
-
-    // Hover over "More Options" to reveal nested submenu
     test.move_cursor_to((150.0, 60.0));
     test.sync_and_update();
+    assert!(test.query(&option_two).first().is_some());
+    assert!(test.query(&option_three).first().is_some());
 
-    let labels = test.query(&find::element_type::<LabelElement>()).all();
-
-    let label_texts: Vec<String> = labels
-        .iter()
-        .map(|l| Label::try_downcast(&*l.element()).unwrap().text.to_string())
-        .collect();
-
-    assert!(label_texts.contains(&"Option 2".to_string()));
-    assert!(label_texts.contains(&"Option 3".to_string()));
-
-    // Move mouse away to close nested submenu
     test.move_cursor_to((150.0, 20.0));
     test.sync_and_update();
+    assert!(test.query(&option_two).first().is_none());
+    assert!(test.query(&option_three).first().is_none());
+    assert!(test.query(&option_one).first().is_some());
 
-    let labels = test.query(&find::element_type::<LabelElement>()).all();
-
-    let label_texts: Vec<String> = labels
-        .iter()
-        .map(|l| Label::try_downcast(&*l.element()).unwrap().text.to_string())
-        .collect();
-
-    // Nested submenu items should disappear
-    assert!(!label_texts.contains(&"Option 2".to_string()));
-    assert!(!label_texts.contains(&"Option 3".to_string()));
-    // But first level should still be visible
-    assert!(label_texts.contains(&"Option 1".to_string()));
-
-    // Move completely away to close all submenus
     test.move_cursor_to((20.0, 50.0));
     test.sync_and_update();
-
-    let labels = test.query(&find::element_type::<LabelElement>()).all();
-
-    let label_texts: Vec<String> = labels
-        .iter()
-        .map(|l| Label::try_downcast(&*l.element()).unwrap().text.to_string())
-        .collect();
-
-    // All submenu items should be hidden
-    assert!(!label_texts.contains(&"Option 1".to_string()));
-    assert!(!label_texts.contains(&"More Options".to_string()));
+    assert!(test.query(&option_one).first().is_none());
+    assert!(test.query(&more_options).first().is_none());
 }
 
 #[test]

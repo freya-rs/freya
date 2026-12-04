@@ -91,26 +91,21 @@ fn virtual_scroll_view_auto_hide_scrollbars() {
                 })
         });
         test.sync_and_update();
-        let scrollbars = test
+        let scrollbar = test
             .query(&find::predicate("scrollbar layer", |_, element| {
                 Rect::try_downcast(element).is_some_and(|rect| rect.relative_layer == 999.into())
             }))
-            .all();
-        assert_eq!(scrollbars.len(), 1);
-        assert!(scrollbars[0].layout().area.width() > 0.);
-        assert!(scrollbars[0].layout().area.height() > 0.);
+            .get();
+        let area = scrollbar.layout().area;
+        assert!(area.width() > 0.);
+        assert!(area.height() > 0.);
 
         test.poll(Duration::from_millis(20), Duration::from_millis(1000));
 
-        assert_eq!(
-            scrollbars[0].layout().area.width() > 0.,
-            !auto_hide_scrollbars
-        );
-        assert_eq!(
-            scrollbars[0].layout().area.height() > 0.,
-            !auto_hide_scrollbars
-        );
-        assert_eq!(scrollbars[0].children().is_empty(), auto_hide_scrollbars);
+        let area = scrollbar.layout().area;
+        assert_eq!(area.width() > 0., !auto_hide_scrollbars);
+        assert_eq!(area.height() > 0., !auto_hide_scrollbars);
+        assert_eq!(scrollbar.children().is_empty(), auto_hide_scrollbars);
     }
 }
 

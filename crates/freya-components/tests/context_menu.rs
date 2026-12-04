@@ -92,16 +92,8 @@ fn custom_viewer_removal_restores_fallback() {
         |runner| runner.provide_root_context(|| State::create(true)),
         1.,
     );
-    let item_width = |test: &TestingRunner| {
-        let items = test
-            .query(&find::text("Item"))
-            .all()
-            .into_iter()
-            .map(|node| node.layout().area.width())
-            .collect::<Vec<_>>();
-        assert_eq!(items.len(), 1);
-        items[0]
-    };
+    let item_width =
+        |test: &TestingRunner| test.query(&find::text("Item")).get().layout().area.width();
 
     right_click(&mut test, (100., 100.));
     let custom_width = item_width(&test);

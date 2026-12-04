@@ -18,38 +18,15 @@ pub fn overflowed_content() {
     }
 
     let mut test = launch_test(app);
+    let rects = find::element_type::<RectElement>();
 
-    // Initial state - content should be at starting position
-    let rects = test
-        .query(&find::element_type::<RectElement>())
-        .all()
-        .into_iter()
-        .map(|t| t.layout())
-        .collect::<Vec<_>>();
-    assert!(!rects.is_empty());
+    assert!(test.query(&rects).first().is_some());
 
-    // Let the animation run for a bit
     test.poll(Duration::from_millis(1), Duration::from_millis(25));
+    assert!(test.query(&rects).first().is_some());
 
-    // After some time, the offset should have changed (animation in progress)
-    let rects_after = test
-        .query(&find::element_type::<RectElement>())
-        .all()
-        .into_iter()
-        .map(|t| t.layout())
-        .collect::<Vec<_>>();
-    assert!(!rects_after.is_empty());
-
-    // Continue polling to let animation progress further
     test.poll(Duration::from_millis(1), Duration::from_millis(50));
-
-    let rects_end = test
-        .query(&find::element_type::<RectElement>())
-        .all()
-        .into_iter()
-        .map(|t| t.layout())
-        .collect::<Vec<_>>();
-    assert!(!rects_end.is_empty());
+    assert!(test.query(&rects).first().is_some());
 }
 
 #[test]
@@ -63,38 +40,15 @@ pub fn overflowed_content_left_to_right() {
     }
 
     let mut test = launch_test(app);
+    let rects = find::element_type::<RectElement>();
 
-    // Initial state - content should be at starting position
-    let rects = test
-        .query(&find::element_type::<RectElement>())
-        .all()
-        .into_iter()
-        .map(|t| t.layout())
-        .collect::<Vec<_>>();
-    assert!(!rects.is_empty());
+    assert!(test.query(&rects).first().is_some());
 
-    // Let the animation run for a bit
     test.poll(Duration::from_millis(1), Duration::from_millis(25));
+    assert!(test.query(&rects).first().is_some());
 
-    // After some time, the offset should have changed (animation in progress)
-    let rects_after = test
-        .query(&find::element_type::<RectElement>())
-        .all()
-        .into_iter()
-        .map(|t| t.layout())
-        .collect::<Vec<_>>();
-    assert!(!rects_after.is_empty());
-
-    // Continue polling to let animation progress further
     test.poll(Duration::from_millis(1), Duration::from_millis(50));
-
-    let rects_end = test
-        .query(&find::element_type::<RectElement>())
-        .all()
-        .into_iter()
-        .map(|t| t.layout())
-        .collect::<Vec<_>>();
-    assert!(!rects_end.is_empty());
+    assert!(test.query(&rects).first().is_some());
 }
 
 #[test]
@@ -108,32 +62,13 @@ pub fn overflowed_content_start_visible() {
     }
 
     let mut test = launch_test(app);
+    let rects = find::element_type::<RectElement>();
 
-    let rects = test
-        .query(&find::element_type::<RectElement>())
-        .all()
-        .into_iter()
-        .map(|t| t.layout())
-        .collect::<Vec<_>>();
-    assert!(!rects.is_empty());
+    assert!(test.query(&rects).first().is_some());
 
     test.poll(Duration::from_millis(1), Duration::from_millis(25));
-
-    let rects_after = test
-        .query(&find::element_type::<RectElement>())
-        .all()
-        .into_iter()
-        .map(|t| t.layout())
-        .collect::<Vec<_>>();
-    assert!(!rects_after.is_empty());
+    assert!(test.query(&rects).first().is_some());
 
     test.poll(Duration::from_millis(1), Duration::from_millis(50));
-
-    let rects_end = test
-        .query(&find::element_type::<RectElement>())
-        .all()
-        .into_iter()
-        .map(|t| t.layout())
-        .collect::<Vec<_>>();
-    assert!(!rects_end.is_empty());
+    assert!(test.query(&rects).first().is_some());
 }

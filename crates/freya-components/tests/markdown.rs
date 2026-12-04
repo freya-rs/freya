@@ -45,11 +45,8 @@ fn custom_inline_element() {
     let mut test = launch_test(app);
     test.sync_and_update();
 
-    let labels = test.query(&find::element_type::<LabelElement>()).all();
     assert!(
-        labels
-            .iter()
-            .any(|label| Label::try_downcast(&*label.element()).unwrap().text == "New"),
+        test.query(&find::text("New")).first().is_some(),
         "custom inline badge element was not rendered"
     );
 }
