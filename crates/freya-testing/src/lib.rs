@@ -585,7 +585,8 @@ impl TestingRunner {
             name: WheelEventName::Wheel,
             scroll,
             cursor,
-            source: WheelSource::Custom,
+            delta: WheelDelta::Custom,
+            source: WheelSource::Unknown,
             phase: TouchPhase::Moved,
         });
         self.sync_and_update();

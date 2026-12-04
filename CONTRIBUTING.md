@@ -29,17 +29,18 @@ You will need the following tools installed:
 - [just](https://github.com/casey/just) - Command runner
 - [taplo](https://taplo.tamasfe.dev/) - TOML formatter
 - [cargo-nextest](https://nexte.st/) - Test runner
+- [cargo-hack](https://github.com/taiki-e/cargo-hack) - Isolated feature checks
 
 Install the nightly toolchain with the version pinned in [`rust-toolchain-nightly.toml`](./rust-toolchain-nightly.toml):
 ```sh
 rustup toolchain install nightly-2026-03-15
 ```
 
-Install `just`, `taplo` and `cargo-nextest`:
+Install the development tools:
 ```sh
-cargo install just taplo-cli cargo-nextest
+cargo install --locked just taplo-cli cargo-nextest cargo-hack
 # or with binstall for faster installation:
-cargo binstall just taplo-cli cargo-nextest
+cargo binstall just taplo-cli cargo-nextest cargo-hack
 ```
 
 ### OS Dependencies

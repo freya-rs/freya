@@ -307,77 +307,47 @@ fn animation_app() -> impl IntoElement {
     }))
 }
 
-struct TimingNames {
-    frame: &'static str,
-    update: &'static str,
-    painting: &'static str,
+fn paint_interactions(runner: &mut TestingRunner, action: impl FnMut(&mut TestingRunner, usize)) {
+    let initial = runner.render();
+    paint_frames(runner, Duration::ZERO, action);
+    assert_ne!(initial.as_bytes(), runner.render().as_bytes());
 }
 
-macro_rules! timings {
-    ($name:literal) => {
-        TimingNames {
-            frame: concat!($name, "/frame"),
-            update: concat!($name, "/update"),
-            painting: concat!($name, "/painting"),
+fn paint_frames(
+    runner: &mut TestingRunner,
+    interval: Duration,
+    mut action: impl FnMut(&mut TestingRunner, usize),
+) {
+    for iteration in 0..ITERATIONS {
+        if !interval.is_zero() {
+            std::thread::sleep(interval);
         }
-    };
-}
-
-struct PaintingWorkload {
-    runner: TestingRunner,
-}
-
-impl PaintingWorkload {
-    fn run(&mut self, names: TimingNames, action: impl FnMut(&mut TestingRunner, usize)) {
-        let initial = self.runner.render();
-        self.run_with_interval(names, Duration::ZERO, action);
-        assert_ne!(initial.as_bytes(), self.runner.render().as_bytes());
-    }
-
-    #[cfg_attr(not(feature = "hotpath"), allow(unused_variables))]
-    fn run_with_interval(
-        &mut self,
-        names: TimingNames,
-        interval: Duration,
-        mut action: impl FnMut(&mut TestingRunner, usize),
-    ) {
-        let TimingNames {
-            frame,
-            update,
-            painting,
-        } = names;
-        for iteration in 0..ITERATIONS {
-            if !interval.is_zero() {
-                std::thread::sleep(interval);
-            }
-            hotpath::measure_block!(frame, {
-                hotpath::measure_block!(update, {
-                    action(&mut self.runner, iteration);
-                    self.runner.poll_n(Duration::ZERO, 2);
-                });
-                hotpath::measure_block!(painting, {
-                    self.runner.render_to_surface();
-                });
+        hotpath::measure_block!("frame", {
+            hotpath::measure_block!("update", {
+                action(runner, iteration);
+                runner.poll_n(Duration::ZERO, 2);
             });
-        }
-    }
-
-    fn buttons(&self) -> Vec<(f64, f64)> {
-        self.runner.find_many(|node, element| {
-            Rect::try_downcast(element)
-                .filter(|rect| {
-                    rect.accessibility.builder.role() == AccessibilityRole::Button
-                        && node.is_visible()
-                })
-                .map(|_| {
-                    let center = node.layout().visible_area().center();
-                    (f64::from(center.x), f64::from(center.y))
-                })
-        })
+            hotpath::measure_block!("paint", {
+                runner.render_to_surface();
+            });
+        });
     }
 }
 
-fn mount(app: impl Into<AppComponent>) -> (PaintingWorkload, Rc<Cell<usize>>) {
+fn button_centers(runner: &TestingRunner) -> Vec<(f64, f64)> {
+    runner.find_many(|node, element| {
+        Rect::try_downcast(element)
+            .filter(|rect| {
+                rect.accessibility.builder.role() == AccessibilityRole::Button && node.is_visible()
+            })
+            .map(|_| {
+                let center = node.layout().visible_area().center();
+                (f64::from(center.x), f64::from(center.y))
+            })
+    })
+}
+
+fn mount(app: impl Into<AppComponent>) -> (TestingRunner, Rc<Cell<usize>>) {
     let (mut runner, count) = TestingRunner::new(
         app,
         (900., 600.).into(),
@@ -389,35 +359,35 @@ fn mount(app: impl Into<AppComponent>) -> (PaintingWorkload, Rc<Cell<usize>>) {
     );
     runner.animation_clock().disable();
     runner.render_to_surface();
-    (PaintingWorkload { runner }, count)
+    (runner, count)
 }
 
 #[cfg_attr(feature = "hotpath", hotpath::measure)]
-fn small_ui() {
-    let (mut workload, count) = mount(|| controls_app(2));
-    let targets = workload.buttons();
+pub(crate) fn small_ui() {
+    let (mut runner, count) = mount(|| controls_app(2));
+    let targets = button_centers(&runner);
     assert_eq!(targets.len(), 2);
 
-    workload.run(timings!("small-ui"), |runner, iteration| {
+    paint_interactions(&mut runner, |runner, iteration| {
         runner.click_cursor(targets[iteration % targets.len()]);
     });
     assert_eq!(count.get(), ITERATIONS);
 }
 
 #[cfg_attr(feature = "hotpath", hotpath::measure)]
-fn medium_ui() {
-    let (mut workload, count) = mount(|| controls_app(12));
-    let targets = workload.buttons();
+pub(crate) fn medium_ui() {
+    let (mut runner, count) = mount(|| controls_app(12));
+    let targets = button_centers(&runner);
     assert_eq!(targets.len(), 12);
 
-    workload.run(timings!("medium-ui"), |runner, iteration| {
+    paint_interactions(&mut runner, |runner, iteration| {
         runner.click_cursor(targets[iteration % targets.len()]);
     });
     assert_eq!(count.get(), ITERATIONS);
 }
 
 #[cfg_attr(feature = "hotpath", hotpath::measure)]
-fn large_switches() {
+pub(crate) fn large_switches() {
     let (mut runner, count) = TestingRunner::new(
         switches_app,
         (COLUMNS as f32 * CELL_WIDTH, ROWS as f32 * CELL_HEIGHT).into(),
@@ -429,9 +399,8 @@ fn large_switches() {
     );
     runner.animation_clock().disable();
     runner.render_to_surface();
-    let mut workload = PaintingWorkload { runner };
 
-    workload.run(timings!("large-switches"), |runner, iteration| {
+    paint_interactions(&mut runner, |runner, iteration| {
         let index = 1 + iteration * 17 % (COLUMNS * ROWS - 1);
         runner.click_cursor((
             (index % COLUMNS) as f64 * f64::from(CELL_WIDTH) + 24.,
@@ -442,8 +411,8 @@ fn large_switches() {
 }
 
 #[cfg_attr(feature = "hotpath", hotpath::measure)]
-fn images_medium() {
-    let bytes = Bytes::from_static(include_bytes!("../../../examples/rust_logo.png"));
+pub(crate) fn images_medium() {
+    let bytes = Bytes::from_static(include_bytes!("../../../../examples/rust_logo.png"));
     let image = SkImage::from_encoded(SkData::new_copy(&bytes)).expect("Image must decode");
     let (mut runner, count) = TestingRunner::new(
         images_app,
@@ -459,9 +428,8 @@ fn images_medium() {
     runner.move_cursor((-10., -10.));
     runner.render_to_surface();
     count.set(0);
-    let mut workload = PaintingWorkload { runner };
 
-    workload.run(timings!("images-medium"), |runner, iteration| {
+    paint_interactions(&mut runner, |runner, iteration| {
         let index = iteration % 10;
         runner.move_cursor((
             (index % 5) as f64 * 180. + 90.,
@@ -472,37 +440,33 @@ fn images_medium() {
 }
 
 #[cfg_attr(feature = "hotpath", hotpath::measure)]
-fn medium_text() {
-    let (mut workload, count) = mount(|| {
+pub(crate) fn medium_text() {
+    let (mut runner, count) = mount(|| {
         ScrollView::new().children((0..20).map(|index| TextBlock {
             index,
             lines: 5,
             key: (&index).into(),
         }))
     });
-    workload.run(timings!("medium-text"), |runner, _| {
-        runner.click_cursor((100., 40.))
-    });
+    paint_interactions(&mut runner, |runner, _| runner.click_cursor((100., 40.)));
     assert_eq!(count.get(), ITERATIONS);
 }
 
 #[cfg_attr(feature = "hotpath", hotpath::measure)]
-fn large_text() {
-    let (mut workload, count) = mount(|| {
+pub(crate) fn large_text() {
+    let (mut runner, count) = mount(|| {
         ScrollView::new().children((0..200).map(|index| TextBlock {
             index,
             lines: 20,
             key: (&index).into(),
         }))
     });
-    workload.run(timings!("large-text"), |runner, _| {
-        runner.click_cursor((100., 40.))
-    });
+    paint_interactions(&mut runner, |runner, _| runner.click_cursor((100., 40.)));
     assert_eq!(count.get(), ITERATIONS);
 }
 
 #[cfg_attr(feature = "hotpath", hotpath::measure)]
-fn medium_code_editor_typing() {
+pub(crate) fn medium_code_editor_typing() {
     let source = (0..200)
         .map(|line| format!("fn function_{line}() -> usize {{ {line} }}\n"))
         .collect::<String>();
@@ -529,11 +493,8 @@ fn medium_code_editor_typing() {
     runner.sync_and_update();
     runner.press_key(Key::Named(NamedKey::End));
     runner.render_to_surface();
-    let mut workload = PaintingWorkload { runner };
 
-    workload.run(timings!("medium-code-editor-typing"), |runner, _| {
-        runner.write_text("x")
-    });
+    paint_interactions(&mut runner, |runner, _| runner.write_text("x"));
     let editor = editor.peek();
     assert_eq!(editor.rope.len_chars(), initial_length + ITERATIONS);
     assert_eq!(
@@ -543,27 +504,27 @@ fn medium_code_editor_typing() {
 }
 
 #[cfg_attr(feature = "hotpath", hotpath::measure)]
-fn medium_scrolling() {
-    let (mut workload, _) = mount(|| ScrollView::new().children((0..200).map(scroll_item)));
-    workload.run(timings!("medium-scrolling"), |runner, _| {
+pub(crate) fn medium_scrolling() {
+    let (mut runner, _) = mount(|| ScrollView::new().children((0..200).map(scroll_item)));
+    paint_interactions(&mut runner, |runner, _| {
         runner.scroll((450., 300.), (0., -32.))
     });
 }
 
 #[cfg_attr(feature = "hotpath", hotpath::measure)]
-fn medium_virtualscrolling() {
-    let (mut workload, _) = mount(|| {
+pub(crate) fn medium_virtualscrolling() {
+    let (mut runner, _) = mount(|| {
         VirtualScrollView::new(|item, _| scroll_item(item.index).into_element())
             .length(200usize)
             .item_size(32.)
     });
-    workload.run(timings!("medium-virtualscrolling"), |runner, _| {
+    paint_interactions(&mut runner, |runner, _| {
         runner.scroll((450., 300.), (0., -32.))
     });
 }
 
 #[cfg_attr(feature = "hotpath", hotpath::measure)]
-fn medium_animation() {
+pub(crate) fn medium_animation() {
     let (mut runner, changed) = TestingRunner::new(
         animation_app,
         (900., 600.).into(),
@@ -576,10 +537,9 @@ fn medium_animation() {
     #[cfg(feature = "hotpath-callgrind")]
     runner.animation_clock().disable();
     runner.render_to_surface();
-    let mut workload = PaintingWorkload { runner };
 
-    workload.run_with_interval(
-        timings!("medium-animation"),
+    paint_frames(
+        &mut runner,
         if cfg!(feature = "hotpath-callgrind") {
             Duration::ZERO
         } else {
@@ -589,43 +549,3 @@ fn medium_animation() {
     );
     assert!(changed.get());
 }
-
-#[cfg_attr(feature = "hotpath", hotpath::main(percentiles = [50, 95, 99], functions_limit = 0))]
-fn profile(workloads: &[fn()]) {
-    for workload in workloads {
-        workload();
-    }
-}
-
-macro_rules! profiling_tests {
-    ($($workload:ident),+ $(,)?) => {
-        #[test]
-        #[ignore = "Painting profiling workload"]
-        fn painting_suite() {
-            profile(&[$($workload),+]);
-        }
-
-        mod individual {
-            $(
-                #[test]
-                #[ignore = "Painting profiling workload"]
-                fn $workload() {
-                    crate::profile(&[crate::$workload]);
-                }
-            )+
-        }
-    };
-}
-
-profiling_tests!(
-    small_ui,
-    medium_ui,
-    large_switches,
-    images_medium,
-    medium_text,
-    large_text,
-    medium_code_editor_typing,
-    medium_scrolling,
-    medium_virtualscrolling,
-    medium_animation,
-);
