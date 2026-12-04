@@ -139,7 +139,14 @@ fn pointer_selects_a_suggestion_and_dismisses_the_dropdown() {
         test.sync_and_update();
     }
     assert!(test.query(&ruby).find().is_some());
-    test.click_at((350., 350.));
+
+    let outside = (350., 350.);
+    test.press_at((15., 15.));
+    test.move_cursor_to(outside);
+    test.release_at(outside);
+    assert!(test.query(&ruby).find().is_some());
+
+    test.click_at(outside);
     assert!(test.query(&ruby).find().is_none());
     assert_eq!(*value.peek(), "Ruby");
 }
