@@ -42,11 +42,6 @@ jobs:
           - restore_rows_new_parent_3000
           - dashboard_search_toggle
         include:
-          - benchmark: dev_perf
-            artifact: hotpath-dev
-            report: dev_perf.json
-            recipe: pd-ci
-            policy: hotpath/policy.toml
           - benchmark: torin
             artifact: hotpath-torin
             report: torin.json

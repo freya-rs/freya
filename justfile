@@ -72,19 +72,8 @@ t-core:
 
 callgrind_runner := "valgrind -q --tool=callgrind --instr-atstart=no"
 
-pe: ps
-
 hr:
     dx serve --hot-patch --example animation_router --verbose --features "hotreload"
-
-ps:
-    CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="{{callgrind_runner}}" cargo bench --package freya-core --bench dev_perf --features "hotpath-callgrind"
-
-pa:
-    CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="{{callgrind_runner}}" cargo bench --package freya-core --bench dev_perf --features "hotpath-callgrind, hotpath-alloc"
-
-pd-ci:
-    cargo bench --package freya-core --bench dev_perf --features "hotpath-callgrind, hotpath-alloc, hotpath-cloud"
 
 perf-list:
     cargo bench --package freya-core --bench workload -- --list
