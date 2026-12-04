@@ -3,6 +3,7 @@ use std::{
     fmt,
     io,
     rc::Rc,
+    sync::OnceLock,
     time::Instant,
 };
 
@@ -16,8 +17,13 @@ use freya_core::{
     prelude::GlobalTasks,
 };
 use freya_engine::prelude::{
+    Canvas,
+    Color as SkColor,
     FontCollection,
     FontMgr,
+    Paint,
+    PaintStyle,
+    SamplingOptions,
     SkData,
     TypefaceFontProvider,
     register_font_typeface,
@@ -325,10 +331,34 @@ impl accesskit_xplat::EventHandler for AccessibilityEventHandler {
     }
 }
 
+impl WinitRenderer {
+    /// Flash the last frame's damage in red when `FREYA_DEBUG_DAMAGE=1`. Only
+    /// for transient canvases, a persistent one would keep the tint forever.
+    fn draw_damage_overlay(canvas: &Canvas, damage: &Damage) {
+        static ENABLED: OnceLock<bool> = OnceLock::new();
+        let enabled = *ENABLED.get_or_init(|| {
+            std::env::var("FREYA_DEBUG_DAMAGE")
+                .is_ok_and(|value| value == "1" || value.eq_ignore_ascii_case("true"))
+        });
+        if !enabled || damage.is_full() {
+            return;
+        }
+        let mut overlay_paint = Paint::default();
+        overlay_paint.set_style(PaintStyle::Fill);
+        overlay_paint.set_color(SkColor::from_argb(60, 255, 0, 0));
+        for rect in damage.rects() {
+            let rect = rect.round_out();
+            overlay_paint.set_anti_alias(false);
+            canvas.draw_rect(rect.to_skia(), &overlay_paint);
+        }
+    }
+}
+
 impl ApplicationHandler for WinitRenderer {
     #[cfg(target_os = "android")]
     fn destroy_surfaces(&mut self, _active_event_loop: &dyn ActiveEventLoop) {
         for app in self.windows.values_mut() {
+            app.offscreen_surface = None;
             drop(app.driver.take());
         }
     }
@@ -707,6 +737,10 @@ impl WinitRenderer {
                             WindowCommand::RequestRedraw => {
                                 app.window.request_redraw();
                             }
+                            WindowCommand::InvalidateArea(area) => {
+                                app.tree.paint_state.invalidate_area(area);
+                                app.window.request_redraw();
+                            }
                             WindowCommand::FocusAccessibilityNode(strategy) => {
                                 let task = match strategy {
                                     AccessibilityFocusStrategy::Backward(_)
@@ -1045,6 +1079,7 @@ impl WinitRenderer {
                             return;
                         };
                         let resource_cache = driver.resource_cache_usage();
+                        let offscreen_surface = &mut app.offscreen_surface;
                         let present_result = driver.present(
                             app.window.surface_size().cast(),
                             app.window.as_ref(),
@@ -1059,16 +1094,47 @@ impl WinitRenderer {
                                     PluginHandle::new(&self.proxy),
                                 );
 
-                                let render_pipeline = RenderPipeline {
-                                    font_collection: &mut self.font_collection,
-                                    font_manager: &self.font_manager,
-                                    tree: &app.tree,
-                                    canvas: surface.canvas(),
-                                    scale_factor,
-                                    background: app.background,
+                                let stale_offscreen =
+                                    offscreen_surface.as_ref().is_none_or(|offscreen| {
+                                        offscreen.width() != surface.width()
+                                            || offscreen.height() != surface.height()
+                                    });
+                                if cfg!(feature = "experimental-incremental-painting")
+                                    && stale_offscreen
+                                {
+                                    *offscreen_surface = surface.new_surface(&surface.image_info());
+                                    app.tree.paint_state.damage.mark_full();
+                                }
+
+                                let (canvas, force_full) = match offscreen_surface.as_mut() {
+                                    Some(offscreen) => (offscreen.canvas(), false),
+                                    None => (surface.canvas(), true),
                                 };
 
-                                render_pipeline.render();
+                                PaintPipeline {
+                                    font_collection: &mut self.font_collection,
+                                    font_manager: &self.font_manager,
+                                    tree: &mut app.tree,
+                                    canvas,
+                                    scale_factor,
+                                    background: app.background,
+                                    force_full,
+                                }
+                                .paint();
+
+                                if let Some(offscreen) = offscreen_surface.as_mut() {
+                                    offscreen.draw(
+                                        surface.canvas(),
+                                        (0, 0),
+                                        SamplingOptions::default(),
+                                        None,
+                                    );
+                                }
+
+                                Self::draw_damage_overlay(
+                                    surface.canvas(),
+                                    &app.tree.paint_state.last_damage,
+                                );
 
                                 let cached_assets = app.runner.with_root_context(|| {
                                     AssetCacher::try_get()
@@ -1436,6 +1502,8 @@ impl WinitRenderer {
         }
 
         if needs_recovery && let Some(app) = self.windows.get_mut(&window_id) {
+            app.offscreen_surface = None;
+            app.tree.paint_state.damage.mark_full();
             drop(app.driver.take());
             let driver = GraphicsDriver::recover_reusing_window(
                 event_loop,

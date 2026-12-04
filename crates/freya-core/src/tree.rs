@@ -19,6 +19,8 @@ use rustc_hash::{
     FxHashMap,
     FxHashSet,
 };
+#[cfg(feature = "experimental-incremental-painting")]
+use torin::torin::LayoutChange;
 use torin::{
     node::Node,
     prelude::{
@@ -68,6 +70,7 @@ use crate::{
     },
     layers::Layers,
     node_id::NodeId,
+    paint_state::PaintState,
     runner::{
         MutationAdd,
         MutationModified,
@@ -111,6 +114,9 @@ pub struct Tree {
     pub text_cache: TextCache,
     font_size_converter: Option<FontSizeConverter>,
 
+    /// State for incremental rendering
+    pub paint_state: PaintState,
+
     // Accessibility
     pub accessibility_groups: AccessibilityGroups,
     pub accessibility_diff: AccessibilityDirtyNodes,
@@ -130,6 +136,21 @@ impl Tree {
     fn insert_element(&mut self, node_id: NodeId, element: Rc<dyn ElementExt>, scale_factor: f32) {
         self.layout_nodes
             .insert(node_id, Self::scaled_layout_node(&element, scale_factor));
+
+        #[cfg(feature = "experimental-incremental-painting")]
+        if element.is_render_volatile() {
+            self.paint_state.dirty_always.insert(node_id);
+        } else {
+            self.paint_state.dirty_always.remove(&node_id);
+        }
+
+        #[cfg(feature = "experimental-incremental-painting")]
+        if element.effect().is_some_and(|effect| effect.mask.is_some()) {
+            self.paint_state.mask_nodes.insert(node_id);
+        } else {
+            self.paint_state.mask_nodes.remove(&node_id);
+        }
+
         self.elements.insert(node_id, element);
     }
 
@@ -274,6 +295,7 @@ impl Tree {
             self.insert_element(NodeId::ROOT, Rc::new(RectElement::default()), scale_factor);
             self.heights.insert(NodeId::ROOT, 0);
             dirty.push((NodeId::ROOT, DiffModifies::all()));
+            self.paint_state.damage.mark_full();
         }
 
         hotpath::measure_block!("mutations run", {
@@ -344,6 +366,7 @@ impl Tree {
                     self.effect_state.remove(&node_id);
                     self.text_style_state.remove(&node_id);
                     self.text_cache.remove(&node_id);
+                    self.paint_state.remove_node(node_id);
                 }
             }
 
@@ -474,6 +497,16 @@ impl Tree {
                     needs_render = true;
                 }
 
+                #[cfg(feature = "experimental-incremental-painting")]
+                if flags.intersects(
+                    DiffModifies::STYLE
+                        | DiffModifies::LAYER
+                        | DiffModifies::EFFECT
+                        | DiffModifies::TEXT_STYLE,
+                ) {
+                    self.paint_state.dirty_changed.insert(node_id);
+                }
+
                 if !needs_accessibility && (flags.intersects(DiffModifies::ACCESSIBILITY)) {
                     needs_accessibility = true;
                 }
@@ -533,6 +566,8 @@ impl Tree {
                 buffer.push_front(layer_root);
 
                 while let Some(node_id) = buffer.pop_front() {
+                    #[cfg(feature = "experimental-incremental-painting")]
+                    self.paint_state.dirty_changed.insert(*node_id);
                     let element = self.elements.get(node_id).unwrap();
                     if let Some(parent_node_id) = self.parents.get(node_id) {
                         let entries = self
@@ -567,6 +602,8 @@ impl Tree {
                 buffer.push_front(effect_root);
 
                 while let Some(node_id) = buffer.pop_front() {
+                    #[cfg(feature = "experimental-incremental-painting")]
+                    self.paint_state.dirty_changed.insert(*node_id);
                     let element = self.elements.get(node_id).unwrap();
                     if let Some(parent_node_id) = self.parents.get(node_id) {
                         let entries = self.effect_state.get_disjoint_two_entries(
@@ -601,6 +638,8 @@ impl Tree {
                 buffer.push_front(text_style_root);
 
                 while let Some(node_id) = buffer.pop_front() {
+                    #[cfg(feature = "experimental-incremental-painting")]
+                    self.paint_state.dirty_changed.insert(*node_id);
                     let element = self.elements.get(node_id).unwrap();
                     if let Some(parent_node_id) = self.parents.get(node_id) {
                         let entries = self
@@ -695,7 +734,11 @@ impl Tree {
             heights: &self.heights,
         };
 
+        #[cfg(feature = "experimental-incremental-painting")]
+        let mut layout_changes = Vec::new();
         let layout_adapter = LayoutMeasurerAdapter {
+            #[cfg(feature = "experimental-incremental-painting")]
+            layout_changes: &mut layout_changes,
             elements: &self.elements,
             text_style_state: &self.text_style_state,
             font_collection,
@@ -710,14 +753,43 @@ impl Tree {
             accessibility_diff: &mut self.accessibility_diff,
         };
 
-        self.layout.find_best_root(&tree_adapter);
-        self.layout.measure(
-            NodeId::ROOT,
-            Area::from_size(size),
-            &mut Some(layout_adapter),
-            &tree_adapter,
-        );
+        hotpath::measure_block!("layout measure", {
+            self.layout.find_best_root(&tree_adapter);
+            self.layout.measure(
+                NodeId::ROOT,
+                Area::from_size(size),
+                &mut Some(layout_adapter),
+                &tree_adapter,
+            );
+        });
+
+        #[cfg(feature = "experimental-incremental-painting")]
+        hotpath::measure_block!("layout changes", {
+            let paint_state = &mut self.paint_state;
+            let mut changed_nodes = Vec::new();
+            for change in layout_changes {
+                match change {
+                    LayoutChange::Changed(node_id) => changed_nodes.push(node_id),
+                    LayoutChange::ContentChanged(node_id) => {
+                        paint_state.dirty_changed.insert(node_id);
+                    }
+                }
+            }
+
+            // A layout change invalidates the recordings of the node and its descendants
+            let mut visited = FxHashSet::default();
+            while let Some(node_id) = changed_nodes.pop() {
+                if visited.insert(node_id) {
+                    paint_state.dirty_changed.insert(node_id);
+                    if let Some(children) = self.children.get(&node_id) {
+                        changed_nodes.extend(children);
+                    }
+                }
+            }
+        });
+
         self.measure_visibility_events(nodes_state, scale_factor);
+
         events_sender
             .unbounded_send(EventsChunk::Batch(std::mem::take(&mut self.events)))
             .unwrap();
@@ -848,6 +920,8 @@ pub struct MutationsApplyResult {
 }
 
 pub struct LayoutMeasurerAdapter<'a> {
+    #[cfg(feature = "experimental-incremental-painting")]
+    layout_changes: &'a mut Vec<LayoutChange<NodeId>>,
     pub font_collection: &'a mut FontCollection,
     pub font_manager: &'a FontMgr,
     elements: &'a FxHashMap<NodeId, Rc<dyn ElementExt>>,
@@ -926,6 +1000,11 @@ impl LayoutMeasurer<NodeId> for LayoutMeasurerAdapter<'_> {
                 scale_factor: self.text_scale.scale_factor,
                 text_scale: self.text_scale,
             })
+    }
+
+    #[cfg(feature = "experimental-incremental-painting")]
+    fn notify_layout_change(&mut self, change: LayoutChange<NodeId>) {
+        self.layout_changes.push(change);
     }
 
     fn notify_layout_references(

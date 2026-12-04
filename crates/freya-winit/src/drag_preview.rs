@@ -59,15 +59,13 @@ impl AppWindow {
                 surface
                     .canvas()
                     .translate((-area.origin.to_vector() * scale_factor as f32).to_tuple());
-                RenderPipeline {
+                PaintPipeline::paint_direct(
+                    &self.tree,
                     font_collection,
-                    font_manager,
-                    tree: &self.tree,
-                    canvas: surface.canvas(),
+                    surface.canvas(),
                     scale_factor,
-                    background: Color::TRANSPARENT,
-                }
-                .render();
+                    Color::TRANSPARENT,
+                );
             }
             PlatformDragPreview::Element { element, .. } => {
                 let mut runner = Runner::new_from(&self.runner, scope_id, move || element.clone());
@@ -87,15 +85,13 @@ impl AppWindow {
                     render_scale,
                     fallback_fonts,
                 );
-                RenderPipeline {
+                PaintPipeline::paint_direct(
+                    &tree,
                     font_collection,
-                    font_manager,
-                    tree: &tree,
-                    canvas: surface.canvas(),
-                    scale_factor: render_scale,
-                    background: Color::TRANSPARENT,
-                }
-                .render();
+                    surface.canvas(),
+                    render_scale,
+                    Color::TRANSPARENT,
+                );
             }
         }
 

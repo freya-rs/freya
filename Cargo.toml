@@ -8,6 +8,7 @@ workspace = true
 
 [features]
 default = ["gpu"]
+experimental-incremental-painting = ["freya/experimental-incremental-painting"]
 gpu = ["freya/gpu"]
 hotpath = ["freya/hotpath"]
 hotreload = ["freya/hotreload"]

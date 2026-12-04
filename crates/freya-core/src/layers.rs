@@ -1,19 +1,19 @@
-use std::ops::{
-    Deref,
-    DerefMut,
+use std::{
+    collections::BTreeSet,
+    ops::{
+        Deref,
+        DerefMut,
+    },
 };
 
-use rustc_hash::{
-    FxHashMap,
-    FxHashSet,
-};
+use rustc_hash::FxHashMap;
 
 use crate::node_id::NodeId;
 
 /// Controls the painting order of an element and the base layer of its descendants.
 ///
 /// Higher layers paint on top of lower layers, regardless of their position in the tree.
-/// Elements on the same layer have no guaranteed painting order.
+/// Elements on the same layer paint in creation order.
 ///
 /// The default is [`Layer::Relative(0)`](Layer::Relative). An `i16` converts into a
 /// [`Layer::Relative`] offset, so `.layer(1)` is equivalent to
@@ -56,8 +56,10 @@ impl From<i16> for Layer {
     }
 }
 
+/// Nodes in each layer are kept sorted by [NodeId] so that painting order
+/// within a layer is deterministic and follows creation order.
 #[derive(Default, Clone, Debug, PartialEq)]
-pub struct Layers(FxHashMap<i16, FxHashSet<NodeId>>);
+pub struct Layers(FxHashMap<i16, BTreeSet<NodeId>>);
 
 impl Layers {
     /// Insert the given [NodeId] in the given layer. Will create an entry for the layer if missing.
@@ -80,7 +82,7 @@ impl Layers {
 }
 
 impl Deref for Layers {
-    type Target = FxHashMap<i16, FxHashSet<NodeId>>;
+    type Target = FxHashMap<i16, BTreeSet<NodeId>>;
 
     fn deref(&self) -> &Self::Target {
         &self.0

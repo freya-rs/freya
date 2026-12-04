@@ -109,6 +109,7 @@ jobs:
       HOTPATH_POLICY_PATH: ${{ github.workspace }}/${{ (startsWith(matrix.benchmark, 'paint_') || matrix.benchmark == 'dashboard_search_toggle' || startsWith(matrix.benchmark, 'scroll_') || matrix.benchmark == 'editor_type' || matrix.benchmark == 'animation_tick') && 'hotpath/painting-policy.toml' || 'hotpath/policy.toml' }}
       HOTPATH_OUTPUT_FORMAT: json
       HOTPATH_USER_METADATA: runner=Linux-X64,toolchain=1.99.0,profile=optimized,valgrind=3.26.0
+      FREYA_PERF_FEATURES: ${{ (startsWith(matrix.benchmark, 'paint_') || startsWith(matrix.benchmark, 'scroll_') || matrix.benchmark == 'editor_type' || matrix.benchmark == 'animation_tick') && 'experimental-incremental-painting' || '' }}
       # Blank (Criterion untouched) for the non-Criterion benchmarks.
       HOTPATH_CRITERION_ITERATIONS: ${{ matrix.iterations }}
     steps: &benchmark-steps

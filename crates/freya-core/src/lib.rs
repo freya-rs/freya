@@ -2,6 +2,7 @@ pub mod accessibility;
 pub mod animation_clock;
 pub mod command;
 pub mod current_context;
+pub mod damage;
 pub mod data;
 pub mod data_transfer;
 pub mod debug;
@@ -12,6 +13,7 @@ pub mod event_handler;
 pub mod events;
 pub mod events_combos;
 pub mod extended_hashmap;
+pub mod geometry;
 pub mod helpers;
 pub mod hooks;
 pub mod io;
@@ -19,11 +21,12 @@ pub mod layers;
 pub mod lifecycle;
 pub mod metrics;
 pub mod node_id;
+pub mod paint_pipeline;
+pub mod paint_state;
 pub mod path_element;
 pub mod platform;
 pub mod platform_drag;
 pub mod reactive_context;
-pub mod render_pipeline;
 pub mod rendering_ticker;
 pub mod runner;
 pub mod scope;
@@ -70,6 +73,7 @@ pub mod prelude {
             AppCommand,
             WindowCommand,
         },
+        damage::Damage,
         data::*,
         data_transfer::*,
         debug::*,
@@ -121,6 +125,7 @@ pub mod prelude {
             *,
         },
         events_combos::*,
+        geometry::*,
         hooks::{
             previous_and_current::*,
             use_id::*,
@@ -202,6 +207,7 @@ pub mod integration {
             New,
         },
         command::*,
+        damage::Damage,
         data::*,
         data_transfer::*,
         element::*,
@@ -214,15 +220,16 @@ pub mod integration {
             name::*,
             platform::*,
         },
+        geometry::*,
         lifecycle::{
             global_context::GlobalContexts,
             state::State,
             writable_utils::WritableUtils,
         },
         node_id::NodeId,
+        paint_pipeline::PaintPipeline,
         platform::*,
         platform_drag::*,
-        render_pipeline::RenderPipeline,
         rendering_ticker::*,
         runner::{
             Runner,

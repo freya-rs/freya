@@ -78,11 +78,11 @@ hr:
 perf-list:
     cargo bench --package freya-core --bench workload -- --list
 
-perf workload:
-    HOTPATH_BENCHMARK="{{workload}}" CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="{{callgrind_runner}}" cargo bench --package freya-core --bench workload --features "hotpath-callgrind, hotpath-alloc" -- "{{workload}}"
+perf workload features="":
+    HOTPATH_BENCHMARK="{{workload}}" CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="{{callgrind_runner}}" cargo bench --package freya-core --bench workload --features "hotpath-callgrind hotpath-alloc {{features}}" -- "{{workload}}"
 
 perf-ci workload:
-    HOTPATH_BENCHMARK="{{workload}}" cargo bench --package freya-core --bench workload --features "hotpath-callgrind, hotpath-alloc, hotpath-cloud" -- "{{workload}}"
+    HOTPATH_BENCHMARK="{{workload}}" cargo bench --package freya-core --bench workload --features "hotpath-callgrind hotpath-alloc hotpath-cloud ${FREYA_PERF_FEATURES:-}" -- "{{workload}}"
 
 pt:
     CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="{{callgrind_runner}}" cargo bench --package torin --bench callgrind --features "hotpath-callgrind, hotpath-alloc"

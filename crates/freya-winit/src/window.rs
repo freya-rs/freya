@@ -101,6 +101,7 @@ pub type RenderCallback = Box<dyn FnOnce(&mut SkiaSurface)>;
 pub struct AppWindow {
     pub(crate) runner: Runner,
     pub(crate) tree: Tree,
+    pub(crate) offscreen_surface: Option<SkiaSurface>,
     pub(crate) driver: Option<GraphicsDriver>,
     pub(crate) window: Box<dyn Window>,
     pub(crate) nodes_state: NodesState<NodeId>,
@@ -572,6 +573,7 @@ impl AppWindow {
 
             background: window_config.background,
 
+            offscreen_surface: None,
             active_touches: Default::default(),
             platform_drag: Default::default(),
 
@@ -627,6 +629,7 @@ impl AppWindow {
         self.tree.set_scale_factor(scale_factor as f32);
         self.tree.layout.reset();
         self.tree.text_cache.reset();
+        self.tree.paint_state.damage.mark_full();
         self.window.request_redraw();
     }
 
