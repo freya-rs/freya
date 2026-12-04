@@ -5,7 +5,7 @@ use freya_core::{
 
 use crate::core::mounted_runner;
 
-const ROW_COUNT: usize = 1000;
+const ROW_COUNT: usize = 3000;
 const NODES_PER_ROW: usize = 1 + 5 * 3;
 const EMPTY_TABLE_NODES: usize = 2;
 
