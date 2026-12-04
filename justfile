@@ -72,37 +72,20 @@ t-core:
 
 callgrind_runner := "valgrind -q --tool=callgrind --instr-atstart=no"
 
-pe: ps
-
 hr:
     dx serve --hot-patch --example animation_router --verbose --features "hotreload"
 
-ps:
-    CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="{{callgrind_runner}}" cargo bench --package freya-core --bench dev_perf --features "hotpath-callgrind"
+perf-list:
+    cargo bench --package freya-core --bench workload -- --list
 
-pa:
-    CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="{{callgrind_runner}}" cargo bench --package freya-core --bench dev_perf --features "hotpath-callgrind, hotpath-alloc"
+perf workload:
+    HOTPATH_BENCHMARK="{{workload}}" CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="{{callgrind_runner}}" cargo bench --package freya-core --bench workload --features "hotpath-callgrind, hotpath-alloc" -- "{{workload}}"
 
-pd-ci:
-    cargo bench --package freya-core --bench dev_perf --features "hotpath-callgrind, hotpath-alloc, hotpath-cloud"
-
-pc:
-    CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="{{callgrind_runner}}" cargo bench --package freya-core --bench core_perf --features "hotpath-callgrind, hotpath-alloc"
-
-pc-ci:
-    cargo bench --package freya-core --bench core_perf --features "hotpath-callgrind, hotpath-alloc, hotpath-cloud"
-
-pp workload="painting_suite":
-    CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="{{callgrind_runner}}" cargo test --package freya-core --test paint_performance --release --features "hotpath-callgrind" "{{workload}}" -- --ignored --exact --nocapture --test-threads=1
-
-pp-ci:
-    cargo test --package freya-core --test paint_performance --release --features "hotpath-callgrind, hotpath-alloc, hotpath-cloud" painting_suite -- --ignored --exact --nocapture --test-threads=1
+perf-ci workload:
+    HOTPATH_BENCHMARK="{{workload}}" cargo bench --package freya-core --bench workload --features "hotpath-callgrind, hotpath-alloc, hotpath-cloud" -- "{{workload}}"
 
 pt:
     CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="{{callgrind_runner}}" cargo bench --package torin --bench callgrind --features "hotpath-callgrind, hotpath-alloc"
-
-pt-ci:
-    cargo bench --package torin --bench callgrind --features "hotpath-callgrind, hotpath-alloc, hotpath-cloud"
 
 # One torin Criterion benchmark run HOTPATH_CRITERION_ITERATIONS times, e.g.
 # `HOTPATH_CRITERION_ITERATIONS=100 just ptc "benchmarks/size=4095 depth=12 wide=2 mode=not cached"`
