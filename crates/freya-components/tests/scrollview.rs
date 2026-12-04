@@ -337,6 +337,78 @@ pub fn scroll_view_wheel() {
 }
 
 #[test]
+fn shift_wheel_on_horizontal_scroll_views() {
+    for virtualized in [false, true] {
+        for (shift, invert, delta, movement, expected) in [
+            (false, false, WheelDelta::Line, (0., -53.), 0.),
+            (false, false, WheelDelta::Line, (-53., 0.), 53.),
+            (true, false, WheelDelta::Line, (0., -53.), 53.),
+            (true, false, WheelDelta::Line, (-53., 0.), 53.),
+            (true, false, WheelDelta::Line, (-53., -26.), 53.),
+            (true, false, WheelDelta::Custom, (0., -53.), 0.),
+            (false, true, WheelDelta::Line, (0., -53.), 53.),
+            (true, true, WheelDelta::Line, (0., -53.), 0.),
+        ] {
+            let (mut test, controller) = TestingRunner::new(
+                move || {
+                    let controller = use_consume::<ScrollController>();
+                    let item = || rect().width(Size::px(200.)).height(Size::px(100.));
+                    if virtualized {
+                        VirtualScrollView::new_controlled(
+                            move |_, _| item().into_element(),
+                            controller,
+                        )
+                        .length(8usize)
+                        .item_size(200.)
+                        .horizontal()
+                        .invert_scroll_wheel(invert)
+                        .into_element()
+                    } else {
+                        ScrollView::new_controlled(controller)
+                            .horizontal()
+                            .invert_scroll_wheel(invert)
+                            .children((0..8).map(|_| item()))
+                            .into_element()
+                    }
+                },
+                (500., 200.).into(),
+                |runner| runner.provide_root_context(|| ScrollController::new(0., 0.)),
+                1.,
+            );
+            test.sync_and_update();
+            test.move_cursor((25., 25.));
+            if shift {
+                test.send_event(PlatformEvent::Keyboard {
+                    name: KeyboardEventName::KeyDown,
+                    key: Key::Named(NamedKey::Shift),
+                    code: Code::ShiftLeft,
+                    modifiers: Modifiers::SHIFT,
+                });
+                test.sync_and_update();
+            }
+            test.send_event(PlatformEvent::Wheel {
+                name: WheelEventName::Wheel,
+                scroll: movement.into(),
+                cursor: (25., 25.).into(),
+                delta,
+                source: if delta == WheelDelta::Custom {
+                    WheelSource::Unknown
+                } else {
+                    WheelSource::Wheel
+                },
+                phase: TouchPhase::Moved,
+            });
+            test.sync_and_update();
+            assert_eq!(
+                test.run_in(|| controller.position().x),
+                expected,
+                "virtualized={virtualized}, shift={shift}, invert={invert}, delta={delta:?}, movement={movement:?}"
+            );
+        }
+    }
+}
+
+#[test]
 pub fn scroll_view_smooth_scrolling() {
     fn scroll_view_smooth_scrolling_app() -> impl IntoElement {
         ScrollView::new()
