@@ -11,17 +11,10 @@ use torin::prelude::{
     Size,
 };
 
+#[track_caller]
 fn assert_outside_clicks(test: &TestingRunner, count: usize) {
-    let expected = format!("Outside clicks: {count}");
-    assert!(
-        test.find(|_, element| {
-            Label::try_downcast(element)
-                .filter(|label| label.text.as_ref() == expected.as_str())
-                .map(|_| ())
-        })
-        .is_some(),
-        "expected {expected}"
-    );
+    test.query(&find::text(&format!("Outside clicks: {count}")))
+        .get();
 }
 
 #[test]
@@ -46,23 +39,23 @@ fn pointer_press_outside_requires_both_pointer_events_outside() {
 
     let inside = (50., 50.);
     let outside = (150., 50.);
-    test.click_cursor(inside);
+    test.click_at(inside);
     for (start, end) in [(inside, outside), (outside, inside)] {
-        test.press_cursor(start);
-        test.move_cursor(end);
-        test.release_cursor(end);
+        test.press_at(start);
+        test.move_cursor_to(end);
+        test.release_at(end);
     }
     assert_outside_clicks(&test, 0);
 
-    test.click_cursor(outside);
+    test.click_at(outside);
     assert_outside_clicks(&test, 1);
 
-    test.press_touch(inside);
-    test.move_touch(outside);
-    test.release_touch(outside);
+    test.press_touch_at(inside);
+    test.move_touch_to(outside);
+    test.release_touch_at(outside);
     assert_outside_clicks(&test, 1);
 
-    test.press_touch(outside);
+    test.press_touch_at(outside);
     test.send_event(PlatformEvent::Touch {
         name: TouchEventName::TouchEnd,
         location: outside.into(),
@@ -72,17 +65,17 @@ fn pointer_press_outside_requires_both_pointer_events_outside() {
     });
     test.sync_and_update();
     assert_outside_clicks(&test, 1);
-    test.release_touch(outside);
+    test.release_touch_at(outside);
     assert_outside_clicks(&test, 2);
 
-    test.press_cursor(outside);
+    test.press_at(outside);
     test.send_event(PlatformEvent::PointerCancel {
         cursor: outside.into(),
     });
-    test.release_cursor(outside);
+    test.release_at(outside);
     assert_outside_clicks(&test, 2);
 
-    test.press_touch(outside);
+    test.press_touch_at(outside);
     test.send_event(PlatformEvent::Touch {
         name: TouchEventName::TouchCancel,
         location: outside.into(),
@@ -90,7 +83,7 @@ fn pointer_press_outside_requires_both_pointer_events_outside() {
         phase: TouchPhase::Cancelled,
         force: None,
     });
-    test.release_touch(outside);
+    test.release_touch_at(outside);
     assert_outside_clicks(&test, 2);
 }
 
@@ -131,13 +124,13 @@ fn pointer_press_outside_uses_hit_ancestry_instead_of_element_bounds() {
 
     let floating_descendant = (120., 40.);
     let unrelated_overlay = (30., 30.);
-    test.click_cursor(floating_descendant);
-    test.press_cursor(unrelated_overlay);
-    test.release_cursor(floating_descendant);
-    test.press_cursor(floating_descendant);
-    test.release_cursor(unrelated_overlay);
+    test.click_at(floating_descendant);
+    test.press_at(unrelated_overlay);
+    test.release_at(floating_descendant);
+    test.press_at(floating_descendant);
+    test.release_at(unrelated_overlay);
     assert_outside_clicks(&test, 0);
 
-    test.click_cursor(unrelated_overlay);
+    test.click_at(unrelated_overlay);
     assert_outside_clicks(&test, 1);
 }
