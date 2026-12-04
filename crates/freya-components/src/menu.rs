@@ -156,7 +156,6 @@ impl ComponentOwned for Menu {
         };
 
         rect()
-            .layer(Layer::Overlay)
             .on_press(move |ev: Event<PressEventData>| {
                 ev.stop_propagation();
             })
