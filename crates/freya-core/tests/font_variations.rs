@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
 use freya::prelude::*;
+use freya_core::elements::paragraph::ParagraphElement;
 use freya_engine::prelude::VariationCoordinate;
 use freya_testing::prelude::*;
 
@@ -34,15 +35,14 @@ fn font_axis_changes_relayout_labels_and_preserve_span_overrides() {
     )]));
     test.sync_and_update();
 
-    let label_area = |test: &TestingRunner| {
-        test.find(|node, element| Label::try_downcast(element).map(|_| node.layout().area))
-            .expect("label should be in the tree")
-    };
+    let label = find::text("abcabc");
     let assert_span_axes = |test: &TestingRunner, inherited_width| {
-        let holder = test
-            .find(|_, element| Paragraph::try_downcast(element).map(|element| element.sk_paragraph))
-            .expect("paragraph should be in the tree");
-        let holder_data = holder.0.borrow();
+        let paragraph = test
+            .query(&find::element_type::<ParagraphElement>())
+            .get()
+            .downcast::<ParagraphElement>()
+            .unwrap();
+        let holder_data = paragraph.sk_paragraph.0.borrow();
         let paragraph = &holder_data
             .as_ref()
             .expect("paragraph should be laid out")
@@ -53,21 +53,29 @@ fn font_axis_changes_relayout_labels_and_preserve_span_overrides() {
                 .get_font_at(index)
                 .typeface()
                 .variation_design_position()
-                .unwrap();
-            assert!(coordinates.iter().any(|coordinate| {
-                coordinate.axis == VariationCoordinate::wdth && coordinate.value == width
-            }));
-            assert!(coordinates.iter().any(|coordinate| {
-                coordinate.axis == VariationCoordinate::wght && coordinate.value == 650.
-            }));
+                .expect("span should use the variable font");
+            for (axis, value) in [
+                (VariationCoordinate::wdth, width),
+                (VariationCoordinate::wght, 650.),
+            ] {
+                let actual = coordinates
+                    .iter()
+                    .find(|coordinate| coordinate.axis == axis)
+                    .map(|coordinate| coordinate.value);
+                assert_eq!(actual, Some(value), "axis {axis:?} at text index {index}");
+            }
         }
     };
 
-    let before = label_area(&test);
+    let width_before = test.query(&label).get().layout().area.width();
     assert_span_axes(&test, 50.);
 
-    test.click_cursor(((before.min_x() + 1.) as f64, (before.min_y() + 1.) as f64));
+    test.click(&label);
 
-    assert!(label_area(&test).width() > before.width());
+    let width_after = test.query(&label).get().layout().area.width();
+    assert!(
+        width_after > width_before,
+        "label should grow after widening the font axis"
+    );
     assert_span_axes(&test, 125.);
 }
