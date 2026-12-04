@@ -173,8 +173,13 @@ impl ComponentOwned for ComboBox {
             }
         };
 
+        let on_press_outside = move |_: Event<PointerEventData>| {
+            open.set_if_modified(false);
+        };
+
         rect()
             .margin(theme.margin)
+            .maybe(visible, |el| el.on_pointer_press_outside(on_press_outside))
             .on_sized(move |event: Event<SizedEventData>| {
                 input_area.set_if_modified(Some(event.area));
             })
@@ -186,15 +191,6 @@ impl ComponentOwned for ComboBox {
                     a11y_id.request_focus();
                     highlighted.set(None);
                     open.set(true);
-                }
-            })
-            .on_global_pointer_up(move |event: Event<PointerEventData>| {
-                if focus().is_focused()
-                    && !input_area
-                        .peek()
-                        .is_some_and(|area| area.contains(event.global_location().to_f32()))
-                {
-                    open.set_if_modified(false);
                 }
             })
             .child(
