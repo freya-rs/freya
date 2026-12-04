@@ -41,32 +41,63 @@ jobs:
           - restore_rows_3000
           - restore_rows_new_parent_3000
           - dashboard_search_toggle
+          - torin-criterion-flat-1000
+          - torin-criterion-flat-10000
+          - torin-criterion-flat-100000
+          - torin-criterion-binary-12
+          - torin-criterion-binary-14
+          - torin-criterion-binary-17
+          - torin-criterion-wide-5
+          - torin-criterion-wide-5-cached
+          - torin-criterion-wide-7
+          - torin-criterion-wide-7-cached
+          - torin-criterion-aligned-8
+          - torin-criterion-distant-branches-1
+          - torin-criterion-distant-branches-2
+          - torin-criterion-distant-branches-8
         include:
-          - benchmark: torin
-            artifact: hotpath-torin
-            report: torin.json
-            recipe: pt-ci
-            policy: hotpath/policy.toml
-          # torin's Criterion benchmarks, each its own series, through hotpath's
-          # Criterion adapter: `iterations` fixes the layout runs per report.
+          - benchmark: torin-criterion-flat-1000
+            recipe: ptc-ci 'benchmarks/size=1001 depth=2 wide=1000 mode=not cached'
+            iterations: 100
+          - benchmark: torin-criterion-flat-10000
+            recipe: ptc-ci 'benchmarks/size=10001 depth=2 wide=10000 mode=not cached'
+            iterations: 10
+          - benchmark: torin-criterion-flat-100000
+            recipe: ptc-ci 'benchmarks/size=100001 depth=2 wide=100000 mode=not cached'
+            iterations: 10
           - benchmark: torin-criterion-binary-12
-            artifact: hotpath-torin-criterion-binary-12
-            report: torin-criterion-binary-12.json
             recipe: ptc-ci 'benchmarks/size=4095 depth=12 wide=2 mode=not cached'
             iterations: 100
-            policy: hotpath/policy.toml
+          - benchmark: torin-criterion-binary-14
+            recipe: ptc-ci 'benchmarks/size=16383 depth=14 wide=2 mode=not cached'
+            iterations: 10
+          - benchmark: torin-criterion-binary-17
+            recipe: ptc-ci 'benchmarks/size=131071 depth=17 wide=2 mode=not cached'
+            iterations: 10
+          - benchmark: torin-criterion-wide-5
+            recipe: ptc-ci 'benchmarks/size=54241 depth=5 wide=15 mode=not cached'
+            iterations: 10
           - benchmark: torin-criterion-wide-5-cached
-            artifact: hotpath-torin-criterion-wide-5-cached
-            report: torin-criterion-wide-5-cached.json
             recipe: ptc-ci 'benchmarks/size=54241 depth=5 wide=15 mode=cached'
             iterations: 100
-            policy: hotpath/policy.toml
+          - benchmark: torin-criterion-wide-7
+            recipe: ptc-ci 'benchmarks/size=19531 depth=7 wide=5 mode=not cached'
+            iterations: 10
+          - benchmark: torin-criterion-wide-7-cached
+            recipe: ptc-ci 'benchmarks/size=19531 depth=7 wide=5 mode=cached'
+            iterations: 10
           - benchmark: torin-criterion-aligned-8
-            artifact: hotpath-torin-criterion-aligned-8
-            report: torin-criterion-aligned-8.json
             recipe: ptc-ci 'benchmarks/alignments=true size=21845 depth=8 wide=4 mode=not cached'
             iterations: 10
-            policy: hotpath/policy.toml
+          - benchmark: torin-criterion-distant-branches-1
+            recipe: ptc-ci 'benchmarks/size=37449 depth=6 wide=8 mode=cached distant-branches=1'
+            iterations: 10
+          - benchmark: torin-criterion-distant-branches-2
+            recipe: ptc-ci 'benchmarks/size=37449 depth=6 wide=8 mode=cached distant-branches=2'
+            iterations: 10
+          - benchmark: torin-criterion-distant-branches-8
+            recipe: ptc-ci 'benchmarks/size=37449 depth=6 wide=8 mode=cached distant-branches=8'
+            iterations: 10
     concurrency:
       group: hotpath-upload-${{ matrix.benchmark }}-${{ github.ref }}
       cancel-in-progress: false
@@ -75,7 +106,7 @@ jobs:
       id-token: write
     env: &benchmark-env
       HOTPATH_BENCHMARK: ${{ matrix.benchmark }}
-      HOTPATH_POLICY_PATH: ${{ github.workspace }}/${{ matrix.policy || ((startsWith(matrix.benchmark, 'paint_') || matrix.benchmark == 'dashboard_search_toggle' || startsWith(matrix.benchmark, 'scroll_') || matrix.benchmark == 'editor_type' || matrix.benchmark == 'animation_tick') && 'hotpath/painting-policy.toml') || 'hotpath/policy.toml' }}
+      HOTPATH_POLICY_PATH: ${{ github.workspace }}/${{ (startsWith(matrix.benchmark, 'paint_') || matrix.benchmark == 'dashboard_search_toggle' || startsWith(matrix.benchmark, 'scroll_') || matrix.benchmark == 'editor_type' || matrix.benchmark == 'animation_tick') && 'hotpath/painting-policy.toml' || 'hotpath/policy.toml' }}
       HOTPATH_OUTPUT_FORMAT: json
       HOTPATH_USER_METADATA: runner=Linux-X64,toolchain=1.99.0,profile=optimized,valgrind=3.26.0
       # Blank (Criterion untouched) for the non-Criterion benchmarks.
@@ -106,7 +137,7 @@ jobs:
         env:
           HOTPATH_UPLOAD: ${{ github.event_name == 'push' && 'fail-on-error' || '0' }}
           HOTPATH_UPLOAD_RESPONSE_PATH: ${{ runner.temp }}/upload.json
-          HOTPATH_OUTPUT_PATH: ${{ github.workspace }}/${{ matrix.report || format('{0}.json', matrix.benchmark) }}
+          HOTPATH_OUTPUT_PATH: ${{ github.workspace }}/${{ matrix.benchmark }}.json
           HOTPATH_MERGE_REPORT: ${{ runner.temp }}/native.json
           HOTPATH_CALLGRIND_OUT_FILE: ${{ runner.temp }}/callgrind.out.%p
           CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: valgrind -q --tool=callgrind --instr-atstart=no --callgrind-out-file=${{ runner.temp }}/callgrind.out.%p
@@ -118,11 +149,11 @@ jobs:
             test -s "$HOTPATH_UPLOAD_RESPONSE_PATH"
           fi
       - name: Upload report
-        if: ${{ !cancelled() && hashFiles(matrix.report || format('{0}.json', matrix.benchmark)) != '' }}
+        if: ${{ !cancelled() && hashFiles(format('{0}.json', matrix.benchmark)) != '' }}
         uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
         with:
-          name: ${{ matrix.artifact || format('hotpath-{0}', matrix.benchmark) }}
-          path: ${{ matrix.report || format('{0}.json', matrix.benchmark) }}
+          name: hotpath-${{ matrix.benchmark }}
+          path: ${{ matrix.benchmark }}.json
           retention-days: 1
           if-no-files-found: error
   report:

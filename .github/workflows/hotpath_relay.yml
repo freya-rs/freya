@@ -45,19 +45,20 @@ jobs:
           - restore_rows_3000
           - restore_rows_new_parent_3000
           - dashboard_search_toggle
-        include:
-          - benchmark: torin
-            artifact: hotpath-torin
-            report: torin.json
-          - benchmark: torin-criterion-binary-12
-            artifact: hotpath-torin-criterion-binary-12
-            report: torin-criterion-binary-12.json
-          - benchmark: torin-criterion-wide-5-cached
-            artifact: hotpath-torin-criterion-wide-5-cached
-            report: torin-criterion-wide-5-cached.json
-          - benchmark: torin-criterion-aligned-8
-            artifact: hotpath-torin-criterion-aligned-8
-            report: torin-criterion-aligned-8.json
+          - torin-criterion-flat-1000
+          - torin-criterion-flat-10000
+          - torin-criterion-flat-100000
+          - torin-criterion-binary-12
+          - torin-criterion-binary-14
+          - torin-criterion-binary-17
+          - torin-criterion-wide-5
+          - torin-criterion-wide-5-cached
+          - torin-criterion-wide-7
+          - torin-criterion-wide-7-cached
+          - torin-criterion-aligned-8
+          - torin-criterion-distant-branches-1
+          - torin-criterion-distant-branches-2
+          - torin-criterion-distant-branches-8
     permissions:
       actions: read
       id-token: write
@@ -69,5 +70,5 @@ jobs:
       - uses: hotpath-rs/hotpath-relay@v1.0.0
         with:
           benchmark: ${{ matrix.benchmark }}
-          artifact_name: ${{ matrix.artifact || format('hotpath-{0}', matrix.benchmark) }}
-          report_file: ${{ matrix.report || format('{0}.json', matrix.benchmark) }}
+          artifact_name: hotpath-${{ matrix.benchmark }}
+          report_file: ${{ matrix.benchmark }}.json
