@@ -205,13 +205,12 @@ impl Component for Select {
             open.set_if_modified(false);
         };
 
-        let on_global_key_down = move |e: Event<KeyboardEventData>| match e.key {
-            Key::Named(NamedKey::Escape) => {
+        let on_key_down = move |event: Event<KeyboardEventData>| match event.key {
+            Key::Named(NamedKey::Escape) if *open.peek() => {
                 open.set_if_modified(false);
+                event.stop_propagation();
             }
-            Key::Named(NamedKey::Enter) if a11y_id.is_focused() => {
-                open.toggle();
-            }
+            Key::Named(NamedKey::ArrowUp | NamedKey::ArrowDown) => event.stop_propagation(),
             _ => {}
         };
 
@@ -251,14 +250,7 @@ impl Component for Select {
         };
 
         rect()
-            .on_key_down(|event: Event<KeyboardEventData>| {
-                if matches!(
-                    event.key,
-                    Key::Named(NamedKey::ArrowUp | NamedKey::ArrowDown)
-                ) {
-                    event.stop_propagation();
-                }
-            })
+            .on_key_down(on_key_down)
             .child(
                 rect()
                     .font_size(theme.font_size)
@@ -270,7 +262,6 @@ impl Component for Select {
                     .on_pointer_leave(on_pointer_leave)
                     .cursor(self.cursor_icon)
                     .on_press(on_press)
-                    .on_global_key_down(on_global_key_down)
                     .on_global_pointer_up(on_global_pointer_up)
                     .on_sized(move |e: Event<SizedEventData>| {
                         button_area.set_if_modified(Some(e.area));
