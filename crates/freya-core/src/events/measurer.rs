@@ -130,6 +130,10 @@ impl EventsMeasurer for EventsMeasurerAdapter<'_> {
             .map(|layout| layout.visible_area())
     }
 
+    fn press_outside_event(&self) -> Option<EventName> {
+        Some(EventName::PointerPressOutside)
+    }
+
     fn new_emmitable_event(
         &self,
         key: Self::Key,
