@@ -86,7 +86,7 @@ impl EventName {
             // Over events have priority over enter events.
             event if event.is_non_exclusive_enter() => 3,
             event if event.is_global() => 5,
-            Self::PointerPressOutside => 6,
+            event if event.is_pointer_press_outside() => 6,
             _ => 4,
         }
     }
@@ -136,6 +136,10 @@ impl EventName {
 
     pub fn is_press(&self) -> bool {
         matches!(self, Self::PointerPress)
+    }
+
+    pub fn is_pointer_press_outside(&self) -> bool {
+        matches!(self, Self::PointerPressOutside)
     }
 }
 
@@ -268,7 +272,7 @@ impl ragnarok::NameOfEvent for EventName {
     }
 
     fn does_bubble(&self) -> bool {
-        *self != Self::PointerPressOutside
+        !self.is_pointer_press_outside()
             && !self.is_moved()
             && !self.is_enter()
             && !self.is_left()
