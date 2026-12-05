@@ -1,6 +1,9 @@
-use std::time::{
-    Duration,
-    Instant,
+use std::{
+    collections::VecDeque,
+    time::{
+        Duration,
+        Instant,
+    },
 };
 
 use freya_core::prelude::*;
@@ -280,7 +283,7 @@ const FLING_MAX_SPEED: f64 = 8000.0;
 const DRAG_MIN_SAMPLE_TIME: f64 = 1.0 / 120.0;
 
 /// Maximum time since the last drag movement that still allows a fling.
-const FLING_RELEASE_TIMEOUT: Duration = Duration::from_millis(100);
+pub const FLING_RELEASE_TIMEOUT: Duration = Duration::from_millis(100);
 
 /// Scrolling feel of a [`TargetPlatform`].
 pub(crate) trait ScrollFeel {
@@ -300,6 +303,55 @@ impl ScrollFeel for TargetPlatform {
     }
 }
 
+/// Replaces the fling that follows a touch drag, or a touchpad gesture where the
+/// platform reports its phases. Provide it as a root context.
+///
+/// ```rust
+/// # use freya::prelude::*;
+/// fn app() -> impl IntoElement {
+///     use_hook(|| {
+///         provide_root_context(TouchFling(|samples| {
+///             // Average velocity over the samples, then travel 0.4 s worth of it.
+///             let (first, last) = (samples.first()?, samples.last()?);
+///             let seconds = last.0.duration_since(first.0).as_secs_f64();
+///             (seconds > 0.0).then(|| Fling {
+///                 travel: (last.1 - first.1) / seconds * 0.4,
+///                 duration: 0.8,
+///                 curve: |t| 1.0 - (1.0 - t).powi(3),
+///             })
+///         }))
+///     });
+///     rect()
+/// }
+/// ```
+///
+/// It gets the drag's recent samples, oldest first: when the press and each
+/// move arrived and the content offset they moved to, in pixels, positive
+/// toward the end. They cover the last [`FLING_RELEASE_TIMEOUT`] of the drag.
+/// `None` means no fling.
+#[derive(Clone, Copy)]
+pub struct TouchFling(pub fn(samples: &[(Instant, ScrollPoint)]) -> Option<Fling>);
+
+/// A fling, see [`TouchFling`].
+#[derive(Clone, Copy)]
+pub struct Fling {
+    /// How far it travels on each axis, in pixels, positive toward the end.
+    pub travel: ScrollVector,
+    /// How long it takes, in seconds.
+    pub duration: f64,
+    /// Share of the distance travelled at a share of the duration, both from 0 to 1.
+    pub curve: fn(f64) -> f64,
+}
+
+/// A [`Fling`] in progress.
+#[derive(Clone, Copy)]
+struct FlingCurve {
+    from: ScrollPoint,
+    delta: ScrollVector,
+    fling: Fling,
+    elapsed: f64,
+}
+
 /// Moves a value towards a target with a smooth and continuous animation.
 #[derive(Clone, Copy, Default)]
 pub(crate) struct SmoothDamp {
@@ -307,6 +359,7 @@ pub(crate) struct SmoothDamp {
     position: ScrollPoint,
     velocity: ScrollVector,
     smooth_time: f64,
+    curve: Option<FlingCurve>,
 }
 
 impl SmoothDamp {
@@ -316,6 +369,7 @@ impl SmoothDamp {
             position: ScrollPoint::zero(),
             velocity: ScrollVector::zero(),
             smooth_time: TargetPlatform::Unknown.scroll_smoothing_time(),
+            curve: None,
         }
     }
 
@@ -326,6 +380,39 @@ impl SmoothDamp {
     /// Returns whether it has settled onto `target`.
     fn advance(&mut self, target: ScrollPoint, elapsed_seconds: f64) -> bool {
         let target = (target - self.origin).to_point();
+        if let Some(curve) = &mut self.curve {
+            curve.elapsed += elapsed_seconds;
+            let progress = (curve.elapsed / curve.fling.duration).min(1.0);
+            let position =
+                (curve.from + curve.delta * (curve.fling.curve)(progress) - self.origin).to_point();
+            // Each axis stops at the content's edge, which the target is clamped to.
+            let reached =
+                |position: f64, target: f64, delta: f64| (position - target) * delta >= 0.0;
+            let reached_x = reached(position.x, target.x, curve.delta.x);
+            let reached_y = reached(position.y, target.y, curve.delta.y);
+            let done = progress >= 1.0 || (reached_x && reached_y);
+            let position = ScrollPoint::new(
+                if done || reached_x {
+                    target.x
+                } else {
+                    position.x
+                },
+                if done || reached_y {
+                    target.y
+                } else {
+                    position.y
+                },
+            );
+            if elapsed_seconds > 0.0 {
+                self.velocity = (position - self.position) / elapsed_seconds;
+            }
+            self.position = position;
+            if done {
+                self.curve = None;
+                self.velocity = ScrollVector::zero();
+            }
+            return done;
+        }
         let omega = 2.0 / self.smooth_time;
         let decay = (-omega * elapsed_seconds).exp();
         let change = self.position - target;
@@ -347,24 +434,43 @@ impl SmoothDamp {
 }
 
 /// Velocity tracked while the content is dragged, to fling with on release.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(crate) struct Drag {
     velocity: ScrollVector,
     last_move: Instant,
+    offset: ScrollPoint,
+    samples: VecDeque<(Instant, ScrollPoint)>,
 }
 
 impl Default for Drag {
     fn default() -> Self {
-        Self {
-            velocity: ScrollVector::zero(),
-            last_move: Instant::now(),
-        }
+        Self::new(ScrollVector::zero())
     }
 }
 
 impl Drag {
+    fn new(velocity: ScrollVector) -> Self {
+        let now = Instant::now();
+        Self {
+            velocity,
+            last_move: now,
+            offset: ScrollPoint::zero(),
+            // The press is the first sample, so a drag with few moves still has a velocity.
+            samples: VecDeque::from([(now, ScrollPoint::zero())]),
+        }
+    }
+
     fn track(&mut self, delta: ScrollVector) {
         let now = Instant::now();
+        self.offset += delta;
+        self.samples.push_back((now, self.offset));
+        while self
+            .samples
+            .front()
+            .is_some_and(|(time, _)| now.duration_since(*time) > FLING_RELEASE_TIMEOUT)
+        {
+            self.samples.pop_front();
+        }
         let elapsed_seconds = now
             .duration_since(self.last_move)
             .as_secs_f64()
@@ -397,6 +503,7 @@ impl ScrollController {
         {
             let mut damp = self.damp.write();
             damp.smooth_time = smooth_time;
+            damp.curve = None;
             if let Some(velocity) = velocity {
                 damp.velocity = velocity;
             }
@@ -451,9 +558,7 @@ impl ScrollController {
             TouchPhase::Moved => self.drag.write().track(-delta),
             TouchPhase::Ended => {
                 let bounds = *self.bounds.peek();
-                if self.drag.peek().last_move.elapsed() < FLING_RELEASE_TIMEOUT
-                    && let Some((content, viewport)) = bounds
-                {
+                if let Some((content, viewport)) = bounds {
                     self.release_drag(self.animated_position(self.position()), content, viewport);
                 }
                 self.drag.set(Drag::default());
@@ -471,10 +576,7 @@ impl ScrollController {
     /// Freezes the animation and starts a drag from the momentum it caught.
     pub fn begin_drag(&mut self) {
         let caught_velocity = self.stop();
-        self.drag.set(Drag {
-            velocity: caught_velocity,
-            last_move: Instant::now(),
-        });
+        self.drag.set(Drag::new(caught_velocity));
     }
 
     /// Tracks a drag delta in scroll coordinates, positive toward the end.
@@ -483,10 +585,44 @@ impl ScrollController {
         self.drag.write().track(delta);
     }
 
-    /// Ends a drag, flinging when it was fast enough to be a flick.
+    /// Ends a drag, flinging when it was fast enough to be a flick and still moving.
     pub fn release_drag(&mut self, from: ScrollPoint, content: ScrollSize, viewport: ScrollSize) {
-        let velocity = self.drag.peek().velocity;
-        if velocity.length() < FLING_MIN_SPEED {
+        let (velocity, last_move) = {
+            let drag = self.drag.peek();
+            (drag.velocity, drag.last_move)
+        };
+        if velocity.length() < FLING_MIN_SPEED || last_move.elapsed() >= FLING_RELEASE_TIMEOUT {
+            return;
+        }
+
+        if let Some(TouchFling(fling)) = try_consume_root_context::<TouchFling>() {
+            let samples: Vec<_> = self.drag.peek().samples.iter().copied().collect();
+            let Some(fling) = fling(&samples) else {
+                return;
+            };
+            let finite = fling.travel.x.is_finite() && fling.travel.y.is_finite();
+            if !finite || fling.duration.is_nan() || fling.duration <= 0.0 {
+                return;
+            }
+            let delta = fling.travel;
+            let end = from + delta;
+            self.start(from, None, TargetPlatform::get().scroll_fling_time());
+            self.damp.write().curve = Some(FlingCurve {
+                from,
+                delta,
+                fling,
+                elapsed: 0.0,
+            });
+            self.scroll_to_x(get_corrected_scroll_position(
+                content.width,
+                viewport.width,
+                end.x,
+            ));
+            self.scroll_to_y(get_corrected_scroll_position(
+                content.height,
+                viewport.height,
+                end.y,
+            ));
             return;
         }
 
@@ -517,8 +653,10 @@ impl ScrollController {
         }
 
         let velocity = self.damp.peek().velocity;
-        if velocity != ScrollVector::zero() {
-            self.damp.write().velocity = ScrollVector::zero();
+        if velocity != ScrollVector::zero() || self.damp.peek().curve.is_some() {
+            let mut damp = self.damp.write();
+            damp.velocity = ScrollVector::zero();
+            damp.curve = None;
         }
         velocity
     }
