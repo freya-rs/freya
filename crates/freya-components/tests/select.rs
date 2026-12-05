@@ -67,6 +67,46 @@ pub fn clicking_another_select_keeps_it_open() {
 }
 
 #[test]
+pub fn arrow_navigation_keeps_select_items_fully_in_view() {
+    let mut test = launch_test(|| {
+        Select::new().selected_item("Choose item").child(
+            ScrollView::new()
+                .width(Size::px(160.))
+                .height(Size::px(90.))
+                .scroll_with_arrows(false)
+                .children((0..8).map(|item| MenuItem::new().child(format!("Item {item}")))),
+        )
+    });
+    test.sync_and_update();
+    test.click(&find::text("Choose item"));
+    test.wait_until(Duration::from_secs(1), |test| {
+        test.query(&find::text("Item 0")).find().is_some()
+    });
+
+    let viewport = test.query(&find::role(AccessibilityRole::ScrollView)).get();
+    let items = test.query(&find::role(AccessibilityRole::MenuItem)).all();
+    for (key, indices) in [
+        (NamedKey::ArrowDown, (0..8).collect::<Vec<_>>()),
+        (NamedKey::ArrowUp, (0..7).rev().collect()),
+    ] {
+        for index in indices {
+            test.press_key(Key::Named(key));
+            let item = &items[index];
+            let item_id = item.element().accessibility().a11y_id.unwrap();
+            assert_eq!(test.sync_and_update().focus, item_id);
+            test.sync_and_update();
+            let item_area = item.layout().area;
+            let viewport_area = viewport.layout().area;
+            assert!(
+                item_area.min_y() >= viewport_area.min_y() - 0.01
+                    && item_area.max_y() <= viewport_area.max_y() + 0.01,
+                "{key:?} left item {index} clipped: {item_area:?}"
+            );
+        }
+    }
+}
+
+#[test]
 pub fn opening_second_select_does_not_close_itself_while_its_focus_is_still_landing() {
     let mut test = launch_test(two_selects_app);
     test.sync_and_update();
