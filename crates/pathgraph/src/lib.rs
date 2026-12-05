@@ -34,8 +34,7 @@ impl<V> PathGraphEntry<V> {
                         items: Vec::new(),
                     });
                 }
-                // Only shift on collision with a real sibling. Empty
-                // placeholders from prior moves are filled in place.
+                // Fill empty slots in place and shift occupied siblings.
                 Some(existing) if path.len() == 1 && existing.value.is_some() => {
                     self.items.insert(
                         path[0] as usize,
@@ -48,32 +47,6 @@ impl<V> PathGraphEntry<V> {
                 _ => {}
             }
             self.items[path[0] as usize].insert(&path[1..], value)
-        }
-    }
-
-    pub fn insert_entry(&mut self, path: &[u32], entry: PathGraphEntry<V>) {
-        if path.is_empty() {
-            *self = entry;
-        } else {
-            match self.items.get(path[0] as usize) {
-                None => {
-                    self.items.resize_with(path[0] as usize + 1, || Self {
-                        value: None,
-                        items: Vec::new(),
-                    });
-                }
-                Some(existing) if path.len() == 1 && existing.value.is_some() => {
-                    self.items.insert(
-                        path[0] as usize,
-                        Self {
-                            value: None,
-                            items: Vec::new(),
-                        },
-                    );
-                }
-                _ => {}
-            }
-            self.items[path[0] as usize].insert_entry(&path[1..], entry)
         }
     }
 
@@ -267,6 +240,10 @@ impl<V> PathGraphEntry<V> {
         }
     }
 
+    pub fn value_ref(&self) -> Option<&V> {
+        self.value.as_ref()
+    }
+
     pub fn value(self) -> Option<V> {
         self.value
     }
@@ -308,17 +285,13 @@ impl<V> PathGraph<V> {
         }
     }
 
-    pub fn insert_entry(&mut self, path: &[u32], entry: PathGraphEntry<V>) {
-        if let Some(root_entry) = &mut self.entry {
-            root_entry.insert_entry(path, entry);
-        } else {
-            let mut root_entry = PathGraphEntry {
-                value: None,
-                items: Vec::new(),
-            };
-            root_entry.insert_entry(path, entry);
-            self.entry = Some(root_entry);
+    /// Returns the immediate child slots, including placeholders, in sibling order.
+    pub fn children_mut(&mut self, path: &[u32]) -> Option<&mut [PathGraphEntry<V>]> {
+        let mut parent = self.entry.as_mut()?;
+        for &index in path {
+            parent = parent.items.get_mut(index as usize)?;
         }
+        Some(&mut parent.items)
     }
 
     pub fn remove(&mut self, path: &[u32]) -> Option<PathGraphEntry<V>> {
@@ -428,20 +401,13 @@ impl<V> PathGraph<V> {
 mod tests {
     use super::*;
 
-    /// An `insert` targeting a placeholder left by a prior `remove` +
-    /// `insert_entry` pair must fill it in place instead of shifting siblings.
     #[test]
-    fn insert_fills_placeholder_left_by_move_sequence() {
+    fn insert_fills_sparse_slot_without_shifting_siblings() {
         let mut graph = PathGraph::<u32>::new();
         graph.insert(&[], 0);
         graph.insert(&[0], 10);
-        graph.insert(&[0, 0], 100);
-        graph.insert(&[0, 1], 200);
-
-        let a = graph.remove(&[0, 1]).unwrap();
-        graph.insert_entry(&[0, 0], a);
-        let b = graph.remove(&[0, 1]).unwrap();
-        graph.insert_entry(&[0, 2], b);
+        graph.insert(&[0, 0], 200);
+        graph.insert(&[0, 2], 100);
 
         assert_eq!(graph.get(&[0, 0]), Some(&200));
         assert_eq!(graph.get(&[0, 1]), None);
