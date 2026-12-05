@@ -292,6 +292,24 @@ impl AccessibilityTree {
         })
     }
 
+    fn focusable_group_members<'a>(
+        &'a self,
+        tree: &'a Tree,
+        group_id: AccessibilityId,
+    ) -> impl Iterator<Item = AccessibilityId> + 'a {
+        tree.accessibility_groups
+            .get(&group_id)
+            .into_iter()
+            .flatten()
+            .copied()
+            .filter(|id| {
+                self.map
+                    .get(id)
+                    .and_then(|node_id| tree.accessibility_state.get(node_id))
+                    .is_some_and(|state| state.a11y_focusable.is_enabled())
+            })
+    }
+
     /// Focus a Node given the strategy.
     pub fn focus_node_with_strategy(
         &mut self,
@@ -305,50 +323,46 @@ impl AccessibilityTree {
             return;
         }
 
-        let (navigable_nodes, focused_id) = if strategy.mode()
-            == Some(AccessibilityFocusMovement::InsideGroup)
-        {
-            // Get all accessible nodes in the current group
-            let mut group_nodes = Vec::new();
-
-            let node_id = self.map.get(&self.focused_id).unwrap();
-            let accessibility_state = tree.accessibility_state.get(node_id).unwrap();
-            let member_accessibility_id = accessibility_state.a11y_member_of;
-            if let Some(member_accessibility_id) = member_accessibility_id {
-                group_nodes = tree
-                    .accessibility_groups
-                    .get(&member_accessibility_id)
-                    .cloned()
-                    .unwrap_or_default()
-                    .into_iter()
-                    .filter(|id| {
-                        let node_id = self.map.get(id).unwrap();
-                        let accessibility_state = tree.accessibility_state.get(node_id).unwrap();
-                        accessibility_state.a11y_focusable == Focusable::Enabled
-                    })
-                    .collect();
+        if let AccessibilityFocusStrategy::FirstInGroup(group_id) = strategy {
+            let first = self.focusable_group_members(tree, group_id).next();
+            if let Some(first) = first {
+                self.focused_id = first;
             }
-            (group_nodes, self.focused_id)
-        } else {
-            let mut nodes = Vec::new();
+            return;
+        }
 
-            tree.traverse_depth(|node_id| {
-                let accessibility_state = tree.accessibility_state.get(&node_id).unwrap();
-                let member_accessibility_id = accessibility_state.a11y_member_of;
+        let (navigable_nodes, focused_id) =
+            if strategy.mode() == Some(AccessibilityFocusMovement::InsideGroup) {
+                let group_id = self
+                    .map
+                    .get(&self.focused_id)
+                    .and_then(|node_id| tree.accessibility_state.get(node_id))
+                    .and_then(|state| state.a11y_member_of);
+                let group_nodes = group_id
+                    .into_iter()
+                    .flat_map(|group_id| self.focusable_group_members(tree, group_id))
+                    .collect();
+                (group_nodes, self.focused_id)
+            } else {
+                let mut nodes = Vec::new();
 
-                // Exclude nodes that are members of groups except for the parent of the group
-                if let Some(member_accessibility_id) = member_accessibility_id
-                    && member_accessibility_id != accessibility_state.a11y_id
-                {
-                    return;
-                }
-                if accessibility_state.a11y_focusable == Focusable::Enabled {
-                    nodes.push(accessibility_state.a11y_id);
-                }
-            });
+                tree.traverse_depth(|node_id| {
+                    let accessibility_state = tree.accessibility_state.get(&node_id).unwrap();
+                    let member_accessibility_id = accessibility_state.a11y_member_of;
 
-            (nodes, self.focused_id)
-        };
+                    // Exclude nodes that are members of groups except for the parent of the group
+                    if let Some(member_accessibility_id) = member_accessibility_id
+                        && member_accessibility_id != accessibility_state.a11y_id
+                    {
+                        return;
+                    }
+                    if accessibility_state.a11y_focusable == Focusable::Enabled {
+                        nodes.push(accessibility_state.a11y_id);
+                    }
+                });
+
+                (nodes, self.focused_id)
+            };
 
         let node_index = navigable_nodes
             .iter()
