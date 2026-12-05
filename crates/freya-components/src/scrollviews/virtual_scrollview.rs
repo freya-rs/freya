@@ -661,7 +661,6 @@ impl<D: PartialEq + 'static, B: Fn(VirtualItem, &D) -> Element + 'static> Compon
             if clicking_scrollbar.is_some() {
                 e.prevent_default();
                 timeout.reset();
-                a11y_id.request_focus();
             }
         };
 
