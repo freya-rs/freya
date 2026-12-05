@@ -400,54 +400,57 @@ impl AccessibilityTree {
         };
         let mut target_node = node_id;
         let mut emmitable_events = Vec::new();
-        // Iterate over the inherited scrollables from the closes to the farthest
-        for closest_scrollable in effect_state.scrollables.iter().rev() {
-            // Every scrollable has a target node, the first scrollable target is the focused node that we want to make visible,
-            // the rest scrollables will in the other hand just have the previous scrollable as target
-            let target_layout_node = tree.layout.get(&target_node).unwrap();
-            let target_area = target_layout_node.area;
-            let scrollable_layout_node = tree.layout.get(closest_scrollable).unwrap();
-            let scrollable_target_area = scrollable_layout_node.area;
+        let reveal_delta =
+            |target_min: f32, target_max: f32, viewport_min: f32, viewport_max: f32| {
+                let leading_delta = viewport_min - target_min;
+                if target_min < viewport_min {
+                    leading_delta
+                } else {
+                    (viewport_max - target_max).min(0.).max(leading_delta)
+                }
+            };
 
-            // We only want to scroll if it is not visible
-            if !effect_state.is_visible(&tree.layout, &target_area) {
-                let element = tree.elements.get(closest_scrollable).unwrap();
-                let scroll_x = element
-                    .accessibility()
-                    .builder
-                    .scroll_x()
-                    .unwrap_or_default() as f32;
-                let scroll_y = element
-                    .accessibility()
-                    .builder
-                    .scroll_y()
-                    .unwrap_or_default() as f32;
+        for scrollable in effect_state.scrollables.iter().rev() {
+            let (Some(target), Some(viewport)) =
+                (tree.layout.get(&target_node), tree.layout.get(scrollable))
+            else {
+                continue;
+            };
+            let target_area = target.area;
+            let viewport_area = viewport.area;
+            let delta_x = reveal_delta(
+                target_area.min_x(),
+                target_area.max_x(),
+                viewport_area.min_x(),
+                viewport_area.max_x(),
+            );
+            let delta_y = reveal_delta(
+                target_area.min_y(),
+                target_area.max_y(),
+                viewport_area.min_y(),
+                viewport_area.max_y(),
+            );
 
-                // Get the relative diff from where the scrollable scroll starts
-                let diff_x = target_area.min_x() - scrollable_target_area.min_x() - scroll_x;
-                let diff_y = target_area.min_y() - scrollable_target_area.min_y() - scroll_y;
-
-                // And get the distance it needs to scroll in order to make the target visible
-                let delta_y = -(scroll_y + diff_y);
-                let delta_x = -(scroll_x + diff_x);
-                emmitable_events.push(EmmitableEvent {
-                    name: EventName::Wheel,
-                    source_event: EventName::Wheel,
-                    node_id: *closest_scrollable,
-                    data: EventType::Wheel(WheelEventData::new(
-                        delta_x as f64,
-                        delta_y as f64,
-                        WheelDelta::Custom,
-                        WheelSource::Unknown,
-                        TouchPhase::Moved,
-                        CursorPoint::default(),
-                        CursorPoint::default(),
-                    )),
-                    bubbles: false,
-                });
-                // Change the target to the current scrollable, so that the next scrollable makes sure this one is visible
-                target_node = *closest_scrollable;
+            if delta_x == 0. && delta_y == 0. {
+                continue;
             }
+
+            emmitable_events.push(EmmitableEvent {
+                name: EventName::Wheel,
+                source_event: EventName::Wheel,
+                node_id: *scrollable,
+                data: EventType::Wheel(WheelEventData::new(
+                    delta_x as f64,
+                    delta_y as f64,
+                    WheelDelta::Custom,
+                    WheelSource::Unknown,
+                    TouchPhase::Moved,
+                    CursorPoint::default(),
+                    CursorPoint::default(),
+                )),
+                bubbles: false,
+            });
+            target_node = *scrollable;
         }
         events_sender
             .unbounded_send(EventsChunk::Processed(ProcessedEvents {
