@@ -36,6 +36,8 @@ impl FontArgument {
             }
         }
 
+        coordinates.sort_unstable_by_key(|coordinate| *coordinate.axis);
+
         let overrides;
         let arguments = FontArguments::new().set_variation_design_position(VariationPosition {
             coordinates: &coordinates,

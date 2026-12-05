@@ -16,10 +16,17 @@ use freya_engine::prelude::VariationCoordinate;
 /// label().font_variation(("wght", 650.)).text("Hello");
 /// ```
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(try_from = "FontVariationData"))]
 #[derive(Debug, Clone, PartialEq)]
 pub struct FontVariation {
+    #[cfg_attr(
+        feature = "serde",
+        serde(deserialize_with = "FontVariation::deserialize_tag")
+    )]
     tag: Cow<'static, str>,
+    #[cfg_attr(
+        feature = "serde",
+        serde(deserialize_with = "FontVariation::deserialize_value")
+    )]
     value: f32,
 }
 
@@ -29,15 +36,40 @@ impl FontVariation {
         tag: impl Into<Cow<'static, str>>,
         value: f32,
     ) -> Result<Self, InvalidFontVariation> {
-        let tag = tag.into();
+        Ok(Self {
+            tag: Self::validate_tag(tag.into())?,
+            value: Self::normalize_value(value)?,
+        })
+    }
+
+    fn validate_tag(tag: Cow<'static, str>) -> Result<Cow<'static, str>, InvalidFontVariation> {
         if tag.len() != 4 || !tag.bytes().all(|byte| (b' '..=b'~').contains(&byte)) {
             return Err(InvalidFontVariation::Tag);
         }
+        Ok(tag)
+    }
+
+    fn normalize_value(value: f32) -> Result<f32, InvalidFontVariation> {
         if !value.is_finite() {
             return Err(InvalidFontVariation::Value);
         }
-        let value = if value == 0. { 0. } else { value };
-        Ok(Self { tag, value })
+        Ok(if value == 0. { 0. } else { value })
+    }
+
+    #[cfg(feature = "serde")]
+    fn deserialize_tag<'de, D: serde::Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Cow<'static, str>, D::Error> {
+        Self::validate_tag(serde::Deserialize::deserialize(deserializer)?)
+            .map_err(serde::de::Error::custom)
+    }
+
+    #[cfg(feature = "serde")]
+    fn deserialize_value<'de, D: serde::Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<f32, D::Error> {
+        Self::normalize_value(serde::Deserialize::deserialize(deserializer)?)
+            .map_err(serde::de::Error::custom)
     }
 
     pub fn tag(&self) -> &str {
@@ -71,22 +103,6 @@ impl<T: Into<Cow<'static, str>>> TryFrom<(T, f32)> for FontVariation {
 
     fn try_from((tag, value): (T, f32)) -> Result<Self, Self::Error> {
         Self::new(tag, value)
-    }
-}
-
-#[cfg(feature = "serde")]
-#[derive(serde::Deserialize)]
-struct FontVariationData {
-    tag: String,
-    value: f32,
-}
-
-#[cfg(feature = "serde")]
-impl TryFrom<FontVariationData> for FontVariation {
-    type Error = InvalidFontVariation;
-
-    fn try_from(data: FontVariationData) -> Result<Self, Self::Error> {
-        Self::new(data.tag, data.value)
     }
 }
 
