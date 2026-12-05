@@ -413,6 +413,7 @@ impl Component for ScrollView {
             if clicking_scrollbar.is_some() {
                 e.prevent_default();
                 timeout.reset();
+                a11y_id.request_focus();
             }
         };
 
