@@ -38,6 +38,107 @@ pub fn menu_basic_render() {
 }
 
 #[test]
+pub fn opening_a_menu_allows_immediate_keyboard_navigation() {
+    let mut test = launch_test(|| {
+        let mut open = use_state(|| false);
+        let mut activated = use_state(|| false);
+        rect()
+            .child(
+                Button::new()
+                    .on_press(move |_| open.set(true))
+                    .child("Open menu"),
+            )
+            .child(if activated() {
+                "Activated"
+            } else {
+                "Not activated"
+            })
+            .maybe_child(open().then(|| {
+                Menu::new().child(MenuButton::new().child("First")).child(
+                    MenuButton::new()
+                        .on_press(move |_| activated.set(true))
+                        .child("Second"),
+                )
+            }))
+    });
+    test.sync_and_update();
+    test.press_key(Key::Named(NamedKey::Tab));
+    test.sync_and_update();
+    test.press_key(Key::Named(NamedKey::Enter));
+    test.sync_and_update();
+
+    let items = test.query(&find::role(AccessibilityRole::MenuItem)).all();
+    assert_eq!(items.len(), 2);
+    let first_id = items[0].element().accessibility().a11y_id.unwrap();
+    let second_id = items[1].element().accessibility().a11y_id.unwrap();
+    assert_eq!(test.sync_and_update().focus, first_id);
+
+    test.press_key(Key::Named(NamedKey::ArrowDown));
+    assert_eq!(test.sync_and_update().focus, second_id);
+
+    test.press_key(Key::Named(NamedKey::Enter));
+    assert!(test.query(&find::text("Activated")).find().is_some());
+}
+
+#[test]
+pub fn submenu_keyboard_navigation_moves_focus_between_items_and_triggers() {
+    let mut test = launch_test(|| {
+        Menu::new()
+            .child(
+                SubMenu::new().label("Options").child(
+                    SubMenu::new()
+                        .label("More options")
+                        .child(MenuButton::new().child("Nested item")),
+                ),
+            )
+            .child(MenuButton::new().child("Next item"))
+    });
+    test.sync_and_update();
+    test.sync_and_update();
+
+    let menu_item = find::role(AccessibilityRole::MenuItem);
+    let trigger = test.query(&menu_item).first().unwrap();
+    let trigger_id = trigger.element().accessibility().a11y_id.unwrap();
+    assert_eq!(test.sync_and_update().focus, trigger_id);
+
+    let nested_trigger_label = find::text("More options");
+    let nested_label = find::text("Nested item");
+    for (already_open, open_key, close_key) in [
+        (false, NamedKey::ArrowRight, NamedKey::ArrowLeft),
+        (true, NamedKey::Enter, NamedKey::Escape),
+    ] {
+        if already_open {
+            test.move_cursor_to(trigger.center());
+            assert_eq!(test.sync_and_update().focus, trigger_id);
+            assert!(test.query(&nested_trigger_label).find().is_some());
+        }
+
+        test.press_key(Key::Named(open_key));
+        test.sync_and_update();
+        let submenu = test.query(&find::role(AccessibilityRole::Menu)).all();
+        assert_eq!(submenu.len(), 2);
+        let nested_trigger = submenu[1].query(&menu_item).get();
+        let nested_trigger_id = nested_trigger.element().accessibility().a11y_id.unwrap();
+        assert_eq!(test.sync_and_update().focus, nested_trigger_id);
+
+        test.press_key(Key::Named(open_key));
+        test.sync_and_update();
+        let menus = test.query(&find::role(AccessibilityRole::Menu)).all();
+        assert_eq!(menus.len(), 3);
+        let nested_item = menus[2].query(&menu_item).get();
+        let nested_id = nested_item.element().accessibility().a11y_id.unwrap();
+        assert_eq!(test.sync_and_update().focus, nested_id);
+
+        test.press_key(Key::Named(close_key));
+        assert_eq!(test.sync_and_update().focus, nested_trigger_id);
+        assert!(test.query(&nested_label).find().is_none());
+        test.press_key(Key::Named(close_key));
+        assert_eq!(test.sync_and_update().focus, trigger_id);
+        assert!(test.query(&nested_trigger_label).find().is_none());
+    }
+}
+
+#[test]
 pub fn menu_button_click() {
     fn menu_app() -> impl IntoElement {
         let mut show_menu = use_state(|| true);
@@ -287,8 +388,14 @@ pub fn menu_nested_submenus() {
 #[test]
 pub fn menu_container_standalone() {
     fn menu_app() -> impl IntoElement {
+        let mut activated = use_state(|| false);
         MenuContainer::new()
-            .child(MenuItem::new().child(label().text("Item 1")))
+            .layer(0)
+            .child(
+                MenuItem::new()
+                    .on_press(move |_| activated.set(true))
+                    .child(label().text(if activated() { "Activated" } else { "Item 1" })),
+            )
             .child(MenuItem::new().child(label().text("Item 2")))
             .child(MenuItem::new().child(label().text("Item 3")))
     }
@@ -311,4 +418,19 @@ pub fn menu_container_standalone() {
         Label::try_downcast(&*labels[2].element()).unwrap().text,
         "Item 3"
     );
+
+    let menu = test.query(&find::role(AccessibilityRole::Menu)).get();
+    let menu_id = menu.element().accessibility().a11y_id.unwrap();
+    let first_item = test
+        .query(&find::role(AccessibilityRole::MenuItem))
+        .first()
+        .unwrap();
+    let first_item_id = first_item.element().accessibility().a11y_id.unwrap();
+
+    test.press_key(Key::Named(NamedKey::Tab));
+    assert_eq!(test.sync_and_update().focus, menu_id);
+    test.press_key(Key::Named(NamedKey::ArrowDown));
+    assert_eq!(test.sync_and_update().focus, first_item_id);
+    test.press_key(Key::Named(NamedKey::Enter));
+    assert!(test.query(&find::text("Activated")).find().is_some());
 }
