@@ -83,6 +83,55 @@ pub fn menu_button_click() {
 }
 
 #[test]
+pub fn menu_stays_open_after_dragging_from_an_item() {
+    let mut test = launch_test(|| {
+        let mut show_menu = use_state(|| true);
+        let mut activated = use_state(|| false);
+        rect()
+            .child(format!("Activated: {}", activated()))
+            .maybe_child(show_menu().then(|| {
+                Menu::new()
+                    .on_close(move |_| show_menu.set(false))
+                    .child(
+                        MenuButton::new()
+                            .on_press(|event: Event<PressEventData>| event.prevent_default())
+                            .child("First"),
+                    )
+                    .child(
+                        MenuButton::new()
+                            .on_press(move |_| activated.set(true))
+                            .child("Second"),
+                    )
+            }))
+    });
+    test.sync_and_update();
+
+    let first = find::text("First");
+    let second = find::text("Second");
+    let first_center = test.query(&first).get().center();
+    let second_center = test.query(&second).get().center();
+    let outside = (250., 250.).into();
+    for (start, destination) in [
+        (first_center, second_center),
+        (first_center, outside),
+        (outside, second_center),
+    ] {
+        test.press_at(start);
+        test.move_cursor_to(destination);
+        test.release_at(destination);
+        assert!(test.query(&second).find().is_some());
+        assert!(test.query(&find::text("Activated: false")).find().is_some());
+    }
+
+    test.click(&first);
+    assert!(test.query(&second).find().is_some());
+
+    test.click(&second);
+    assert!(test.query(&find::text("Activated: true")).find().is_some());
+    assert!(test.query(&second).find().is_none());
+}
+
+#[test]
 pub fn menu_close_on_global_click() {
     fn menu_app() -> impl IntoElement {
         let mut show_menu = use_state(|| true);
@@ -108,7 +157,7 @@ pub fn menu_close_on_global_click() {
         "Menu Open: true"
     );
 
-    // Click outside the menu (global mouse up should close it)
+    // Press and release outside the menu to close it.
     test.move_cursor_to((400.0, 400.0));
     test.sync_and_update();
     test.press_at((400.0, 400.0));
@@ -209,8 +258,11 @@ pub fn menu_nested_submenus() {
     assert!(test.query(&option_two).first().is_none());
     assert!(test.query(&option_three).first().is_none());
 
+    test.move_cursor_to((150.0, 20.0));
+    test.press_at((150.0, 20.0));
     test.move_cursor_to((150.0, 60.0));
-    test.sync_and_update();
+    assert!(test.query(&option_two).first().is_some());
+    test.release_at((150.0, 60.0));
     assert!(test.query(&option_two).first().is_some());
     assert!(test.query(&option_three).first().is_some());
 
@@ -224,6 +276,12 @@ pub fn menu_nested_submenus() {
     test.sync_and_update();
     assert!(test.query(&option_one).first().is_none());
     assert!(test.query(&more_options).first().is_none());
+
+    test.move_cursor_to((15., 15.));
+    test.move_cursor_to((150., 20.));
+    test.move_cursor_to((150., 60.));
+    test.click(&option_two);
+    assert!(test.query(&find::text("Options")).first().is_none());
 }
 
 #[test]
