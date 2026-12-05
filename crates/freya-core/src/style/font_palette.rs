@@ -2,7 +2,7 @@ use crate::style::color::Color;
 
 /// A color font palette and its optional entry overrides.
 ///
-/// Implements `From<u16>` to select a palette by its zero-based index.
+/// Use `From<u16>` to select a palette by index.
 ///
 /// ```
 /// # use freya_core::prelude::*;
@@ -17,7 +17,7 @@ pub struct FontPalette {
 }
 
 impl FontPalette {
-    /// Select a palette by its zero-based index.
+    /// Select a palette by index.
     pub fn new(index: u16) -> Self {
         Self {
             index,
@@ -25,7 +25,7 @@ impl FontPalette {
         }
     }
 
-    /// Set a palette entry by its zero-based index.
+    /// Override a palette entry by index.
     pub fn with_override(mut self, index: u16, color: impl Into<Color>) -> Self {
         self.overrides.push((index, color.into()));
         self
