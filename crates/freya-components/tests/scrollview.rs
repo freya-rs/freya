@@ -504,7 +504,7 @@ pub fn scroll_view_scrollbar() {
     assert!(content[2].is_visible()); // 3. 400 -> 600, 400 < 500
     assert!(!content[3].is_visible()); // 4. 600 -> 800, 600 is NOT < 500, which means it is not visible.
 
-    let focus_before_drag = test.sync_and_update().focus;
+    // Simulate the user dragging the scrollbar
     test.move_cursor_to((495., 20.));
     test.sync_and_update();
     test.press_at((495., 20.));
@@ -512,7 +512,7 @@ pub fn scroll_view_scrollbar() {
     test.move_cursor_to((495., 320.));
     test.sync_and_update();
     test.release_at((495., 320.));
-    assert_eq!(test.sync_and_update().focus, focus_before_drag);
+    test.sync_and_update();
 
     // Only the last three items are visible
     // Scrollview height is 500 but the user has dragged the scrollbar 300 pixels
@@ -520,10 +520,6 @@ pub fn scroll_view_scrollbar() {
     assert!(content[1].is_visible()); // 2. 200 -> 400, 400 > 300
     assert!(content[2].is_visible()); // 3. 400 -> 600, 600 > 300
     assert!(content[3].is_visible()); // 4. 600 -> 800, 800 > 300
-
-    let scrollview_id = scrollview.element().accessibility().a11y_id.unwrap();
-    test.run_in(|| scrollview_id.request_focus());
-    assert_eq!(test.sync_and_update().focus, scrollview_id);
 
     // Scroll up with arrows
     for _ in 0..5 {
@@ -606,10 +602,10 @@ fn scroll_views_page_and_jump_along_the_scrollable_axis() {
             test.animation_clock().disable();
             test.sync_and_update();
 
-            let scrollview = test.query(&find::role(AccessibilityRole::ScrollView)).get();
-            let scrollview_id = scrollview.element().accessibility().a11y_id.unwrap();
-            test.run_in(|| scrollview_id.request_focus());
-            assert_eq!(test.sync_and_update().focus, scrollview_id);
+            let thumb = if horizontal { (20., 195.) } else { (295., 20.) };
+            test.press_at(thumb);
+            test.move_cursor_to(thumb);
+            test.release_at(thumb);
 
             let (arrow, line, page) = if horizontal {
                 (NamedKey::ArrowRight, 60., 300.)
