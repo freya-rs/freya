@@ -73,6 +73,11 @@ pub trait NameOfEvent:
         None
     }
 
+    /// The non-bubbling event to emit after a pointer press outside a listener's subtree.
+    fn new_press_outside() -> Option<Self> {
+        None
+    }
+
     /// Get a set of events derived from this event. For example, mouse movement derives into mouse movement + mouse enter.
     fn get_derived_events(&self) -> HashSet<Self>;
     /// Get a set of global events derived from this event.

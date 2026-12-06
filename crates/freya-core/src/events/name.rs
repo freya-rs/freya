@@ -344,4 +344,8 @@ impl ragnarok::NameOfEvent for EventName {
     fn new_drag_leave() -> Option<Self> {
         Some(Self::DragLeave)
     }
+
+    fn new_press_outside() -> Option<Self> {
+        Some(Self::PointerPressOutside)
+    }
 }

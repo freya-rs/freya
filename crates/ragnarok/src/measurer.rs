@@ -36,11 +36,6 @@ where
 
     fn try_area_of(&self, key: &Self::Key) -> Option<Area>;
 
-    /// The non-bubbling event to emit after a pointer press outside a listener's subtree.
-    fn press_outside_event(&self) -> Option<Self::Name> {
-        None
-    }
-
     fn new_emmitable_event(
         &self,
         key: Self::Key,
@@ -65,8 +60,7 @@ impl<T: EventsMeasurer + private::Sealed> EventsMeasurerRunner for T {
         nodes_state: &mut NodesState<Self::Key>,
         focus_id: Option<Self::Key>,
     ) -> ProcessedEvents<Self::Key, Self::Name, Self::Emmitable, Self::Source> {
-        let press_outside = self
-            .press_outside_event()
+        let press_outside = Self::Name::new_press_outside()
             .filter(|name| self.get_listeners_of(name).next().is_some());
 
         // Get potential events that could be emitted based on the elements layout and viewports
