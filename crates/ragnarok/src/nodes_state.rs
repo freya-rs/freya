@@ -41,6 +41,7 @@ pub type PotentialEvents<Key, Name, Source> =
     FxHashMap<Name, Vec<PotentialEvent<Key, Name, Source>>>;
 
 impl<Key: NodeKey> NodesState<Key> {
+    /// Emits an outside press when the same pointer starts and ends outside a listener's subtree.
     pub(crate) fn measure_press_outside<Measurer: EventsMeasurer<Key = Key>>(
         &mut self,
         measurer: &Measurer,
