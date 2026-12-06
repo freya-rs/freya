@@ -41,18 +41,20 @@ pub type PotentialEvents<Key, Name, Source> =
     FxHashMap<Name, Vec<PotentialEvent<Key, Name, Source>>>;
 
 impl<Key: NodeKey> NodesState<Key> {
-    pub(crate) fn clear_press_outside(&mut self) {
-        self.press_outside_starts.clear();
-    }
-
     pub(crate) fn measure_press_outside<Measurer: EventsMeasurer<Key = Key>>(
         &mut self,
         measurer: &Measurer,
-        name: Measurer::Name,
         sources: &[Measurer::Source],
         potential_events: &PotentialEvents<Key, Measurer::Name, Measurer::Source>,
         events: &mut Vec<Measurer::Emmitable>,
     ) {
+        let Some(name) = Measurer::Name::new_press_outside()
+            .filter(|name| measurer.get_listeners_of(name).next().is_some())
+        else {
+            self.press_outside_starts.clear();
+            return;
+        };
+
         for source in sources {
             let Some(pointer) = source.pointer_id() else {
                 continue;

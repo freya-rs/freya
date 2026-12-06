@@ -60,9 +60,6 @@ impl<T: EventsMeasurer + private::Sealed> EventsMeasurerRunner for T {
         nodes_state: &mut NodesState<Self::Key>,
         focus_id: Option<Self::Key>,
     ) -> ProcessedEvents<Self::Key, Self::Name, Self::Emmitable, Self::Source> {
-        let press_outside = Self::Name::new_press_outside()
-            .filter(|name| self.get_listeners_of(name).next().is_some());
-
         // Get potential events that could be emitted based on the elements layout and viewports
         let potential_events = measure_potential_events(source_events, self, focus_id);
 
@@ -87,17 +84,12 @@ impl<T: EventsMeasurer + private::Sealed> EventsMeasurerRunner for T {
             source_events,
             &mut emmitable_events,
         );
-        if let Some(name) = press_outside {
-            nodes_state.measure_press_outside(
-                self,
-                name,
-                source_events,
-                &potential_events,
-                &mut emmitable_events,
-            );
-        } else {
-            nodes_state.clear_press_outside();
-        }
+        nodes_state.measure_press_outside(
+            self,
+            source_events,
+            &potential_events,
+            &mut emmitable_events,
+        );
 
         // Join all the emmitable events and sort them
         emmitable_events.extend(collateral_emmitable_events);
