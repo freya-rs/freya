@@ -59,6 +59,7 @@ jobs:
           - torin-criterion-distant-branches-1
           - torin-criterion-distant-branches-2
           - torin-criterion-distant-branches-8
+          - torin-criterion-distant-branches-128-sparse-loop
     permissions:
       actions: read
       id-token: write

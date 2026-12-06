@@ -1,5 +1,6 @@
 use std::{
     any::Any,
+    cell::Cell,
     rc::Rc,
 };
 
@@ -163,6 +164,99 @@ fn offset_and_descendant_mutations_do_not_translate_twice() {
     layout.find_best_root(&tree);
     layout.measure(0, viewport(), &mut None::<NoopMeasurer>, &tree);
     assert_matches_fresh(&layout, &tree, viewport());
+}
+
+#[derive(Default)]
+struct CountingTree {
+    tree: TestingTree,
+    parent_lookups: Cell<usize>,
+}
+
+impl TreeAdapter<usize> for CountingTree {
+    fn root_id(&self) -> usize {
+        self.tree.root_id()
+    }
+
+    fn read_node<R>(
+        &self,
+        node_id: &usize,
+        reader: impl FnOnce(&Node, &[usize]) -> R,
+    ) -> Option<R> {
+        self.tree.read_node(node_id, reader)
+    }
+
+    fn height(&self, node_id: &usize) -> Option<u16> {
+        self.tree.height(node_id)
+    }
+
+    fn parent_of(&self, node_id: &usize) -> Option<usize> {
+        self.parent_lookups.set(self.parent_lookups.get() + 1);
+        self.tree.parent_of(node_id)
+    }
+}
+
+#[test]
+fn independent_offsets_and_a_resize_match_fresh_layout_without_pairwise_root_search() {
+    let panel_count = 225;
+    let panels: Vec<_> = (1..=panel_count).map(|index| index * 3).collect();
+    let mut tree = CountingTree::default();
+    tree.tree
+        .add(0, None, panels.clone(), fixed_node(400., 400.));
+    for &panel in &panels {
+        tree.tree
+            .add(panel, Some(0), vec![panel + 1], fixed_node(100., 90.));
+        tree.tree.add(
+            panel + 1,
+            Some(panel),
+            vec![panel + 2],
+            fixed_node(20., 20.),
+        );
+        tree.tree
+            .add(panel + 2, Some(panel + 1), vec![], fixed_node(10., 10.));
+    }
+    let resized_parent = panels[0] + 1;
+    let resized_child = resized_parent + 1;
+    let mut fill_child = Node {
+        width: Size::fill(),
+        ..fixed_node(10., 10.)
+    };
+    tree.tree.set_node(resized_child, fill_child.clone());
+    let mut layout = Torin::new();
+    layout.measure(0, viewport(), &mut None::<NoopMeasurer>, &tree);
+
+    for &panel in &panels[1..] {
+        tree.tree.set_node(
+            panel + 1,
+            Node {
+                offset_x: Length::new(13.),
+                ..fixed_node(20., 20.)
+            },
+        );
+        layout.invalidate_with_reason(panel + 1, DirtyReason::InnerLayout);
+    }
+    tree.tree.set_node(resized_parent, fixed_node(60., 20.));
+    fill_child.offset_x = Length::new(13.);
+    tree.tree.set_node(resized_child, fill_child);
+    layout.invalidate(resized_parent);
+    layout.invalidate_with_reason(resized_child, DirtyReason::InnerLayout);
+
+    tree.parent_lookups.set(0);
+    layout.find_best_root(&tree);
+    let RootNodeCandidate::Multiple(mut roots) = layout.get_root_candidate() else {
+        panic!("Expected independent measurement roots");
+    };
+    roots.sort_unstable();
+    assert_eq!(roots, panels);
+    assert!(tree.parent_lookups.get() <= 6 * panel_count);
+    assert!(
+        layout
+            .dirty
+            .iter()
+            .all(|(&node_id, reason)| node_id == resized_parent
+                || *reason == DirtyReason::InnerLayout)
+    );
+    layout.measure(0, viewport(), &mut None::<NoopMeasurer>, &tree);
+    assert_matches_fresh(&layout, &tree.tree, viewport());
 }
 
 #[test]

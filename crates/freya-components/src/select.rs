@@ -140,7 +140,10 @@ impl Component for Select {
         let mut open = use_state(|| false);
         let mut button_area = use_state(|| None::<Area>);
         let mut list_size = use_state(|| None::<Size2D>);
-        use_provide_context(|| MenuGroup { group_id: a11y_id });
+        use_provide_context(|| MenuGroup {
+            group_id: a11y_id,
+            on_close: Some(EventHandler::new(move |()| open.set_if_modified(false))),
+        });
 
         let focused = use_memo(move || {
             a11y_id.is_focused()
@@ -187,8 +190,6 @@ impl Component for Select {
                 a11y_id.request_focus();
                 open.set(true);
             }
-            // Prevent global mouse up
-            e.prevent_default();
             e.stop_propagation();
         };
 
@@ -200,8 +201,7 @@ impl Component for Select {
             *status.write() = SelectStatus::Idle;
         };
 
-        // Close the select if clicked anywhere
-        let on_global_pointer_up = move |_: Event<PointerEventData>| {
+        let on_press_outside = move |_: Event<PointerEventData>| {
             open.set_if_modified(false);
         };
 
@@ -251,6 +251,7 @@ impl Component for Select {
         };
 
         rect()
+            .maybe(open(), |el| el.on_pointer_press_outside(on_press_outside))
             .on_key_down(|event: Event<KeyboardEventData>| {
                 if matches!(
                     event.key,
@@ -271,7 +272,6 @@ impl Component for Select {
                     .cursor(self.cursor_icon)
                     .on_press(on_press)
                     .on_global_key_down(on_global_key_down)
-                    .on_global_pointer_up(on_global_pointer_up)
                     .on_sized(move |e: Event<SizedEventData>| {
                         button_area.set_if_modified(Some(e.area));
                     })

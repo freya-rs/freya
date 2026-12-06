@@ -4,11 +4,28 @@ use crate::{
     NodeKey,
 };
 
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PointerId {
+    Mouse,
+    Touch(u64),
+}
+
 pub trait SourceEvent: Clone + PartialEq {
     type Name: NameOfEvent;
     type Key: NodeKey;
 
     fn is_pressed(&self) -> bool;
+
+    /// The pointer to track for a primary mouse press or a touch gesture.
+    fn pointer_id(&self) -> Option<PointerId> {
+        None
+    }
+
+    /// Whether this event releases a pointer without cancelling its gesture.
+    fn is_pointer_released(&self) -> bool {
+        false
+    }
+
     fn is_moved(&self) -> bool;
     fn is_touch_released(&self) -> bool;
     fn is_pointer_exit(&self) -> bool {

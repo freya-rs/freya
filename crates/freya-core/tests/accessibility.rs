@@ -112,6 +112,7 @@ fn removing_the_focused_node_focuses_the_nearest_scrollable_ancestor() {
     let outer_id = AccessibilityId(100);
     let inner_id = AccessibilityId(101);
     let focused_id = AccessibilityId(102);
+    let surviving_id = AccessibilityId(103);
     let (mut test, mut show_child) = TestingRunner::new(
         move || {
             let show_child = use_consume::<State<bool>>();
@@ -124,6 +125,7 @@ fn removing_the_focused_node_focuses_the_nearest_scrollable_ancestor() {
                         .a11y_id(inner_id)
                         .a11y_focusable(true)
                         .scrollable(true)
+                        .child(rect().a11y_id(surviving_id).a11y_focusable(true))
                         .maybe(*show_child.read(), |el| {
                             el.child(rect().child(rect().a11y_id(focused_id).a11y_focusable(true)))
                         }),
@@ -138,7 +140,14 @@ fn removing_the_focused_node_focuses_the_nearest_scrollable_ancestor() {
     assert_eq!(test.sync_and_update().focus, focused_id);
 
     show_child.set(false);
-    assert_eq!(test.sync_and_update().focus, inner_id);
+    let update = test.sync_and_update();
+    assert_eq!(update.focus, inner_id);
+    let (_, parent) = update.nodes.iter().find(|(id, _)| *id == inner_id).unwrap();
+    assert_eq!(parent.children(), &[surviving_id]);
+    assert!(!update.nodes.iter().any(|(id, _)| *id == focused_id));
+
+    test.run_in(|| surviving_id.request_focus());
+    assert_eq!(test.sync_and_update().focus, surviving_id);
 }
 
 #[test]

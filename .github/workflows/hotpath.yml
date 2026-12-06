@@ -55,6 +55,7 @@ jobs:
           - torin-criterion-distant-branches-1
           - torin-criterion-distant-branches-2
           - torin-criterion-distant-branches-8
+          - torin-criterion-distant-branches-128-sparse-loop
         include:
           - benchmark: torin-criterion-flat-1000
             recipe: ptc-ci 'benchmarks/size=1001 depth=2 wide=1000 mode=not cached'
@@ -98,6 +99,9 @@ jobs:
           - benchmark: torin-criterion-distant-branches-8
             recipe: ptc-ci 'benchmarks/size=37449 depth=6 wide=8 mode=cached distant-branches=8'
             iterations: 10
+          - benchmark: torin-criterion-distant-branches-128-sparse-loop
+            recipe: ptc-ci 'benchmarks/distant-branches-128-sparse-loop'
+            iterations: 100
     concurrency:
       group: hotpath-upload-${{ matrix.benchmark }}-${{ github.ref }}
       cancel-in-progress: false
