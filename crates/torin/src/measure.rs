@@ -197,6 +197,7 @@ where
         // If possible translate all this Node's descendants to avoid relayout
         if reason == Some(DirtyReason::InnerLayout)
             && must_cache_children
+            && !parent_is_dirty
             && let Some(layout_node) = self.layout.get_mut(&node_id)
         {
             // Get the offset difference since the last layout

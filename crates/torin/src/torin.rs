@@ -7,6 +7,7 @@ use crate::{
     collections::{
         Entry,
         FxHashMap,
+        FxHashSet,
     },
     custom_measurer::LayoutMeasurer,
     geometry::Area,
@@ -58,71 +59,45 @@ impl<Key: NodeKey> RootNodeCandidate<Key> {
         tree_adapter: &impl TreeAdapter<Key>,
         dirty: &mut FxHashMap<Key, DirtyReason>,
     ) {
-        if matches!(self, Self::Valid(current) if *current == *proposed_candidate) {
-            return;
+        let mut candidates = self.take_candidates();
+        candidates.insert(*proposed_candidate);
+        *self = Self::resolve(&candidates, tree_adapter, dirty);
+    }
+
+    fn take_candidates(&mut self) -> FxHashSet<Key> {
+        match self.take() {
+            Self::None => FxHashSet::default(),
+            Self::Valid(candidate) => [candidate].into_iter().collect(),
+            Self::Multiple(candidates) => candidates.into_iter().collect(),
         }
+    }
 
-        let candidates = match self.take() {
-            Self::None => {
-                *self = Self::Valid(*proposed_candidate);
-                return;
-            }
-            Self::Valid(candidate) => alloc::vec![candidate],
-            Self::Multiple(candidates) => candidates,
-        };
-        let mut roots = Vec::with_capacity(candidates.len() + 1);
-        let mut covered = false;
-
-        for current_candidate in candidates {
-            if current_candidate == *proposed_candidate {
-                covered = true;
-                roots.push(current_candidate);
-            } else {
-                let mut continue_walking = true;
-                let closest_parent = tree_adapter.closest_common_parent(
-                    proposed_candidate,
-                    &current_candidate,
-                    |id| {
-                        if !continue_walking {
-                            return;
-                        }
-                        let reason = dirty.get(&id);
-                        match reason {
-                            Some(DirtyReason::InnerLayout) => {
-                                // Remeasure intermediate nodes instead of only translating their children.
-                                dirty.insert(id, DirtyReason::None);
-                            }
-                            Some(DirtyReason::None | DirtyReason::Reorder)
-                                if id != *proposed_candidate =>
-                            {
-                                // Stop updating dirty reasons once an ancestor already requires remeasurement.
-                                continue_walking = false;
-                            }
-                            _ => {}
-                        }
-                    },
-                );
-
-                // Keep covering ancestors and independent branches, dropping covered descendants.
-                if closest_parent == Some(current_candidate) {
-                    covered = true;
-                    roots.push(current_candidate);
-                } else if closest_parent != Some(*proposed_candidate) {
-                    roots.push(current_candidate);
+    fn resolve(
+        candidates: &FxHashSet<Key>,
+        tree_adapter: &impl TreeAdapter<Key>,
+        dirty: &mut FxHashMap<Key, DirtyReason>,
+    ) -> Self {
+        let mut roots = Vec::new();
+        'candidate: for &candidate in candidates {
+            let mut current = candidate;
+            while let Some(parent) = tree_adapter.parent_of(&current) {
+                // An offset-only ancestor must remeasure if a descendant also changed.
+                if let Some(reason @ DirtyReason::InnerLayout) = dirty.get_mut(&parent) {
+                    *reason = DirtyReason::None;
                 }
+                if candidates.contains(&parent) {
+                    continue 'candidate;
+                }
+                current = parent;
             }
+            roots.push(candidate);
         }
 
-        // Add the proposed root only when no retained ancestor covers it.
-        if !covered {
-            roots.push(*proposed_candidate);
+        match roots.as_slice() {
+            [] => Self::None,
+            [root] => Self::Valid(*root),
+            _ => Self::Multiple(roots),
         }
-
-        *self = if roots.len() == 1 {
-            Self::Valid(roots[0])
-        } else {
-            Self::Multiple(roots)
-        };
     }
 }
 
@@ -243,7 +218,7 @@ impl<Key: NodeKey> Torin<Key> {
         self.dirty.entry(node_id).or_insert(reason);
     }
 
-    // Mark as dirty the given Node and all the nodes that depend on it
+    /// Mark a node and its layout dependants as dirty and resolve their measurement roots.
     pub fn check_dirty_dependants(
         &mut self,
         node_id: Key,
@@ -251,57 +226,60 @@ impl<Key: NodeKey> Torin<Key> {
         tree_adapter: &impl TreeAdapter<Key>,
         ignore: bool,
     ) {
+        let mut candidates = self.root_node_candidate.take_candidates();
+        self.collect_dirty_dependants(node_id, reason, tree_adapter, ignore, &mut candidates);
+        self.root_node_candidate =
+            RootNodeCandidate::resolve(&candidates, tree_adapter, &mut self.dirty);
+    }
+
+    /// Propagate layout invalidation and collect candidate roots without resolving them.
+    fn collect_dirty_dependants(
+        &mut self,
+        node_id: Key,
+        reason: DirtyReason,
+        tree_adapter: &impl TreeAdapter<Key>,
+        ignore: bool,
+        candidates: &mut FxHashSet<Key>,
+    ) {
         if self.dirty.contains_key(&node_id) && ignore {
             return;
         }
 
-        // Mark this node as dirty
         self.invalidate_with_reason(node_id, reason);
+        candidates.insert(node_id);
 
-        self.root_node_candidate
-            .propose_new_candidate(&node_id, tree_adapter, &mut self.dirty);
-
-        // Mark this Node's parent if it is affected
-        let parent_id = tree_adapter.parent_of(&node_id);
-
-        if let Some(parent_id) = parent_id {
-            if reason == DirtyReason::InnerLayout {
-                self.root_node_candidate.propose_new_candidate(
-                    &parent_id,
-                    tree_adapter,
-                    &mut self.dirty,
-                );
-                return;
-            }
-
-            tree_adapter.read_node(&parent_id, |parent, parent_children| {
-                if parent.does_depend_on_inner() {
-                    // Mark parent if it depends on it's inner children
-                    self.check_dirty_dependants(parent_id, DirtyReason::None, tree_adapter, true);
-                } else {
-                    let mut found_node = match reason {
-                        DirtyReason::None | DirtyReason::InnerLayout => false,
-                        // Invalidate all siblings if the node was reordered
-                        DirtyReason::Reorder => true,
-                    };
-                    for child_id in parent_children {
-                        if found_node {
-                            self.safe_invalidate(*child_id);
-                        }
-                        if *child_id == node_id {
-                            found_node = true;
-                        }
-                    }
-
-                    // Refresh the parent's accumulated content sizes and sibling positions.
-                    self.root_node_candidate.propose_new_candidate(
-                        &parent_id,
-                        tree_adapter,
-                        &mut self.dirty,
-                    );
-                }
-            });
+        let Some(parent_id) = tree_adapter.parent_of(&node_id) else {
+            return;
+        };
+        if reason == DirtyReason::InnerLayout {
+            candidates.insert(parent_id);
+            return;
         }
+
+        tree_adapter.read_node(&parent_id, |parent, parent_children| {
+            if parent.does_depend_on_inner() {
+                self.collect_dirty_dependants(
+                    parent_id,
+                    DirtyReason::None,
+                    tree_adapter,
+                    true,
+                    candidates,
+                );
+            } else {
+                let mut found_node = reason == DirtyReason::Reorder;
+                for child_id in parent_children {
+                    if found_node {
+                        self.safe_invalidate(*child_id);
+                    }
+                    if *child_id == node_id {
+                        found_node = true;
+                    }
+                }
+
+                // Refresh the parent's accumulated content sizes and sibling positions.
+                candidates.insert(parent_id);
+            }
+        });
     }
 
     /// Get the non-overlapping measurement roots.
@@ -314,14 +292,13 @@ impl<Key: NodeKey> Torin<Key> {
         if self.results.is_empty() {
             return;
         }
-        for (id, reason) in self
-            .dirty
-            .clone()
-            .into_iter()
-            .sorted_by_key(|e| tree_adapter.height(&e.0))
-        {
-            self.check_dirty_dependants(id, reason, tree_adapter, false);
+        let mut candidates = self.root_node_candidate.take_candidates();
+        let dirty = self.dirty.iter().map(|(&id, &reason)| (id, reason));
+        for (id, reason) in dirty.sorted_by_key(|(id, _)| tree_adapter.height(id)) {
+            self.collect_dirty_dependants(id, reason, tree_adapter, false, &mut candidates);
         }
+        self.root_node_candidate =
+            RootNodeCandidate::resolve(&candidates, tree_adapter, &mut self.dirty);
     }
 
     /// Measure dirty Nodes
