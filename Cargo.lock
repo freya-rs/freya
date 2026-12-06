@@ -20,9 +20,8 @@ checksum = "366ffbaa4442f4684d91e2cd7c5ea7c4ed8add41959a31447066e279e432b618"
 
 [[package]]
 name = "accesskit"
-version = "0.25.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ad442f58ee04714aaa0ba0a2768c1ea1935b29507bb22ddece8cbbc76db02932"
+version = "0.25.2"
+source = "git+https://github.com/freya-rs/accesskit?branch=freya#3c37e65e96848a84744cf668b2ede9112e6fe33f"
 dependencies = [
  "enumn",
  "serde",

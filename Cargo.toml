@@ -250,6 +250,9 @@ blocking = { workspace = true }
 
 futures-util = { workspace = true }
 
+[patch.crates-io]
+accesskit = { git = "https://github.com/freya-rs/accesskit", branch = "freya" }
+
 [workspace.lints.clippy]
 redundant_clone = "warn"
 
