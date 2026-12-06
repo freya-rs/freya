@@ -21,23 +21,8 @@ fn two_selects_app() -> impl IntoElement {
         )
 }
 
-fn click_without_settling(test: &mut TestingRunner, point: CursorPoint) {
-    test.send_event(PlatformEvent::Mouse {
-        name: MouseEventName::MouseDown,
-        cursor: point,
-        button: Some(MouseButton::Left),
-    });
-    test.process_events_and_layout();
-    test.send_event(PlatformEvent::Mouse {
-        name: MouseEventName::MouseUp,
-        cursor: point,
-        button: Some(MouseButton::Left),
-    });
-    test.process_events_and_layout();
-}
-
 #[test]
-pub fn clicking_another_select_keeps_it_open() {
+pub fn pointer_switches_between_selects_after_focus_lands() {
     let mut test = launch_test(two_selects_app);
     test.sync_and_update();
 
@@ -55,7 +40,22 @@ pub fn clicking_another_select_keeps_it_open() {
     test.poll_n(Duration::from_millis(5), 100);
     assert!(test.query(&item_a).find().is_some());
 
-    test.click(&find::text("Select B"));
+    let second_trigger = test.query(&find::text("Select B")).get().center();
+    for name in [MouseEventName::MouseDown, MouseEventName::MouseUp] {
+        test.send_event(PlatformEvent::Mouse {
+            name,
+            cursor: second_trigger,
+            button: Some(MouseButton::Left),
+        });
+        test.process_events_and_layout();
+    }
+    assert!(
+        test.query(&item_b).find().is_none(),
+        "Select B waits for its own focus to land"
+    );
+
+    test.process_focus_strategy();
+    test.commit_accessibility();
     test.wait_until(Duration::from_secs(1), |test| {
         test.query(&item_a).find().is_none() && test.query(&item_b).find().is_some()
     });
@@ -107,41 +107,40 @@ pub fn arrow_navigation_keeps_select_items_fully_in_view() {
 }
 
 #[test]
-pub fn opening_second_select_does_not_close_itself_while_its_focus_is_still_landing() {
-    let mut test = launch_test(two_selects_app);
+pub fn keyboard_toggles_select_and_dismisses_it_from_an_option() {
+    let mut test = launch_test(|| {
+        Select::new()
+            .selected_item("Choose item")
+            .child(MenuItem::new().child("Item 1"))
+    });
     test.sync_and_update();
+    test.press_key(Key::Named(NamedKey::Tab));
+    let trigger = test.query(&find::role(AccessibilityRole::ListBox)).get();
+    let trigger_id = trigger.element().accessibility().a11y_id.unwrap();
+    assert_eq!(test.sync_and_update().focus, trigger_id);
 
-    let a_point = test.query(&find::text("Select A")).get().center();
-    click_without_settling(&mut test, a_point);
-    test.process_focus_strategy();
-    test.commit_accessibility();
-    test.process_events_and_layout();
-    test.process_events_and_layout();
-    assert!(
-        test.query(&find::text("A Item 1")).find().is_some(),
-        "Select A should open"
-    );
+    let option = find::text("Item 1");
+    test.press_key(Key::Named(NamedKey::Enter));
+    test.wait_until(Duration::from_secs(1), |test| {
+        test.query(&option).find().is_some()
+    });
 
-    let b_point = test.query(&find::text("Select B")).get().center();
-    click_without_settling(&mut test, b_point);
+    test.press_key(Key::Named(NamedKey::Enter));
+    test.wait_until(Duration::from_secs(1), |test| {
+        test.query(&option).find().is_none()
+    });
 
-    assert!(
-        test.query(&find::text("B Item 1")).find().is_none(),
-        "Select B waits for its own focus to land"
-    );
+    test.press_key(Key::Named(NamedKey::Enter));
+    test.wait_until(Duration::from_secs(1), |test| {
+        test.query(&option).find().is_some()
+    });
+    let menu_item = test.query(&find::role(AccessibilityRole::MenuItem)).get();
+    let menu_item_id = menu_item.element().accessibility().a11y_id.unwrap();
+    test.press_key(Key::Named(NamedKey::ArrowDown));
+    assert_eq!(test.sync_and_update().focus, menu_item_id);
 
-    test.process_focus_strategy();
-    test.commit_accessibility();
-    test.process_events_and_layout();
-    test.poll_n(Duration::from_millis(5), 100);
-    test.sync_and_update();
-
-    assert!(
-        test.query(&find::text("A Item 1")).find().is_none(),
-        "Select A should close after the outside click"
-    );
-    assert!(
-        test.query(&find::text("B Item 1")).find().is_some(),
-        "Select B should open once its own focus request lands"
-    );
+    test.press_key(Key::Named(NamedKey::Escape));
+    test.wait_until(Duration::from_secs(1), |test| {
+        test.query(&option).find().is_none()
+    });
 }
