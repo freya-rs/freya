@@ -37,7 +37,7 @@ fn assert_stylesheet_resolution(
     .with_base_url(base_url)
     .unwrap();
 
-    let (mut runner, (mut handle, requests, mut visible)) = TestingRunner::new(
+    let (mut test, (mut handle, requests, mut visible)) = TestingRunner::new(
         || {
             let handle = use_consume::<HtmlHandle>();
             let visible = use_consume::<State<bool>>();
@@ -70,29 +70,29 @@ fn assert_stylesheet_resolution(
         1.,
     );
     let contexts = GlobalContexts::get();
-    runner.sync_and_update();
-    runner.poll_n(Duration::ZERO, 8);
+    test.sync_and_update();
+    test.poll_n(Duration::ZERO, 8);
     assert_eq!(*requests.borrow(), vec![stylesheet_url.clone()]);
     visible.set(true);
-    runner.sync_and_update();
-    runner.poll_n(Duration::ZERO, 8);
-    let actual = runner.render();
+    test.sync_and_update();
+    test.poll_n(Duration::ZERO, 8);
+    let actual = test.render();
 
     visible.set(false);
-    runner.sync_and_update();
+    test.sync_and_update();
     visible.set(true);
-    runner.sync_and_update();
-    runner.poll_n(Duration::ZERO, 8);
-    assert_eq!(actual.as_bytes(), runner.render().as_bytes());
+    test.sync_and_update();
+    test.poll_n(Duration::ZERO, 8);
+    assert_eq!(actual.as_bytes(), test.render().as_bytes());
     assert_eq!(*requests.borrow(), vec![stylesheet_url.clone()]);
 
     handle.load_html(format!(
         "<html><head><style>{}</style></head><body></body></html>",
         std::str::from_utf8(&expected_css).unwrap()
     ));
-    runner.sync_and_update();
-    runner.poll_n(Duration::ZERO, 8);
-    assert_eq!(actual.as_bytes(), runner.render().as_bytes());
+    test.sync_and_update();
+    test.poll_n(Duration::ZERO, 8);
+    assert_eq!(actual.as_bytes(), test.render().as_bytes());
     if cache_stylesheet {
         assert_eq!(
             ResourceCache::get().read(&stylesheet_url).unwrap().as_ref(),
@@ -143,7 +143,7 @@ fn blocked_stylesheet_does_not_fetch() {
 
 #[test]
 fn blocked_link_keeps_document_and_forward_history() {
-    let (mut runner, (mut handle, requests)) = TestingRunner::new(
+    let (mut test, (mut handle, requests)) = TestingRunner::new(
         || HtmlViewer::new(use_consume::<HtmlHandle>()),
         (100., 100.).into(),
         |runner| {
@@ -166,22 +166,22 @@ fn blocked_link_keeps_document_and_forward_history() {
     ));
     handle.load_html("<body style='background:red'></body>");
     handle.back();
-    runner.sync_and_update();
-    let before = runner.render();
+    test.sync_and_update();
+    let before = test.render();
 
-    runner.click_cursor((10., 10.));
-    runner.poll_n(Duration::ZERO, 8);
+    test.click_at((10., 10.));
+    test.poll_n(Duration::ZERO, 8);
     assert_eq!(*requests.borrow(), [Url::parse(destination).unwrap()]);
     assert_eq!(handle.current_url(), None);
     assert!(!handle.can_go_back());
     assert!(handle.can_go_forward());
-    assert_eq!(before.as_bytes(), runner.render().as_bytes());
+    assert_eq!(before.as_bytes(), test.render().as_bytes());
     contexts.unregister();
 }
 
 #[test]
 fn document_interceptor_supplies_bytes_and_rechecks_history() {
-    let (mut runner, mut handle) = TestingRunner::new(
+    let (mut test, mut handle) = TestingRunner::new(
         || HtmlViewer::new(use_consume::<HtmlHandle>()),
         (100., 100.).into(),
         |runner| runner.provide_root_context(HtmlHandle::create),
@@ -195,13 +195,13 @@ fn document_interceptor_supplies_bytes_and_rechecks_history() {
         ResourceResponse::Bytes(Bytes::from_static(html.as_bytes()))
     });
     handle.load_html(html);
-    runner.sync_and_update();
-    let expected = runner.render();
+    test.sync_and_update();
+    let expected = test.render();
     handle.replace_html("<body style='background:blue'></body>");
     handle.navigate(url);
-    runner.sync_and_update();
+    test.sync_and_update();
     assert_eq!(handle.current_url().as_deref(), Some(url));
-    assert_eq!(expected.as_bytes(), runner.render().as_bytes());
+    assert_eq!(expected.as_bytes(), test.render().as_bytes());
 
     let requests = Rc::new(RefCell::new(Vec::new()));
     let captured_requests = requests.clone();
@@ -210,8 +210,8 @@ fn document_interceptor_supplies_bytes_and_rechecks_history() {
         ResourceResponse::Block
     });
     handle.reload();
-    runner.sync_and_update();
-    assert_eq!(expected.as_bytes(), runner.render().as_bytes());
+    test.sync_and_update();
+    assert_eq!(expected.as_bytes(), test.render().as_bytes());
     handle.back();
     handle.forward();
     assert_eq!(*requests.borrow(), vec![Url::parse(url).unwrap(); 2]);
@@ -222,41 +222,41 @@ fn document_interceptor_supplies_bytes_and_rechecks_history() {
 
 #[test]
 fn loading_documents_updates_history() {
-    let (mut runner, mut handle) = TestingRunner::new(
+    let (mut test, mut handle) = TestingRunner::new(
         || HtmlViewer::new(use_consume::<HtmlHandle>()),
         (100., 100.).into(),
         |runner| runner.provide_root_context(HtmlHandle::create),
         1.,
     );
     let contexts = GlobalContexts::get();
-    runner.sync_and_update();
+    test.sync_and_update();
     assert!(!handle.can_go_back());
     assert!(!handle.can_go_forward());
     assert_eq!(handle.current_url(), None);
 
     handle.load(HtmlSource::html("<body style='background:red'></body>"));
-    runner.sync_and_update();
-    let first = runner.render();
+    test.sync_and_update();
+    let first = test.render();
     assert!(!handle.can_go_back());
 
     handle.load(HtmlSource::html("<body style='background:blue'></body>"));
-    runner.sync_and_update();
-    let second = runner.render();
+    test.sync_and_update();
+    let second = test.render();
     assert_ne!(first.as_bytes(), second.as_bytes());
     assert!(handle.can_go_back());
 
     handle.back();
-    runner.sync_and_update();
-    assert_eq!(first.as_bytes(), runner.render().as_bytes());
+    test.sync_and_update();
+    assert_eq!(first.as_bytes(), test.render().as_bytes());
     assert!(handle.can_go_forward());
 
     handle.forward();
-    runner.sync_and_update();
-    assert_eq!(second.as_bytes(), runner.render().as_bytes());
+    test.sync_and_update();
+    assert_eq!(second.as_bytes(), test.render().as_bytes());
 
     handle.back();
     handle.load(HtmlSource::html("<body style='background:green'></body>"));
-    runner.sync_and_update();
+    test.sync_and_update();
     assert!(handle.can_go_back());
     assert!(!handle.can_go_forward());
     contexts.unregister();

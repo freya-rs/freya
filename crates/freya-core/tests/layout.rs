@@ -18,11 +18,13 @@ pub fn inner_sized_absolute_under_centered_parent_does_not_panic() {
 
     let test = launch_test(app);
 
-    let leaves = test.find_many(|t, e| {
-        Rect::try_downcast(e)
-            .filter(|_| t.children().is_empty())
-            .map(|_| t.layout())
-    });
+    let leaves: Vec<_> = test
+        .query(&find::element_type::<freya::elements::rect::RectElement>())
+        .all()
+        .into_iter()
+        .filter(|node| node.children().is_empty())
+        .map(|node| node.layout())
+        .collect();
     assert!(
         leaves
             .iter()

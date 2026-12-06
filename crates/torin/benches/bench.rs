@@ -25,6 +25,16 @@ fn criterion_benchmark(criterion: &mut Criterion) {
             );
         });
     }
+
+    const REPEATED_BRANCHES: usize = 128;
+    group.sample_size(100);
+    group.bench_function(
+        format!("distant-branches-{REPEATED_BRANCHES}-sparse-loop"),
+        |bencher| {
+            let update = BenchmarkConfig::prepare_steady_distant_branches(REPEATED_BRANCHES);
+            bencher.iter(update);
+        },
+    );
 }
 
 criterion_group!(benches, criterion_benchmark);

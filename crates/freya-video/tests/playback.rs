@@ -9,13 +9,10 @@ use std::{
 };
 
 use freya_components::button::Button;
-use freya_core::elements::{
-    image::{
-        Image,
-        ImageHandle,
-        image,
-    },
-    label::Label,
+use freya_core::elements::image::{
+    ImageElement,
+    ImageHandle,
+    image,
 };
 use freya_testing::prelude::*;
 use freya_video::{
@@ -65,30 +62,11 @@ fn app() -> impl IntoElement {
         .child(Button::new().on_press(move |_| player.stop()).child("stop"))
 }
 
-fn current_frame(test: &mut TestingRunner) -> Option<ImageHandle> {
-    test.poll(Duration::from_millis(16), Duration::from_millis(250));
-    test.sync_and_update();
-    test.find(|_, element| Image::try_downcast(element).map(|image| image.image_handle))
-}
-
-fn wait_for_new_frame(test: &mut TestingRunner, previous: &ImageHandle) -> bool {
-    (0..100).any(|_| current_frame(test).is_some_and(|frame| &frame != previous))
-}
-
-fn press_text(test: &mut TestingRunner, text: &str) {
-    let area = test
-        .find(|node, element| {
-            Label::try_downcast(element)
-                .filter(|label| label.text.as_ref() == text)
-                .map(|_| node.layout().area)
-        })
-        .unwrap();
-    let center = (
-        (area.min_x() + area.width() / 2.0) as f64,
-        (area.min_y() + area.height() / 2.0) as f64,
-    );
-    test.click_cursor(center);
-    test.sync_and_update();
+fn current_frame(test: &TestingRunner) -> Option<ImageHandle> {
+    test.query(&find::element_type::<ImageElement>())
+        .first()
+        .and_then(|node| node.downcast::<ImageElement>())
+        .map(|element| element.image_handle.clone())
 }
 
 #[test]
@@ -98,40 +76,40 @@ fn playback_controls() {
 
     let mut test = launch_test(app);
 
-    let first = (0..100)
-        .find_map(|_| current_frame(&mut test))
-        .expect("the first frame should decode and render");
-    assert!(
-        wait_for_new_frame(&mut test, &first),
-        "playback should advance to a new frame",
-    );
+    test.wait_until(Duration::from_secs(25), |test| {
+        current_frame(test).is_some()
+    });
+    let first = current_frame(&test).expect("the first frame should decode and render");
+    test.wait_until(Duration::from_secs(25), |test| {
+        current_frame(test).is_some_and(|frame| frame != first)
+    });
 
-    press_text(&mut test, "pause");
-    for _ in 0..4 {
-        current_frame(&mut test);
+    test.click(&find::text("pause"));
+    test.poll(Duration::from_millis(16), Duration::from_secs(1));
+    test.sync_and_update();
+    let paused = current_frame(&test).expect("a frame should stay visible while paused");
+    for _ in 0..6 {
+        test.poll(Duration::from_millis(16), Duration::from_millis(250));
+        test.sync_and_update();
+        assert!(
+            current_frame(&test).as_ref() == Some(&paused),
+            "the frame should not advance while paused"
+        );
     }
-    let paused = current_frame(&mut test).expect("a frame should stay visible while paused");
-    assert!(
-        (0..6).all(|_| current_frame(&mut test).as_ref() == Some(&paused)),
-        "the frame should not advance while paused",
-    );
 
-    press_text(&mut test, "play");
-    assert!(
-        wait_for_new_frame(&mut test, &paused),
-        "playback should advance again after resuming",
-    );
+    test.click(&find::text("play"));
+    test.wait_until(Duration::from_secs(25), |test| {
+        current_frame(test).is_some_and(|frame| frame != paused)
+    });
 
-    let before_seek = current_frame(&mut test).expect("a frame before seeking");
-    press_text(&mut test, "seek");
-    assert!(
-        wait_for_new_frame(&mut test, &before_seek),
-        "seeking should resume rendering frames",
-    );
+    let before_seek = current_frame(&test).expect("a frame before seeking");
+    test.click(&find::text("seek"));
+    test.wait_until(Duration::from_secs(25), |test| {
+        current_frame(test).is_some_and(|frame| frame != before_seek)
+    });
 
-    press_text(&mut test, "stop");
-    assert!(
-        (0..40).any(|_| current_frame(&mut test).is_none()),
-        "stopping should clear the displayed frame",
-    );
+    test.click(&find::text("stop"));
+    test.wait_until(Duration::from_secs(10), |test| {
+        current_frame(test).is_none()
+    });
 }

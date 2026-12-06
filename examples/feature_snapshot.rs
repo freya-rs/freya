@@ -4,7 +4,10 @@
 )]
 
 use freya::prelude::*;
-use freya_testing::TestingRunner;
+use freya_testing::{
+    TestingRunner,
+    find,
+};
 use torin::prelude::Size2D;
 
 fn main() {
@@ -22,6 +25,8 @@ fn main() {
         fn render(&self) -> impl IntoElement {
             let mut value = use_state(|| 40);
             rect()
+                .a11y_role(AccessibilityRole::Group)
+                .a11y_alt(format!("Color sample {}", self.0))
                 .on_press(move |_| {
                     *value.write() += 150;
                 })
@@ -52,9 +57,10 @@ fn main() {
         }
     }
 
-    let (mut runner, _) = TestingRunner::new(app, Size2D::new(500., 500.), |_| {}, 1.);
-    runner.render_to_file("./demo-1.png");
-    runner.click_cursor((270., 100.));
-    runner.render_to_file("./demo-2.png");
-    runner.handle_events_immediately();
+    let (mut test, _) = TestingRunner::new(app, Size2D::new(500., 500.), |_| {}, 1.);
+    test.render_to_file("./demo-1.png");
+    let sample = find::role_and_name(AccessibilityRole::Group, "Color sample 20");
+    test.click(&sample);
+    test.render_to_file("./demo-2.png");
+    test.handle_events_immediately();
 }

@@ -1,4 +1,7 @@
-use freya::prelude::*;
+use freya::{
+    elements::rect::RectElement,
+    prelude::*,
+};
 use freya_testing::prelude::*;
 
 #[test]
@@ -26,25 +29,29 @@ fn theme_references_follow_variable_updates_but_fixed_overrides_do_not() {
         )
     }
 
-    let (mut runner, mut theme) = TestingRunner::new(
+    let (mut test, mut theme) = TestingRunner::new(
         app,
         (500., 500.).into(),
         |runner| runner.provide_root_context(|| State::create(custom_theme(Color::RED))),
         1.,
     );
 
-    let backgrounds = |runner: &TestingRunner| {
-        runner.find_many(
-            |_, element| match &Rect::try_downcast(element)?.style.background {
-                Fill::Color(color) if *color != Color::TRANSPARENT => Some(*color),
-                _ => None,
-            },
-        )
+    let backgrounds = |test: &TestingRunner| {
+        test.query(&find::element_type::<RectElement>())
+            .all()
+            .into_iter()
+            .filter_map(
+                |node| match node.downcast::<RectElement>()?.style.background {
+                    Fill::Color(color) if color != Color::TRANSPARENT => Some(color),
+                    _ => None,
+                },
+            )
+            .collect::<Vec<_>>()
     };
 
-    assert_eq!(backgrounds(&runner), [Color::RED, Color::BLUE]);
-    let updated = runner.run_in(|| custom_theme(Color::GREEN));
+    assert_eq!(backgrounds(&test), [Color::RED, Color::BLUE]);
+    let updated = test.run_in(|| custom_theme(Color::GREEN));
     theme.set_if_modified(updated);
-    runner.sync_and_update();
-    assert_eq!(backgrounds(&runner), [Color::GREEN, Color::BLUE]);
+    test.sync_and_update();
+    assert_eq!(backgrounds(&test), [Color::GREEN, Color::BLUE]);
 }

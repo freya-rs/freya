@@ -52,13 +52,13 @@ fn scoped_task_survives_the_unmount_of_the_element_component() {
     );
     test.poll(Duration::from_millis(1), Duration::from_millis(30));
 
-    test.click_cursor((10.0, 10.0));
+    test.click_at((10.0, 10.0));
     test.poll(Duration::from_millis(1), Duration::from_millis(30));
 
     let count_before_unmount = *counter.peek();
     assert!(count_before_unmount > 0);
 
-    test.click_cursor((10.0, 60.0));
+    test.click_at((10.0, 60.0));
     test.poll(Duration::from_millis(1), Duration::from_millis(30));
 
     assert!(*counter.peek() > count_before_unmount);

@@ -16,7 +16,7 @@ fn input_context_menu_edits_text() {
 
     let cursor = (15., 15.);
     for item in ["Select all", "Copy", "Delete", "Paste"] {
-        test.move_cursor(cursor);
+        test.move_cursor_to(cursor);
         for name in [MouseEventName::MouseDown, MouseEventName::MouseUp] {
             test.send_event(PlatformEvent::Mouse {
                 name,
@@ -25,14 +25,8 @@ fn input_context_menu_edits_text() {
             });
             test.sync_and_update();
         }
-        let location = test
-            .find(|node, element| {
-                Label::try_downcast(element)
-                    .filter(|label| label.text.as_ref() == item)
-                    .map(|_| node.layout().area.center().to_f64())
-            })
-            .unwrap();
-        test.click_cursor(location);
+        let location = test.query(&find::text(item)).get().center();
+        test.click_at(location);
         test.handle_events_immediately();
         test.sync_and_update();
 

@@ -30,6 +30,7 @@ use crate::scrollviews::{
         get_scrollbar_pos_and_size,
         handle_key_event,
         is_scrollbar_visible,
+        wheel_movement,
     },
     touch_drag::use_touch_drag,
     use_scroll_controller,
@@ -287,7 +288,10 @@ impl Component for ScrollView {
                 clicking_scrollbar.set_if_modified(None);
             }
 
-            if touch_drag.release() && drag_scrolling {
+            if let PointerEventData::Touch(touch) = e.data()
+                && touch_drag.release(touch.finger_id)
+                && drag_scrolling
+            {
                 e.prevent_default();
                 let content = size.read().inner_sizes.to_f64();
                 let viewport = size.read().area.size.to_f64();
@@ -296,16 +300,8 @@ impl Component for ScrollView {
         };
 
         let on_wheel = move |e: Event<WheelEventData>| {
-            // Only invert direction on deviced-sourced wheel events
-            let invert_direction = e.delta.is_device()
-                && (*pressing_shift.read() || invert_scroll_wheel)
-                && (!*pressing_shift.read() || !invert_scroll_wheel);
-
-            let (x_movement, y_movement) = if invert_direction {
-                (e.delta_y, e.delta_x)
-            } else {
-                (e.delta_x, e.delta_y)
-            };
+            let (x_movement, y_movement) =
+                wheel_movement(e.data(), *pressing_shift.read(), invert_scroll_wheel);
 
             // TODO(marc2332): Enable and test touchpad smooth scrolling in mac and windows
             let scroll_gesture =
@@ -370,7 +366,10 @@ impl Component for ScrollView {
         };
 
         let on_capture_global_pointer_move = move |e: Event<PointerEventData>| {
-            if drag_scrolling && let Some(delta) = touch_drag.movement(e.global_location()) {
+            if drag_scrolling
+                && let PointerEventData::Touch(touch) = e.data()
+                && let Some(delta) = touch_drag.movement(touch.finger_id, touch.global_location)
+            {
                 scroll_controller.drag(delta);
                 scroll_controller.scroll_to_y(rendered_position.y + delta.y);
                 scroll_controller.scroll_to_x(rendered_position.x + delta.x);
@@ -454,17 +453,21 @@ impl Component for ScrollView {
         };
 
         let on_pointer_down = move |e: Event<PointerEventData>| {
-            if drag_scrolling && matches!(e.data(), PointerEventData::Touch(_)) {
-                scroll_controller.begin_drag();
-                let size = size.read();
-                touch_drag.press(
-                    e.global_location(),
+            if drag_scrolling
+                && let PointerEventData::Touch(touch) = e.data()
+                && touch_drag.press(
+                    touch.finger_id,
+                    touch.global_location,
                     rendered_position,
-                    size.inner_sizes.to_f64(),
-                    size.area.size.to_f64(),
-                );
+                    size.read().inner_sizes.to_f64(),
+                    size.read().area.size.to_f64(),
+                )
+            {
+                scroll_controller.begin_drag();
             }
         };
+
+        let on_touch_cancel = move |e: Event<TouchEventData>| touch_drag.cancel(e.finger_id);
 
         rect()
             .width(layout.width.clone())
@@ -487,6 +490,7 @@ impl Component for ScrollView {
             .on_global_key_up(on_global_key_up)
             .on_global_key_down(on_global_key_down)
             .on_pointer_down(on_pointer_down)
+            .on_touch_cancel(on_touch_cancel)
             .child(
                 rect()
                     .width(container_width)

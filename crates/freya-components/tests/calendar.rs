@@ -24,17 +24,7 @@ fn grid_renders_seven_days_per_row() {
 
     let test = launch_test(app);
 
-    let position = |text: &str| {
-        test.find(|node, element| {
-            Label::try_downcast(element)
-                .filter(|label| label.text.as_ref() == text)
-                .map(|_| node)
-        })
-        .unwrap()
-        .layout()
-        .area
-        .origin
-    };
+    let position = |text: &str| test.query(&find::text(text)).get().layout().area.origin;
 
     let first = position("1-29");
     let seventh = position("2-4");
@@ -43,10 +33,5 @@ fn grid_renders_seven_days_per_row() {
     assert_eq!(first.y, seventh.y);
     assert_eq!(first.x, eighth.x);
     assert!(eighth.y > first.y);
-    assert!(
-        test.find(|_, element| {
-            Label::try_downcast(element).filter(|label| label.text.as_ref() == "selected-2-29")
-        })
-        .is_some()
-    );
+    assert!(test.query(&find::text("selected-2-29")).find().is_some());
 }

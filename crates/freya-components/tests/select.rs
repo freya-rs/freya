@@ -21,40 +21,16 @@ fn two_selects_app() -> impl IntoElement {
         )
 }
 
-fn label_center(test: &TestingRunner, text: &str) -> (f64, f64) {
-    let node = test
-        .find(|node, element| {
-            Label::try_downcast(element)
-                .filter(|label| label.text == text)
-                .map(|_| node)
-        })
-        .unwrap_or_else(|| panic!("label `{text}` not found"));
-    let area = node.layout().area;
-    (
-        area.min_x() as f64 + area.size.width as f64 / 2.0,
-        area.min_y() as f64 + area.size.height as f64 / 2.0,
-    )
-}
-
-fn label_exists(test: &TestingRunner, text: &str) -> bool {
-    test.find(|node, element| {
-        Label::try_downcast(element)
-            .filter(|label| label.text == text)
-            .map(|_| node)
-    })
-    .is_some()
-}
-
-fn click_without_settling(test: &mut TestingRunner, point: (f64, f64)) {
+fn click_without_settling(test: &mut TestingRunner, point: CursorPoint) {
     test.send_event(PlatformEvent::Mouse {
         name: MouseEventName::MouseDown,
-        cursor: point.into(),
+        cursor: point,
         button: Some(MouseButton::Left),
     });
     test.process_events_and_layout();
     test.send_event(PlatformEvent::Mouse {
         name: MouseEventName::MouseUp,
-        cursor: point.into(),
+        cursor: point,
         button: Some(MouseButton::Left),
     });
     test.process_events_and_layout();
@@ -65,24 +41,17 @@ pub fn clicking_another_select_keeps_it_open() {
     let mut test = launch_test(two_selects_app);
     test.sync_and_update();
 
-    test.click_cursor(label_center(&test, "Select A"));
-    test.poll_n(Duration::from_millis(5), 100);
-    test.sync_and_update();
+    let item_a = find::text("A Item 1");
+    let item_b = find::text("B Item 1");
+    test.click(&find::text("Select A"));
+    test.wait_until(Duration::from_secs(1), |test| {
+        test.query(&item_a).find().is_some()
+    });
 
-    assert!(label_exists(&test, "A Item 1"), "Select A should be open");
-
-    test.click_cursor(label_center(&test, "Select B"));
-    test.poll_n(Duration::from_millis(5), 100);
-    test.sync_and_update();
-
-    assert!(
-        !label_exists(&test, "A Item 1"),
-        "Select A should close once Select B is clicked"
-    );
-    assert!(
-        label_exists(&test, "B Item 1"),
-        "Select B should stay open after being clicked"
-    );
+    test.click(&find::text("Select B"));
+    test.wait_until(Duration::from_secs(1), |test| {
+        test.query(&item_a).find().is_none() && test.query(&item_b).find().is_some()
+    });
 }
 
 #[test]
@@ -90,23 +59,26 @@ pub fn opening_second_select_does_not_close_itself_while_its_focus_is_still_land
     let mut test = launch_test(two_selects_app);
     test.sync_and_update();
 
-    let a_point = label_center(&test, "Select A");
+    let a_point = test.query(&find::text("Select A")).get().center();
     click_without_settling(&mut test, a_point);
     test.process_focus_strategy();
     test.commit_accessibility();
     test.process_events_and_layout();
     test.process_events_and_layout();
-    assert!(label_exists(&test, "A Item 1"), "Select A should open");
+    assert!(
+        test.query(&find::text("A Item 1")).find().is_some(),
+        "Select A should open"
+    );
 
-    let b_point = label_center(&test, "Select B");
+    let b_point = test.query(&find::text("Select B")).get().center();
     click_without_settling(&mut test, b_point);
 
     assert!(
-        label_exists(&test, "A Item 1"),
+        test.query(&find::text("A Item 1")).find().is_some(),
         "Select A stays open until it loses focus"
     );
     assert!(
-        !label_exists(&test, "B Item 1"),
+        test.query(&find::text("B Item 1")).find().is_none(),
         "Select B waits for its own focus to land"
     );
 
@@ -117,11 +89,11 @@ pub fn opening_second_select_does_not_close_itself_while_its_focus_is_still_land
     test.sync_and_update();
 
     assert!(
-        !label_exists(&test, "A Item 1"),
+        test.query(&find::text("A Item 1")).find().is_none(),
         "Select A should close once focus moves to Select B"
     );
     assert!(
-        label_exists(&test, "B Item 1"),
+        test.query(&find::text("B Item 1")).find().is_some(),
         "Select B should open once its own focus request lands"
     );
 }

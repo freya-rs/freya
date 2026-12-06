@@ -204,10 +204,12 @@ impl AccessibilityTree {
             .focused_node_id()
             .and_then(|node_id| removed_ids.get(&node_id).copied());
 
-        // Remove all the removed nodes from the update list
-        for node_id in removed_ids.keys() {
-            added_or_updated_ids.remove(node_id);
-            self.map.retain(|_, id| id != node_id);
+        if !removed_ids.is_empty() {
+            self.map
+                .retain(|_, node_id| !removed_ids.contains_key(node_id));
+            for node_id in removed_ids.keys() {
+                added_or_updated_ids.remove(node_id);
+            }
         }
 
         // Mark the parent of the removed nodes as updated

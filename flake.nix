@@ -117,6 +117,7 @@
             alejandra
             cargo-binstall
             cargo-deny
+            cargo-hack
             cargo-nextest
             clang
             cmake

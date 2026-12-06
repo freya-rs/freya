@@ -13,8 +13,7 @@ fn context_menu_app() -> impl IntoElement {
 }
 
 fn menu_is_open(test: &mut TestingRunner) -> bool {
-    test.find(|_, element| Label::try_downcast(element).filter(|l| l.text.as_ref() == "Item"))
-        .is_some()
+    test.query(&find::text("Item")).find().is_some()
 }
 
 fn right_button(test: &mut TestingRunner, name: MouseEventName, cursor: (f64, f64)) {
@@ -40,14 +39,14 @@ pub fn context_menu_closes_with_a_single_click() {
     right_click(&mut test, (100.0, 100.0));
     assert!(menu_is_open(&mut test));
 
-    test.click_cursor((400.0, 400.0));
+    test.click_at((400.0, 400.0));
     assert!(!menu_is_open(&mut test));
 
     right_click(&mut test, (100.0, 100.0));
     right_click(&mut test, (300.0, 200.0));
     assert!(menu_is_open(&mut test));
 
-    test.click_cursor((400.0, 400.0));
+    test.click_at((400.0, 400.0));
     assert!(!menu_is_open(&mut test));
 }
 
@@ -62,7 +61,7 @@ pub fn context_menu_closes_with_a_single_click_after_a_fast_open() {
     test.sync_and_update();
     assert!(menu_is_open(&mut test));
 
-    test.click_cursor((400.0, 400.0));
+    test.click_at((400.0, 400.0));
     assert!(!menu_is_open(&mut test));
 }
 
@@ -93,15 +92,8 @@ fn custom_viewer_removal_restores_fallback() {
         |runner| runner.provide_root_context(|| State::create(true)),
         1.,
     );
-    let item_width = |test: &TestingRunner| {
-        let items = test.find_many(|node, element| {
-            Label::try_downcast(element)
-                .filter(|label| label.text.as_ref() == "Item")
-                .map(|_| node.layout().area.width())
-        });
-        assert_eq!(items.len(), 1);
-        items[0]
-    };
+    let item_width =
+        |test: &TestingRunner| test.query(&find::text("Item")).get().layout().area.width();
 
     right_click(&mut test, (100., 100.));
     let custom_width = item_width(&test);
@@ -118,7 +110,7 @@ fn custom_viewer_removal_restores_fallback() {
         }
     }
 
-    test.click_cursor((400., 400.));
+    test.click_at((400., 400.));
     assert!(!menu_is_open(&mut test));
 }
 

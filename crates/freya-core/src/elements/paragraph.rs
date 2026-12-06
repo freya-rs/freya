@@ -86,6 +86,7 @@ use crate::{
             CursorMode,
             CursorStyle,
         },
+        font_argument::FontArgument,
         font_size::TextScale,
     },
     text_cache::CachedParagraph,
@@ -845,6 +846,7 @@ impl TextStyleState {
         text_style.set_letter_spacing(f32::from(self.letter_spacing) * scale_factor as f32);
         text_style.set_decoration_type(self.text_decoration.into());
 
+        FontArgument::apply_all(&self.font_arguments, &mut text_style);
         for font_feature in self.font_features.iter() {
             text_style.add_font_feature(&font_feature.name, font_feature.value);
         }
@@ -897,6 +899,7 @@ impl Span<'_> {
         text_style.set_decoration_type(span_style.text_decoration.into());
         text_style.set_letter_spacing(f32::from(span_style.letter_spacing) * scale_factor as f32);
 
+        FontArgument::apply_all(&span_style.font_arguments, &mut text_style);
         for font_feature in span_style.font_features.iter() {
             text_style.add_font_feature(&font_feature.name, font_feature.value);
         }

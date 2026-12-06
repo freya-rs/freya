@@ -37,7 +37,7 @@ fn owned_task_handle_cancels_on_drop() {
     let count_before = *counter.peek();
     assert!(count_before > 0);
 
-    test.click_cursor((50.0, 20.0));
+    test.click_at((50.0, 20.0));
     test.poll(Duration::from_millis(1), Duration::from_millis(30));
 
     let count_after_drop = *counter.peek();

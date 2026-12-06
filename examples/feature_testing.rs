@@ -3,8 +3,7 @@
     windows_subsystem = "windows"
 )]
 
-use freya::prelude::*;
-use freya_testing::TestingRunner;
+use freya_testing::prelude::*;
 
 fn app() -> impl IntoElement {
     let mut state = use_consume::<State<i32>>();
@@ -29,9 +28,8 @@ fn main() {
     test.sync_and_update();
     assert_eq!(*state.peek(), 0);
 
-    // Simulate a click by sending mouse down/up events at a point inside the window
-    test.click_cursor((15., 15.));
-    assert_eq!(*state.peek(), 1);
+    test.click(&find::text("Clicked: 0"));
+    assert_eq!(test.query(&find::text("Clicked: 1")).count(), 1);
 
     // Render the current ui state to a file
     test.render_to_file("./demo-1.png");
