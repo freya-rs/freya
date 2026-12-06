@@ -142,6 +142,8 @@ impl ComponentOwned for Menu {
         // Provide this the ROOT Menu ID
         use_provide_context(|| ROOT_MENU);
 
+        let on_close = self.on_close.clone();
+
         let on_escape = self.on_escape.or_else(|| self.on_close.clone());
         let on_global_key_down = move |e: Event<KeyboardEventData>| {
             if e.key == Key::Named(NamedKey::Escape) {
@@ -154,18 +156,16 @@ impl ComponentOwned for Menu {
         };
 
         rect()
-            .layer(Layer::Overlay)
             .on_press(move |ev: Event<PressEventData>| {
                 ev.stop_propagation();
             })
-            .on_global_pointer_up(move |_: Event<PointerEventData>| {
-                if let Some(on_close) = &self.on_close {
-                    on_close.call(());
-                }
+            .map(self.on_close, |el, on_close| {
+                el.on_pointer_press_outside(move |_: Event<PointerEventData>| on_close.call(()))
             })
             .on_global_key_down(on_global_key_down)
             .child(
                 MenuContainer::new()
+                    .on_close(on_close)
                     .map(self.theme, |el, theme| el.theme(theme))
                     .children(self.children),
             )
@@ -191,6 +191,7 @@ impl ComponentOwned for Menu {
 #[derive(Clone, PartialEq)]
 pub struct MenuContainer {
     pub(crate) theme: Option<MenuContainerThemePartial>,
+    on_close: Option<EventHandler<()>>,
     children: Vec<Element>,
     layer: Layer,
     key: DiffKey,
@@ -200,6 +201,7 @@ impl Default for MenuContainer {
     fn default() -> Self {
         Self {
             theme: None,
+            on_close: None,
             children: Vec::new(),
             layer: Layer::Overlay,
             key: DiffKey::None,
@@ -230,6 +232,11 @@ impl MenuContainer {
         Self::default()
     }
 
+    fn on_close(mut self, on_close: Option<EventHandler<()>>) -> Self {
+        self.on_close = on_close;
+        self
+    }
+
     pub fn theme(mut self, theme: MenuContainerThemePartial) -> Self {
         self.theme = Some(theme);
         self
@@ -242,7 +249,10 @@ impl ComponentOwned for MenuContainer {
         let theme = get_theme!(self.theme, MenuContainerThemePreference, "menu_container");
         let mut measured = use_state(|| None::<(Area, Size2D)>);
 
-        use_provide_context(move || MenuGroup { group_id: a11y_id });
+        use_provide_context(|| MenuGroup {
+            group_id: a11y_id,
+            on_close: self.on_close,
+        });
 
         let floating = matches!(self.layer, Layer::Overlay | Layer::OverlayLevel(_));
         let (offset_x, offset_y, opacity) = match measured() {
@@ -293,6 +303,7 @@ impl ComponentOwned for MenuContainer {
 #[derive(Clone)]
 pub struct MenuGroup {
     pub group_id: AccessibilityId,
+    pub on_close: Option<EventHandler<()>>,
 }
 
 /// A clickable menu item with hover and focus states.
@@ -397,7 +408,7 @@ impl ComponentContent for MenuItem {
         let mut hovering = use_state(|| false);
         let a11y_id = use_a11y();
         let focus = use_focus(a11y_id);
-        let MenuGroup { group_id } = use_consume::<MenuGroup>();
+        let MenuGroup { group_id, on_close } = use_consume::<MenuGroup>();
 
         let background = if self.selected {
             theme.select_background
@@ -438,13 +449,24 @@ impl ComponentContent for MenuItem {
         };
 
         let press_handler = self.on_press.clone();
-        let on_press = move |e: Event<PressEventData>| {
-            let prevent_default = e.get_prevent_default();
+        let submenu = self.submenu;
+        let on_press = move |event: Event<PressEventData>| {
+            let pointer_press = matches!(
+                event.data(),
+                PressEventData::Mouse(_) | PressEventData::Touch(_)
+            );
+            let default_allowed = event.get_prevent_default();
             if let Some(on_press) = &press_handler {
-                on_press.call(e);
+                on_press.call(event);
             }
-            if *prevent_default.borrow() {
+            if *default_allowed.borrow() {
                 a11y_id.request_focus();
+                if pointer_press
+                    && !submenu
+                    && let Some(on_close) = &on_close
+                {
+                    on_close.call(());
+                }
             }
         };
 
@@ -619,6 +641,7 @@ impl ComponentOwned for SubMenu {
             menu_id
         });
 
+        let MenuGroup { on_close, .. } = use_consume::<MenuGroup>();
         let show_submenu = menus.read().contains(&submenu_id);
 
         let on_pointer_enter = move |_| {
@@ -648,6 +671,7 @@ impl ComponentOwned for SubMenu {
                     .child(
                         rect().width(Size::window_percent(100.)).child(
                             MenuContainer::new()
+                                .on_close(on_close)
                                 .map(self.theme, |el, theme| el.theme(theme))
                                 .children(self.items),
                         ),

@@ -48,9 +48,21 @@ pub fn clicking_another_select_keeps_it_open() {
         test.query(&item_a).find().is_some()
     });
 
+    let outside = (350., 350.);
+    test.press_at(test.query(&find::text("Select A")).get().center());
+    test.move_cursor_to(outside);
+    test.release_at(outside);
+    test.poll_n(Duration::from_millis(5), 100);
+    assert!(test.query(&item_a).find().is_some());
+
     test.click(&find::text("Select B"));
     test.wait_until(Duration::from_secs(1), |test| {
         test.query(&item_a).find().is_none() && test.query(&item_b).find().is_some()
+    });
+
+    test.click(&item_b);
+    test.wait_until(Duration::from_secs(1), |test| {
+        test.query(&item_b).find().is_none()
     });
 }
 
@@ -74,10 +86,6 @@ pub fn opening_second_select_does_not_close_itself_while_its_focus_is_still_land
     click_without_settling(&mut test, b_point);
 
     assert!(
-        test.query(&find::text("A Item 1")).find().is_some(),
-        "Select A stays open until it loses focus"
-    );
-    assert!(
         test.query(&find::text("B Item 1")).find().is_none(),
         "Select B waits for its own focus to land"
     );
@@ -90,7 +98,7 @@ pub fn opening_second_select_does_not_close_itself_while_its_focus_is_still_land
 
     assert!(
         test.query(&find::text("A Item 1")).find().is_none(),
-        "Select A should close once focus moves to Select B"
+        "Select A should close after the outside click"
     );
     assert!(
         test.query(&find::text("B Item 1")).find().is_some(),

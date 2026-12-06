@@ -10,6 +10,8 @@ pub enum AttachedPosition {
     Top,
     #[default]
     Bottom,
+    BottomLeft,
+    BottomRight,
     Left,
     Right,
 }
@@ -78,6 +80,14 @@ impl Attached {
         self.position(AttachedPosition::Bottom)
     }
 
+    pub fn bottom_left(self) -> Self {
+        self.position(AttachedPosition::BottomLeft)
+    }
+
+    pub fn bottom_right(self) -> Self {
+        self.position(AttachedPosition::BottomRight)
+    }
+
     pub fn left(self) -> Self {
         self.position(AttachedPosition::Left)
     }
@@ -109,6 +119,10 @@ impl Component for Attached {
             AttachedPosition::Bottom => Position::new_absolute()
                 .top(inner_height)
                 .left((inner_width - attached_width) / 2.),
+            AttachedPosition::BottomLeft => Position::new_absolute().top(inner_height).left(0.),
+            AttachedPosition::BottomRight => Position::new_absolute()
+                .top(inner_height)
+                .left(inner_width - attached_width),
             AttachedPosition::Left => Position::new_absolute()
                 .top((inner_height - attached_height) / 2.)
                 .left(-attached_width),
