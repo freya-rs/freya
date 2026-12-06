@@ -189,7 +189,9 @@ impl ragnarok::NameOfEvent for EventName {
             Self::PointerOut => {
                 events.insert(Self::PointerLeave);
             }
-            Self::DragOver => events.extend(Self::new_drag_enter()),
+            Self::DragOver => {
+                events.insert(Self::new_drag_enter());
+            }
             _ => {}
         }
 
@@ -337,15 +339,15 @@ impl ragnarok::NameOfEvent for EventName {
         matches!(self, Self::Drop)
     }
 
-    fn new_drag_enter() -> Option<Self> {
-        Some(Self::DragEnter)
+    fn new_drag_enter() -> Self {
+        Self::DragEnter
     }
 
-    fn new_drag_leave() -> Option<Self> {
-        Some(Self::DragLeave)
+    fn new_drag_leave() -> Self {
+        Self::DragLeave
     }
 
-    fn new_press_outside() -> Option<Self> {
-        Some(Self::PointerPressOutside)
+    fn new_press_outside() -> Self {
+        Self::PointerPressOutside
     }
 }

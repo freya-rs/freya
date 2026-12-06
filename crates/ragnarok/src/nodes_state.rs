@@ -48,12 +48,11 @@ impl<Key: NodeKey> NodesState<Key> {
         potential_events: &PotentialEvents<Key, Measurer::Name, Measurer::Source>,
         events: &mut Vec<Measurer::Emmitable>,
     ) {
-        let Some(name) = Measurer::Name::new_press_outside()
-            .filter(|name| measurer.get_listeners_of(name).next().is_some())
-        else {
+        let name = Measurer::Name::new_press_outside();
+        if measurer.get_listeners_of(&name).next().is_none() {
             self.press_outside_starts.clear();
             return;
-        };
+        }
 
         for source in sources {
             let Some(pointer) = source.pointer_id() else {
@@ -216,16 +215,14 @@ impl<Key: NodeKey> NodesState<Key> {
                 return true;
             }
 
-            if let Some(name) = Name::new_drag_leave() {
-                for derived_event in name.get_derived_events() {
-                    if events_measurer.is_listening_to(node_key, &derived_event) {
-                        collateral_emmitable_events.push(events_measurer.new_emmitable_event(
-                            *node_key,
-                            derived_event,
-                            source_event.clone(),
-                            Some(area),
-                        ));
-                    }
+            for derived_event in Name::new_drag_leave().get_derived_events() {
+                if events_measurer.is_listening_to(node_key, &derived_event) {
+                    collateral_emmitable_events.push(events_measurer.new_emmitable_event(
+                        *node_key,
+                        derived_event,
+                        source_event.clone(),
+                        Some(area),
+                    ));
                 }
             }
             false
