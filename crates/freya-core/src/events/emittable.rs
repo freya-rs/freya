@@ -107,6 +107,7 @@ impl EmmitableEvent {
             } if name.is_pointer_enter()
                 || name.is_left()
                 || name.is_press()
+                || name.is_pointer_press_outside()
                 || name.is_down()
                 || name.is_pointer_move()
                 || name.is_global_pointer() =>
@@ -141,6 +142,7 @@ impl EmmitableEvent {
             } if name.is_pointer_enter()
                 || name.is_left()
                 || name.is_press()
+                || name.is_pointer_press_outside()
                 || name.is_down()
                 || name.is_pointer_move()
                 || name.is_global_pointer() =>

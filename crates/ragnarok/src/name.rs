@@ -65,13 +65,12 @@ pub trait NameOfEvent:
         false
     }
 
-    fn new_drag_enter() -> Option<Self> {
-        None
-    }
+    fn new_drag_enter() -> Self;
 
-    fn new_drag_leave() -> Option<Self> {
-        None
-    }
+    fn new_drag_leave() -> Self;
+
+    /// The non-bubbling event to emit after a pointer press outside a listener's subtree.
+    fn new_press_outside() -> Self;
 
     /// Get a set of events derived from this event. For example, mouse movement derives into mouse movement + mouse enter.
     fn get_derived_events(&self) -> HashSet<Self>;

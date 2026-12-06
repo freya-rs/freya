@@ -256,7 +256,9 @@ impl Component for TooltipContainer {
 
         let padding = match self.position {
             AttachedPosition::Top => (0., 0., 5., 0.),
-            AttachedPosition::Bottom => (5., 0., 0., 0.),
+            AttachedPosition::Bottom
+            | AttachedPosition::BottomLeft
+            | AttachedPosition::BottomRight => (5., 0., 0., 0.),
             AttachedPosition::Left => (0., 5., 0., 0.),
             AttachedPosition::Right => (0., 0., 0., 5.),
         };
