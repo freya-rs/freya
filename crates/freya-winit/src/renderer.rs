@@ -37,6 +37,7 @@ use winit::{
         MouseScrollDelta,
         PointerKind,
         PointerSource,
+        ScrollSource,
         TouchPhase,
         WindowEvent,
     },
@@ -547,8 +548,8 @@ impl WinitRenderer {
             }
             RendererMessage::App(RendererAppMessage::Command(event)) => match event {
                 AppCommand::OpenUrl(url) => {
-                    if let Err(error) = open::that(&url) {
-                        tracing::error!(%error, %url, "Failed to open URL");
+                    if let Err(error) = open::that_detached(&url) {
+                        tracing::error!(%error, %url, "Failed to launch URL opener");
                     }
                 }
                 AppCommand::Exit => active_event_loop.exit(),
@@ -1061,6 +1062,7 @@ impl WinitRenderer {
                             return;
                         };
                         let resource_cache = driver.resource_cache_usage();
+                        let mut presentation_started = false;
                         let present_result = driver.present(size, app.window.as_ref(), |surface| {
                             self.plugins.send(
                                 PluginEvent::BeforeRender {
@@ -1107,6 +1109,7 @@ impl WinitRenderer {
                                 render_callback(&mut *surface);
                             }
 
+                            presentation_started = true;
                             self.plugins.send(
                                 PluginEvent::BeforePresenting {
                                     window: app.window.as_ref(),
@@ -1123,14 +1126,16 @@ impl WinitRenderer {
                             needs_recovery = true;
                         }
 
-                        self.plugins.send(
-                            PluginEvent::AfterPresenting {
-                                window: app.window.as_ref(),
-                                font_collection: &self.font_collection,
-                                tree: &app.tree,
-                            },
-                            PluginHandle::new(&self.proxy),
-                        );
+                        if presentation_started {
+                            self.plugins.send(
+                                PluginEvent::AfterPresenting {
+                                    window: app.window.as_ref(),
+                                    font_collection: &self.font_collection,
+                                    tree: &app.tree,
+                                },
+                                PluginHandle::new(&self.proxy),
+                            );
+                        }
 
                         self.plugins.send(
                             PluginEvent::BeforeAccessibility {
@@ -1279,7 +1284,7 @@ impl WinitRenderer {
                         ElementState::Pressed => KeyboardEventName::KeyDown,
                         ElementState::Released => KeyboardEventName::KeyUp,
                     };
-                    let key = winit_mappings::map_winit_key(&event.logical_key);
+                    let key = winit_mappings::map_winit_key(&event);
                     let code = event.physical_key.into();
                     let modifiers = winit_mappings::map_winit_modifiers(app.modifiers_state);
 
@@ -1308,28 +1313,42 @@ impl WinitRenderer {
                     }]);
                 }
 
-                WindowEvent::MouseWheel { delta, phase, .. } => {
+                WindowEvent::MouseWheel {
+                    delta,
+                    phase,
+                    source: device,
+                    ..
+                } => {
                     const WHEEL_SPEED_MODIFIER: f64 = 53.0;
                     const TOUCHPAD_SPEED_MODIFIER: f64 = 2.0;
 
-                    let (delta_x, delta_y, source) = match delta {
+                    let (delta_x, delta_y, delta) = match delta {
                         MouseScrollDelta::LineDelta(x, y) => (
                             x as f64 * WHEEL_SPEED_MODIFIER,
                             y as f64 * WHEEL_SPEED_MODIFIER,
-                            WheelSource::Line,
+                            WheelDelta::Line,
                         ),
                         MouseScrollDelta::PixelDelta(position) => (
                             position.x * TOUCHPAD_SPEED_MODIFIER,
                             position.y * TOUCHPAD_SPEED_MODIFIER,
-                            WheelSource::Pixel,
+                            WheelDelta::Pixel,
                         ),
                         _ => return,
+                    };
+
+                    let source = match device {
+                        ScrollSource::Unknown => WheelSource::Unknown,
+                        ScrollSource::Wheel => WheelSource::Wheel,
+                        ScrollSource::Finger => WheelSource::Finger,
+                        ScrollSource::Momentum => WheelSource::Momentum,
+                        _ => WheelSource::Unknown,
                     };
 
                     app.queue_platform_events(vec![PlatformEvent::Wheel {
                         name: WheelEventName::Wheel,
                         scroll: (delta_x, delta_y).into(),
                         cursor: app.position,
+                        delta,
                         source,
                         phase: map_winit_touch_phase(phase),
                     }]);
@@ -1388,11 +1407,25 @@ impl WinitRenderer {
                 }
 
                 WindowEvent::Ime(Ime::Commit(text)) => {
-                    app.queue_platform_events(vec![PlatformEvent::Keyboard {
-                        name: KeyboardEventName::KeyDown,
-                        key: keyboard_types::Key::Character(text),
-                        code: keyboard_types::Code::Unidentified,
-                        modifiers: winit_mappings::map_winit_modifiers(app.modifiers_state),
+                    app.queue_platform_events(vec![
+                        PlatformEvent::ImePreedit {
+                            name: ImeEventName::Preedit,
+                            text: String::new(),
+                            cursor: None,
+                        },
+                        PlatformEvent::Keyboard {
+                            name: KeyboardEventName::KeyDown,
+                            key: keyboard_types::Key::Character(text),
+                            code: keyboard_types::Code::Unidentified,
+                            modifiers: winit_mappings::map_winit_modifiers(app.modifiers_state),
+                        },
+                    ]);
+                }
+                WindowEvent::Ime(Ime::Disabled) => {
+                    app.queue_platform_events(vec![PlatformEvent::ImePreedit {
+                        name: ImeEventName::Preedit,
+                        text: String::new(),
+                        cursor: None,
                     }]);
                 }
                 WindowEvent::Ime(Ime::Preedit(text, pos)) => {

@@ -43,6 +43,7 @@ define_theme! {
     %[component]
     pub MenuItem {
         %[fields]
+        font_size: f32,
         background: Color,
         hover_background: Color,
         select_background: Color,
@@ -51,6 +52,7 @@ define_theme! {
         corner_radius: CornerRadius,
         color: Color,
         select_color: Color,
+        padding: Gaps,
     }
 }
 
@@ -153,7 +155,6 @@ impl ComponentOwned for Menu {
 
         rect()
             .layer(Layer::Overlay)
-            .corner_radius(8.0)
             .on_press(move |ev: Event<PressEventData>| {
                 ev.stop_propagation();
             })
@@ -316,7 +317,6 @@ pub struct MenuItem {
     on_pointer_enter: Option<EventHandler<Event<PointerEventData>>>,
     selected: bool,
     submenu: bool,
-    padding: Gaps,
     key: DiffKey,
 }
 
@@ -329,7 +329,6 @@ impl Default for MenuItem {
             on_pointer_enter: None,
             selected: false,
             submenu: false,
-            padding: (6.0, 14.0).into(),
             key: DiffKey::None,
         }
     }
@@ -372,17 +371,6 @@ impl MenuItem {
         self
     }
 
-    /// Set the padding for this menu item.
-    pub fn padding(mut self, padding: impl Into<Gaps>) -> Self {
-        self.padding = padding.into();
-        self
-    }
-
-    /// Get the current padding.
-    pub fn get_padding(&self) -> Gaps {
-        self.padding
-    }
-
     /// Get the theme override for this component.
     pub fn get_theme(&self) -> Option<&MenuItemThemePartial> {
         self.theme.as_ref()
@@ -401,9 +389,11 @@ impl ChildrenExt for MenuItem {
     }
 }
 
-impl ComponentOwned for MenuItem {
-    fn render(self) -> impl IntoElement {
-        let theme = get_theme!(self.theme, MenuItemThemePreference, "menu_item");
+impl ComponentContent for MenuItem {
+    type Content = Rect;
+
+    fn render_content(&self) -> Self::Content {
+        let theme = get_theme!(&self.theme, MenuItemThemePreference, "menu_item");
         let mut hovering = use_state(|| false);
         let a11y_id = use_a11y();
         let focus = use_focus(a11y_id);
@@ -435,9 +425,10 @@ impl ComponentOwned for MenuItem {
                 .alignment(BorderAlignment::Inner)
         };
 
+        let pointer_enter_handler = self.on_pointer_enter.clone();
         let on_pointer_enter = move |e: Event<PointerEventData>| {
             hovering.set(true);
-            if let Some(on_pointer_enter) = &self.on_pointer_enter {
+            if let Some(on_pointer_enter) = &pointer_enter_handler {
                 on_pointer_enter.call(e);
             }
         };
@@ -446,9 +437,10 @@ impl ComponentOwned for MenuItem {
             hovering.set(false);
         };
 
+        let press_handler = self.on_press.clone();
         let on_press = move |e: Event<PressEventData>| {
             let prevent_default = e.get_prevent_default();
-            if let Some(on_press) = &self.on_press {
+            if let Some(on_press) = &press_handler {
                 on_press.call(e);
             }
             if *prevent_default.borrow() {
@@ -457,6 +449,7 @@ impl ComponentOwned for MenuItem {
         };
 
         rect()
+            .font_size(theme.font_size)
             .a11y_role(AccessibilityRole::MenuItem)
             .a11y_id(a11y_id)
             .a11y_focusable(true)
@@ -464,7 +457,7 @@ impl ComponentOwned for MenuItem {
             .min_width(Size::px(120.))
             .width(Size::fill_minimum())
             .content(Content::fit())
-            .padding(self.padding)
+            .padding(theme.padding)
             .corner_radius(theme.corner_radius)
             .background(background)
             .border(border)
@@ -479,13 +472,18 @@ impl ComponentOwned for MenuItem {
                 el.child(
                     rect()
                         .position(Position::new_absolute().right(0.).top(0.))
-                        .width(Size::px(10.))
                         .height(Size::fill())
                         .main_align(Alignment::Center)
                         .child(ArrowIcon::new().rotate(270.).fill(color.with_a(180))),
                 )
             })
-            .children(self.children)
+            .children(self.children.clone())
+    }
+}
+
+impl ComponentOwned for MenuItem {
+    fn render(self) -> impl IntoElement {
+        self.render_content()
     }
 
     fn render_key(&self) -> DiffKey {

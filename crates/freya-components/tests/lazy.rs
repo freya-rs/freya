@@ -1,4 +1,5 @@
 use freya::prelude::*;
+use freya_core::elements::label::LabelElement;
 use freya_testing::prelude::*;
 
 fn lazy_app(keep_rendered: bool) -> impl IntoElement {
@@ -14,7 +15,8 @@ fn lazy_app(keep_rendered: bool) -> impl IntoElement {
 }
 
 fn is_rendered(test: &TestingRunner) -> bool {
-    test.find(|_, element| Label::try_downcast(element))
+    test.query(&find::element_type::<LabelElement>())
+        .first()
         .is_some()
 }
 
@@ -24,11 +26,11 @@ pub fn lazy_renders_once_visible() {
     test.sync_and_update();
     assert!(!is_rendered(&test));
 
-    test.scroll((250., 250.), (0., -300.));
+    test.scroll_at((250., 250.), (0., -300.));
     test.sync_and_update();
     assert!(is_rendered(&test));
 
-    test.scroll((250., 250.), (0., 300.));
+    test.scroll_at((250., 250.), (0., 300.));
     test.sync_and_update();
     assert!(is_rendered(&test));
 }
@@ -39,11 +41,11 @@ pub fn lazy_unrenders_when_hidden() {
     test.sync_and_update();
     assert!(!is_rendered(&test));
 
-    test.scroll((250., 250.), (0., -300.));
+    test.scroll_at((250., 250.), (0., -300.));
     test.sync_and_update();
     assert!(is_rendered(&test));
 
-    test.scroll((250., 250.), (0., 300.));
+    test.scroll_at((250., 250.), (0., 300.));
     test.sync_and_update();
     assert!(!is_rendered(&test));
 }

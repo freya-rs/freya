@@ -14,6 +14,7 @@ define_theme! {
     %[component]
     pub SideBarItem {
         %[fields]
+        font_size: f32,
         color: Color,
         background: Color,
         hover_background: Color,
@@ -122,9 +123,12 @@ impl SideBarItem {
     }
 }
 
-impl Component for SideBarItem {
-    fn render(&self) -> impl IntoElement {
+impl ComponentContent for SideBarItem {
+    type Content = Rect;
+
+    fn render_content(&self) -> Self::Content {
         let SideBarItemTheme {
+            font_size,
             margin,
             hover_background,
             active_background,
@@ -162,6 +166,7 @@ impl Component for SideBarItem {
 
         let on_press = self.on_press.clone();
         rect()
+            .font_size(font_size)
             .a11y_id(a11y_id)
             .a11y_focusable(true)
             .a11y_role(AccessibilityRole::Link)
@@ -181,6 +186,12 @@ impl Component for SideBarItem {
             .corner_radius(corner_radius)
             .map(border, |rect, border| rect.border(border))
             .children(self.children.clone())
+    }
+}
+
+impl Component for SideBarItem {
+    fn render(&self) -> impl IntoElement {
+        self.render_content()
     }
 
     fn render_key(&self) -> DiffKey {

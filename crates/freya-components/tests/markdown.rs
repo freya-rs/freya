@@ -1,4 +1,8 @@
 use freya::prelude::*;
+use freya_core::elements::{
+    label::LabelElement,
+    paragraph::ParagraphElement,
+};
 use freya_testing::prelude::*;
 
 #[test]
@@ -13,7 +17,7 @@ fn parse_heading_and_paragraph() {
     test.sync_and_update();
 
     // Expect at least two paragraphs (heading and paragraph)
-    let paragraphs = test.find_many(|node, element| Paragraph::try_downcast(element).map(|_| node));
+    let paragraphs = test.query(&find::element_type::<ParagraphElement>()).all();
     assert!(paragraphs.len() >= 2);
 
     // Check heading text
@@ -41,11 +45,8 @@ fn custom_inline_element() {
     let mut test = launch_test(app);
     test.sync_and_update();
 
-    let labels = test.find_many(|node, element| Label::try_downcast(element).map(|_| node));
     assert!(
-        labels
-            .iter()
-            .any(|label| Label::try_downcast(&*label.element()).unwrap().text == "New"),
+        test.query(&find::text("New")).first().is_some(),
         "custom inline badge element was not rendered"
     );
 }
@@ -59,7 +60,7 @@ fn unknown_inline_element_falls_back_to_raw_text() {
     let mut test = launch_test(app);
     test.sync_and_update();
 
-    let paragraphs = test.find_many(|node, element| Paragraph::try_downcast(element).map(|_| node));
+    let paragraphs = test.query(&find::element_type::<ParagraphElement>()).all();
     assert!(paragraphs.iter().any(|paragraph| {
         let para = Paragraph::try_downcast(&*paragraph.element()).unwrap();
         para.spans
@@ -87,7 +88,7 @@ fn theme_font_sizes_applied() {
     test.sync_and_update();
 
     // H1 heading
-    let paragraphs = test.find_many(|node, element| Paragraph::try_downcast(element).map(|_| node));
+    let paragraphs = test.query(&find::element_type::<ParagraphElement>()).all();
     let h1 = paragraphs
         .iter()
         .find(|p| {
@@ -130,7 +131,7 @@ fn theme_font_sizes_applied() {
     );
 
     // Code block (label)
-    let labels = test.find_many(|node, element| Label::try_downcast(element).map(|_| node));
+    let labels = test.query(&find::element_type::<LabelElement>()).all();
     let code_label = labels
         .iter()
         .find(|l| {

@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
 use freya::prelude::*;
+use freya_core::elements::paragraph::ParagraphElement;
 use freya_testing::prelude::*;
 
 #[test]
@@ -15,18 +16,22 @@ fn selectable_text_drag_selects_text() {
     utils.set_default_fonts(&["NotoSans".into()]);
 
     // Press down inside the selectable text
-    utils.press_cursor((35.0, 3.0));
+    utils.press_at((35.0, 3.0));
     utils.sync_and_update();
 
     // Drag to another global position
-    utils.move_cursor((80.0, 25.0));
+    utils.move_cursor_to((80.0, 25.0));
     utils.sync_and_update();
 
     // Release the mouse button
-    utils.release_cursor((80.0, 25.0));
+    utils.release_at((80.0, 25.0));
     utils.sync_and_update();
 
     // The selection should match the expected highlight (same expectation as other editor tests)
-    let highlights = utils.find(|_, e| Some(Paragraph::try_downcast(e)?.highlights.clone()));
+    let highlights = utils
+        .query(&find::element_type::<ParagraphElement>())
+        .first()
+        .and_then(|node| node.downcast::<ParagraphElement>())
+        .map(|element| element.highlights.clone());
     assert_eq!(highlights, Some(vec![(5, 27)]));
 }

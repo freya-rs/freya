@@ -37,7 +37,8 @@ fn wheel(test: &mut TestingRunner, phase: TouchPhase, delta: f64) {
         name: WheelEventName::Wheel,
         scroll: (0., delta).into(),
         cursor: (5., 5.).into(),
-        source: WheelSource::Pixel,
+        delta: WheelDelta::Pixel,
+        source: WheelSource::Finger,
         phase,
     });
     test.sync_and_update();
@@ -100,12 +101,12 @@ fn android_touch_fling() {
             controller.scroll_to_y(2250.);
             test.sync_and_update();
 
-            test.press_touch((100., 250.));
+            test.press_touch_at((100., 250.));
             for step in 1..=3 {
-                test.move_touch((100., 250. + direction * step as f64 * 10.));
+                test.move_touch_to((100., 250. + direction * step as f64 * 10.));
             }
             let before_release = position(&test, controller).0;
-            test.release_touch((100., 250. + direction * 30.));
+            test.release_touch_at((100., 250. + direction * 30.));
 
             let (rendered, target) = position(&test, controller);
             assert_eq!(rendered, before_release);
@@ -131,5 +132,168 @@ fn other_platforms_keep_direct_pixel_scrolling() {
             wheel(&mut test, TouchPhase::Ended, 0.);
             assert_eq!(position(&test, controller), (80., 80.));
         }
+    }
+}
+
+fn send_touch(
+    test: &mut TestingRunner,
+    name: TouchEventName,
+    finger_id: u64,
+    location: (f64, f64),
+) {
+    let phase = match name {
+        TouchEventName::TouchStart => TouchPhase::Started,
+        TouchEventName::TouchMove => TouchPhase::Moved,
+        TouchEventName::TouchEnd => TouchPhase::Ended,
+        TouchEventName::TouchCancel => TouchPhase::Cancelled,
+    };
+    test.send_event(PlatformEvent::Touch {
+        name,
+        location: location.into(),
+        finger_id,
+        phase,
+        force: None,
+    });
+    test.sync_and_update();
+}
+
+#[test]
+fn touch_drag_follows_its_finger() {
+    for virtualized in [false, true] {
+        let (mut test, controller) = setup(virtualized, TargetPlatform::Android);
+        test.press_touch_at((100., 400.));
+        test.move_touch_to((100., 350.));
+        let dragged = position(&test, controller).1;
+        assert!(dragged > 0.);
+
+        send_touch(&mut test, TouchEventName::TouchStart, 1, (100., 300.));
+        send_touch(&mut test, TouchEventName::TouchMove, 1, (100., 200.));
+        assert_eq!(
+            position(&test, controller),
+            (dragged, dragged),
+            "a second finger must not scroll an active drag"
+        );
+        send_touch(&mut test, TouchEventName::TouchEnd, 1, (100., 200.));
+        assert_eq!(position(&test, controller), (dragged, dragged));
+
+        test.move_touch_to((100., 300.));
+        let continued = position(&test, controller).1;
+        assert_eq!(
+            continued,
+            dragged + 50.,
+            "the first finger must keep its drag"
+        );
+
+        test.press_touch_at((100., 400.));
+        test.move_touch_to((100., 350.));
+        let restarted = position(&test, controller).1;
+        assert!(restarted > continued, "a new press must restart the drag");
+
+        send_touch(&mut test, TouchEventName::TouchCancel, 0, (100., 350.));
+        send_touch(&mut test, TouchEventName::TouchStart, 1, (100., 400.));
+        send_touch(&mut test, TouchEventName::TouchMove, 1, (100., 350.));
+        assert!(
+            position(&test, controller).1 > restarted,
+            "another finger must be able to drag after cancellation"
+        );
+    }
+}
+
+#[test]
+fn touch_drag_ends_when_its_view_is_removed() {
+    let (mut test, (mut show_inner, page)) = TestingRunner::new(
+        || {
+            let (show_inner, page) = use_consume::<(State<bool>, ScrollController)>();
+            ScrollView::new_controlled(page)
+                .child(rect().height(Size::px(100.)))
+                .maybe_child(show_inner().then(|| {
+                    ScrollView::new()
+                        .horizontal()
+                        .height(Size::px(100.))
+                        .child(rect().width(Size::px(1500.)).height(Size::px(100.)))
+                }))
+                .child(rect().height(Size::px(5000.)))
+                .into_element()
+        },
+        (500., 500.).into(),
+        |runner| {
+            runner.provide_root_context(|| TargetPlatform::Android);
+            runner.provide_root_context(|| (State::create(true), ScrollController::new(0., 0.)))
+        },
+        1.,
+    );
+    test.sync_and_update();
+
+    test.press_touch_at((100., 150.));
+    test.move_touch_to((50., 150.));
+    show_inner.set(false);
+    test.sync_and_update();
+
+    send_touch(&mut test, TouchEventName::TouchStart, 1, (100., 400.));
+    send_touch(&mut test, TouchEventName::TouchMove, 1, (100., 350.));
+    assert!(position(&test, page).1 > 0.);
+}
+
+fn setup_buttons(virtualized: bool) -> (TestingRunner, State<usize>, ScrollController) {
+    let (mut test, (presses, controller)) = TestingRunner::new(
+        move || {
+            let mut presses = use_consume::<State<usize>>();
+            let controller = use_consume::<ScrollController>();
+            let button = move |index| {
+                let on_press = move |_: Event<PressEventData>| *presses.write() += 1;
+
+                Button::new()
+                    .key(index)
+                    .height(Size::px(150.))
+                    .on_press(on_press)
+                    .child(format!("Button {index}"))
+                    .into_element()
+            };
+            if virtualized {
+                VirtualScrollView::new_controlled(move |item, _| button(item.index), controller)
+                    .length(20usize)
+                    .item_size(150.)
+                    .into_element()
+            } else {
+                ScrollView::new_controlled(controller)
+                    .children((0..20).map(button))
+                    .into_element()
+            }
+        },
+        (500., 500.).into(),
+        |runner| {
+            runner.provide_root_context(|| TargetPlatform::Android);
+            let presses = runner.provide_root_context(|| State::create(0usize));
+            let controller = runner.provide_root_context(|| ScrollController::new(0., 0.));
+            (presses, controller)
+        },
+        1.,
+    );
+    test.sync_and_update();
+    (test, presses, controller)
+}
+
+#[test]
+fn touch_tap_wobble_presses_without_scrolling() {
+    for virtualized in [false, true] {
+        let (mut test, presses, controller) = setup_buttons(virtualized);
+        test.press_touch_at((40., 75.));
+        test.move_touch_to((42., 70.));
+        test.release_touch_at((42., 70.));
+        assert_eq!(*presses.peek(), 1);
+        assert_eq!(position(&test, controller), (0., 0.));
+    }
+}
+
+#[test]
+fn touch_drag_starts_from_the_slop() {
+    for virtualized in [false, true] {
+        let (mut test, controller) = setup(virtualized, TargetPlatform::Android);
+        test.press_touch_at((100., 250.));
+        test.move_touch_to((100., 240.));
+        assert_eq!(position(&test, controller).1, 2.);
+        test.move_touch_to((100., 200.));
+        assert_eq!(position(&test, controller).1, 42.);
+        test.release_touch_at((100., 200.));
     }
 }

@@ -41,7 +41,7 @@ fn detached_task_writes_to_unmounted_state() {
     let mut test = launch_test(app);
     test.poll(Duration::from_millis(1), Duration::from_millis(30));
 
-    test.click_cursor((50.0, 50.0));
+    test.click_at((50.0, 50.0));
     test.poll(Duration::from_millis(1), Duration::from_millis(30));
 }
 
@@ -82,6 +82,6 @@ fn scoped_task_is_cancelled_on_unmount() {
     let mut test = launch_test(app);
     test.poll(Duration::from_millis(1), Duration::from_millis(30));
 
-    test.click_cursor((50.0, 50.0));
+    test.click_at((50.0, 50.0));
     test.poll(Duration::from_millis(1), Duration::from_millis(30));
 }

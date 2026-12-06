@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
 use freya::prelude::*;
+use freya_core::elements::label::LabelElement;
 use freya_testing::prelude::*;
 
 const NOTO_SANS: &[u8] = include_bytes!("../../freya-edit/tests/NotoSans-Regular.ttf");
@@ -25,7 +26,9 @@ fn launch<const N: usize>(fonts: [(&str, &[u8]); N]) -> TestingRunner {
 #[test]
 fn load_font_at_runtime() {
     let label_width = |test: &TestingRunner| {
-        test.find(|node, element| Label::try_downcast(element).map(|_| node.layout().area.width()))
+        test.query(&find::element_type::<LabelElement>())
+            .first()
+            .map(|node| node.layout().area.width())
             .expect("the label should be in the tree")
     };
 
@@ -39,7 +42,7 @@ fn load_font_at_runtime() {
         "both fonts measure the same, so this test proves nothing"
     );
 
-    test.click_cursor((250., 250.));
+    test.click_at((250., 250.));
 
     assert_eq!(label_width(&test), with_font);
 }

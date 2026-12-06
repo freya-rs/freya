@@ -7,6 +7,8 @@ publish = false
 workspace = true
 
 [features]
+default = ["gpu"]
+gpu = ["freya/gpu"]
 hotpath = ["freya/hotpath"]
 hotreload = ["freya/hotreload"]
 hotpath-alloc = ["hotpath/hotpath-alloc"]
@@ -68,48 +70,48 @@ members = [
 ]
 
 [workspace.package]
-version = "0.6.0-alpha.2"
+version = "0.6.0-alpha.3"
 
 [workspace.metadata.release]
 rate-limit.existing-packages = 40
 
 [workspace.dependencies]
-tiny-diff = { path = "./crates/tiny-diff", version = "0.6.0-alpha.2" }
-freya = { path = "./crates/freya", version = "0.6.0-alpha.2" }
-freya-core = { path = "./crates/freya-core", version = "0.6.0-alpha.2" }
-torin = { path = "./crates/torin", version = "0.6.0-alpha.2" }
-ragnarok = { path = "./crates/ragnarok", version = "0.6.0-alpha.2" }
-freya-clipboard = { path = "./crates/freya-clipboard", version = "0.6.0-alpha.2" }
-freya-edit = { path = "./crates/freya-edit", version = "0.6.0-alpha.2" }
-freya-winit = { path = "./crates/freya-winit", version = "0.6.0-alpha.2", default-features = false }
-freya-components = { path = "./crates/freya-components", version = "0.6.0-alpha.2" }
-freya-video = { path = "./crates/freya-video", version = "0.6.0-alpha.2" }
-freya-markdown = { path = "./crates/freya-markdown", version = "0.6.0-alpha.2" }
-pathgraph = { path = "./crates/pathgraph/", version = "0.6.0-alpha.2" }
-tiny-cache = { path = "./crates/tiny-cache", version = "0.6.0-alpha.2" }
-tiny-notify = { path = "./crates/tiny-notify", version = "0.6.0-alpha.2" }
-freya-animation = { path = "./crates/freya-animation", version = "0.6.0-alpha.2" }
-freya-router = { path = "./crates/freya-router", version = "0.6.0-alpha.2" }
-freya-router-macro = { path = "./crates/freya-router-macro", version = "0.6.0-alpha.2" }
-freya-testing = { path = "./crates/freya-testing", version = "0.6.0-alpha.2" }
-freya-i18n = { path = "./crates/freya-i18n", version = "0.6.0-alpha.2" }
-freya-metrics-plugin = { path = "./crates/freya-metrics-plugin", version = "0.6.0-alpha.2" }
-freya-borderless-plugin = { path = "./crates/freya-borderless-plugin", version = "0.6.0-alpha.2" }
-freya-radio = { path = "./crates/freya-radio", version = "0.6.0-alpha.2" }
-freya-engine = { path = "./crates/freya-engine", version = "0.6.0-alpha.2" }
-freya-devtools = { path = "./crates/freya-devtools", version = "0.6.0-alpha.2" }
-freya-icons = { path = "./crates/freya-icons", version = "0.6.0-alpha.2" }
-freya-sdk = { path = "./crates/freya-sdk", version = "0.6.0-alpha.2" }
-freya-material-design = { path = "./crates/freya-material-design", version = "0.6.0-alpha.2" }
-freya-plotters-backend = { path = "./crates/freya-plotters-backend", version = "0.6.0-alpha.2" }
-freya-query = { path = "./crates/freya-query", version = "0.6.0-alpha.2" }
-freya-html = { path = "./crates/freya-html", version = "0.6.0-alpha.2" }
-freya-terminal = { path = "./crates/freya-terminal", version = "0.6.0-alpha.2", default-features = false }
-freya-code-editor = { path = "./crates/freya-code-editor", version = "0.6.0-alpha.2" }
-freya-camera = { path = "./crates/freya-camera", version = "0.6.0-alpha.2" }
-freya-android = { path = "./crates/freya-android", version = "0.6.0-alpha.2" }
-freya-ios = { path = "./crates/freya-ios", version = "0.6.0-alpha.2" }
-freya-web = { path = "./crates/freya-web", version = "0.6.0-alpha.2" }
+tiny-diff = { path = "./crates/tiny-diff", version = "0.6.0-alpha.3" }
+freya = { path = "./crates/freya", version = "0.6.0-alpha.3" }
+freya-core = { path = "./crates/freya-core", version = "0.6.0-alpha.3" }
+torin = { path = "./crates/torin", version = "0.6.0-alpha.3" }
+ragnarok = { path = "./crates/ragnarok", version = "0.6.0-alpha.3" }
+freya-clipboard = { path = "./crates/freya-clipboard", version = "0.6.0-alpha.3" }
+freya-edit = { path = "./crates/freya-edit", version = "0.6.0-alpha.3" }
+freya-winit = { path = "./crates/freya-winit", version = "0.6.0-alpha.3", default-features = false }
+freya-components = { path = "./crates/freya-components", version = "0.6.0-alpha.3" }
+freya-video = { path = "./crates/freya-video", version = "0.6.0-alpha.3" }
+freya-markdown = { path = "./crates/freya-markdown", version = "0.6.0-alpha.3" }
+pathgraph = { path = "./crates/pathgraph/", version = "0.6.0-alpha.3" }
+tiny-cache = { path = "./crates/tiny-cache", version = "0.6.0-alpha.3" }
+tiny-notify = { path = "./crates/tiny-notify", version = "0.6.0-alpha.3" }
+freya-animation = { path = "./crates/freya-animation", version = "0.6.0-alpha.3" }
+freya-router = { path = "./crates/freya-router", version = "0.6.0-alpha.3" }
+freya-router-macro = { path = "./crates/freya-router-macro", version = "0.6.0-alpha.3" }
+freya-testing = { path = "./crates/freya-testing", version = "0.6.0-alpha.3" }
+freya-i18n = { path = "./crates/freya-i18n", version = "0.6.0-alpha.3" }
+freya-metrics-plugin = { path = "./crates/freya-metrics-plugin", version = "0.6.0-alpha.3" }
+freya-borderless-plugin = { path = "./crates/freya-borderless-plugin", version = "0.6.0-alpha.3" }
+freya-radio = { path = "./crates/freya-radio", version = "0.6.0-alpha.3" }
+freya-engine = { path = "./crates/freya-engine", version = "0.6.0-alpha.3" }
+freya-devtools = { path = "./crates/freya-devtools", version = "0.6.0-alpha.3" }
+freya-icons = { path = "./crates/freya-icons", version = "0.6.0-alpha.3" }
+freya-sdk = { path = "./crates/freya-sdk", version = "0.6.0-alpha.3" }
+freya-material-design = { path = "./crates/freya-material-design", version = "0.6.0-alpha.3" }
+freya-plotters-backend = { path = "./crates/freya-plotters-backend", version = "0.6.0-alpha.3" }
+freya-query = { path = "./crates/freya-query", version = "0.6.0-alpha.3" }
+freya-html = { path = "./crates/freya-html", version = "0.6.0-alpha.3" }
+freya-terminal = { path = "./crates/freya-terminal", version = "0.6.0-alpha.3", default-features = false }
+freya-code-editor = { path = "./crates/freya-code-editor", version = "0.6.0-alpha.3" }
+freya-camera = { path = "./crates/freya-camera", version = "0.6.0-alpha.3" }
+freya-android = { path = "./crates/freya-android", version = "0.6.0-alpha.3" }
+freya-ios = { path = "./crates/freya-ios", version = "0.6.0-alpha.3" }
+freya-web = { path = "./crates/freya-web", version = "0.6.0-alpha.3" }
 mundy = { version = "0.2.3", default-features = false, features = [
   "async-io",
   "callback",
@@ -156,7 +158,7 @@ euclid = "0.22.9"
 itertools = "0.14.0"
 
 # Rendering
-freya-skia-safe = { version = "0.105.0-beta.1", features = [
+freya-skia-safe = { version = "0.105.0-beta.5", features = [
   "textlayout",
   "svg",
   "webp",
@@ -206,7 +208,9 @@ rodio = { version = "0.20", default-features = false }
 tokio = { version = "1.0", default-features = false }
 
 [dev-dependencies]
-freya = { workspace = true, features = ["all-crossplatform"] }
+freya = { path = "./crates/freya", default-features = false, features = [
+  "all-crossplatform-cpu",
+] }
 freya-core = { workspace = true, features = ["debug-integrity", "test"] }
 freya-engine = { workspace = true }
 torin = { workspace = true }
@@ -255,6 +259,12 @@ redundant_clone = "warn"
 [profile.release]
 lto = true
 opt-level = 3
+
+[profile.size-release]
+inherits = "release"
+opt-level = "z"
+panic = "abort"
+strip = "symbols"
 
 [profile.bench]
 lto = true

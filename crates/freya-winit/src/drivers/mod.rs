@@ -546,7 +546,10 @@ impl GraphicsDriver {
                 Ok(())
             }
             #[cfg(all(any(target_os = "linux", target_os = "windows"), feature = "gpu"))]
-            Self::Vulkan(vk) => vk.resize(size),
+            Self::Vulkan(vk) => {
+                vk.resize();
+                Ok(())
+            }
             Self::Software(sw) => {
                 sw.resize(size);
                 Ok(())

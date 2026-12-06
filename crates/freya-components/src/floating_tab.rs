@@ -14,6 +14,7 @@ define_theme! {
     %[component]
     pub FloatingTab {
         %[fields]
+        font_size: f32,
         background: Color,
         hover_background: Color,
         width: Size,
@@ -98,14 +99,17 @@ impl FloatingTab {
     }
 }
 
-impl Component for FloatingTab {
-    fn render(&self) -> impl IntoElement {
+impl ComponentContent for FloatingTab {
+    type Content = Rect;
+
+    fn render_content(&self) -> Self::Content {
         let a11y_id = use_a11y();
         let focus = use_focus(a11y_id);
         let mut status = use_state(TabStatus::default);
         let is_active = use_is_active();
 
         let FloatingTabTheme {
+            font_size,
             background,
             hover_background,
             padding,
@@ -131,6 +135,7 @@ impl Component for FloatingTab {
             };
 
         rect()
+            .font_size(font_size)
             .a11y_id(a11y_id)
             .a11y_focusable(Focusable::Enabled)
             .a11y_role(AccessibilityRole::Tab)
@@ -147,6 +152,12 @@ impl Component for FloatingTab {
             .color(color)
             .corner_radius(corner_radius)
             .children(self.children.clone())
+    }
+}
+
+impl Component for FloatingTab {
+    fn render(&self) -> impl IntoElement {
+        self.render_content()
     }
 
     fn render_key(&self) -> DiffKey {

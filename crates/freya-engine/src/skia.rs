@@ -33,6 +33,7 @@ pub use skia_safe::{
     ClipOp,
     Color,
     Color4f,
+    ColorFilter,
     ColorSpace,
     ColorType,
     CubicResampler,
@@ -91,7 +92,9 @@ pub use skia_safe::{
     color_filters,
     font::Edging as FontEdging,
     font_arguments::{
+        Palette as SkFontPalette,
         VariationPosition,
+        palette::Override as SkFontPaletteOverride,
         variation_position::Coordinate as VariationCoordinate,
     },
     font_style::{

@@ -1,6 +1,6 @@
 [package]
 name = "freya-ios"
-version = "0.6.0-alpha.2"
+version = "0.6.0-alpha.3"
 description = "iOS integration for Freya"
 edition = "2024"
 license = "MIT"

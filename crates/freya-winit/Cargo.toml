@@ -7,7 +7,7 @@ license = "MIT"
 authors = ["Marc Espín <mespinsanz@gmail.com>"]
 readme = "../../README.md"
 homepage = "https://freyaui.dev/"
-repository = "https://github.com/marc2332/freya"
+repository = "https://github.com/freya-rs/freya"
 keywords = ["gui"]
 categories = ["gui", "asynchronous"]
 
@@ -116,7 +116,10 @@ objc2-app-kit = { version = "0.3", optional = true }
 objc2-ui-kit = { version = "0.3", optional = true }
 
 [dev-dependencies]
-freya = { path = "../freya" }
+freya = { path = "../freya", default-features = false, features = [
+  "winit",
+  "platform-text-gamma",
+] }
 
 [[test]]
 name = "smoke"
