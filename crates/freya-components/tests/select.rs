@@ -33,6 +33,13 @@ pub fn pointer_switches_between_selects_after_focus_lands() {
         test.query(&item_a).find().is_some()
     });
 
+    let outside = (350., 350.);
+    test.press_at(test.query(&find::text("Select A")).get().center());
+    test.move_cursor_to(outside);
+    test.release_at(outside);
+    test.poll_n(Duration::from_millis(5), 100);
+    assert!(test.query(&item_a).find().is_some());
+
     let second_trigger = test.query(&find::text("Select B")).get().center();
     for name in [MouseEventName::MouseDown, MouseEventName::MouseUp] {
         test.send_event(PlatformEvent::Mouse {
@@ -43,10 +50,6 @@ pub fn pointer_switches_between_selects_after_focus_lands() {
         test.process_events_and_layout();
     }
     assert!(
-        test.query(&item_a).find().is_some(),
-        "Select A stays open until it loses focus"
-    );
-    assert!(
         test.query(&item_b).find().is_none(),
         "Select B waits for its own focus to land"
     );
@@ -56,6 +59,51 @@ pub fn pointer_switches_between_selects_after_focus_lands() {
     test.wait_until(Duration::from_secs(1), |test| {
         test.query(&item_a).find().is_none() && test.query(&item_b).find().is_some()
     });
+
+    test.click(&item_b);
+    test.wait_until(Duration::from_secs(1), |test| {
+        test.query(&item_b).find().is_none()
+    });
+}
+
+#[test]
+pub fn arrow_navigation_keeps_select_items_fully_in_view() {
+    let mut test = launch_test(|| {
+        Select::new().selected_item("Choose item").child(
+            ScrollView::new()
+                .width(Size::px(160.))
+                .height(Size::px(90.))
+                .scroll_with_arrows(false)
+                .children((0..8).map(|item| MenuItem::new().child(format!("Item {item}")))),
+        )
+    });
+    test.sync_and_update();
+    test.click(&find::text("Choose item"));
+    test.wait_until(Duration::from_secs(1), |test| {
+        test.query(&find::text("Item 0")).find().is_some()
+    });
+
+    let viewport = test.query(&find::role(AccessibilityRole::ScrollView)).get();
+    let items = test.query(&find::role(AccessibilityRole::MenuItem)).all();
+    for (key, indices) in [
+        (NamedKey::ArrowDown, (0..8).collect::<Vec<_>>()),
+        (NamedKey::ArrowUp, (0..7).rev().collect()),
+    ] {
+        for index in indices {
+            test.press_key(Key::Named(key));
+            let item = &items[index];
+            let item_id = item.element().accessibility().a11y_id.unwrap();
+            assert_eq!(test.sync_and_update().focus, item_id);
+            test.sync_and_update();
+            let item_area = item.layout().area;
+            let viewport_area = viewport.layout().area;
+            assert!(
+                item_area.min_y() >= viewport_area.min_y() - 0.01
+                    && item_area.max_y() <= viewport_area.max_y() + 0.01,
+                "{key:?} left item {index} clipped: {item_area:?}"
+            );
+        }
+    }
 }
 
 #[test]

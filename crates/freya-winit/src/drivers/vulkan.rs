@@ -330,6 +330,7 @@ pub struct VulkanDriver {
     swapchain: SwapchainKHR,
     swapchain_images: Vec<Image>,
     swapchain_extent: Extent2D,
+    swapchain_needs_rebuild: bool,
     transparent: bool,
     wayland: bool,
     /// Present wait semaphores indexed by swapchain image.
@@ -394,6 +395,7 @@ impl VulkanDriver {
             swapchain: SwapchainKHR::null(),
             swapchain_images: Vec::new(),
             swapchain_extent: Extent2D::default(),
+            swapchain_needs_rebuild: true,
             transparent,
             wayland,
             present_ready: Vec::new(),
@@ -405,20 +407,21 @@ impl VulkanDriver {
             gpu_cache_purged: false,
         };
 
-        let (swapchain, swapchain_images, swapchain_extent) = create_swapchain(
+        if let Some((swapchain, images, extent)) = create_swapchain(
             &driver.shared,
             surface,
             window.surface_size(),
-            None,
+            SwapchainKHR::null(),
             transparent,
             wayland,
-        )?;
-        driver.swapchain = swapchain;
-        driver.swapchain_images = swapchain_images;
-        driver.swapchain_extent = swapchain_extent;
-
-        driver.present_ready =
-            create_semaphores(&driver.shared.device, driver.swapchain_images.len())?;
+        )? {
+            driver.swapchain = swapchain;
+            driver.swapchain_images = images;
+            driver.swapchain_extent = extent;
+            driver.swapchain_needs_rebuild = false;
+            driver.present_ready =
+                create_semaphores(&driver.shared.device, driver.swapchain_images.len())?;
+        }
 
         driver.acquire_fence = unsafe {
             driver
@@ -443,18 +446,23 @@ impl VulkanDriver {
                 .map_err(Self::vulkan_to_driver_error)?;
         }
         let old_swapchain = self.swapchain;
-        let (swapchain, swapchain_images, swapchain_extent) = create_swapchain(
+        let Some((swapchain, swapchain_images, swapchain_extent)) = create_swapchain(
             &self.shared,
             self.surface,
             size,
-            Some(old_swapchain),
+            old_swapchain,
             self.transparent,
             self.wayland,
         )
         .map_err(|error| {
             tracing::error!("Failed to recreate Vulkan swapchain: {error}");
             DriverError::DeviceLost
-        })?;
+        })?
+        else {
+            self.swapchain_needs_rebuild = true;
+            return Ok(());
+        };
+        self.swapchain_needs_rebuild = false;
         self.swapchain = swapchain;
         self.swapchain_images = swapchain_images;
         self.swapchain_extent = swapchain_extent;
@@ -480,11 +488,23 @@ impl VulkanDriver {
         window: &dyn Window,
         render: impl FnOnce(&mut SkiaSurface),
     ) -> Result<(), DriverError> {
-        if size.width == 0 || size.height == 0 {
+        #[cfg(target_os = "windows")]
+        if window.is_minimized() == Some(true) {
+            self.swapchain_needs_rebuild = true;
             return Ok(());
         }
+        if size.width == 0 || size.height == 0 {
+            self.swapchain_needs_rebuild = true;
+            return Ok(());
+        }
+        if self.swapchain_needs_rebuild {
+            self.recreate_swapchain(size)?;
+            if self.swapchain_needs_rebuild {
+                return Ok(());
+            }
+        }
 
-        let (image_index, suboptimal) = match unsafe {
+        let (image_index, acquire_suboptimal) = match unsafe {
             self.shared.swapchain_fns.acquire_next_image(
                 self.swapchain,
                 ACQUIRE_TIMEOUT_NS,
@@ -498,12 +518,12 @@ impl VulkanDriver {
                 return Ok(());
             }
             Err(ash::vk::Result::ERROR_OUT_OF_DATE_KHR) => {
-                self.recreate_swapchain(size)?;
+                self.swapchain_needs_rebuild = true;
                 window.request_redraw();
                 return Ok(());
             }
             Err(ash::vk::Result::ERROR_SURFACE_LOST_KHR) => {
-                self.recreate_surface(window, size)?;
+                self.recreate_surface(window)?;
                 window.request_redraw();
                 return Ok(());
             }
@@ -605,33 +625,25 @@ impl VulkanDriver {
         drop(surface);
 
         match result {
-            Ok(_) => {}
+            Ok(present_suboptimal) => {
+                self.swapchain_needs_rebuild = acquire_suboptimal || present_suboptimal;
+            }
             Err(ash::vk::Result::ERROR_OUT_OF_DATE_KHR) => {
-                self.recreate_swapchain(size)?;
+                self.swapchain_needs_rebuild = true;
                 window.request_redraw();
-                return Ok(());
             }
             Err(ash::vk::Result::ERROR_SURFACE_LOST_KHR) => {
-                self.recreate_surface(window, size)?;
+                self.recreate_surface(window)?;
                 window.request_redraw();
-                return Ok(());
             }
             Err(error) => return Err(Self::vulkan_to_driver_error(error)),
-        }
-
-        if suboptimal {
-            self.recreate_swapchain(size)?;
         }
 
         Ok(())
     }
 
-    /// Recreate the surface and its swapchain after the surface was lost.
-    fn recreate_surface(
-        &mut self,
-        window: &dyn Window,
-        size: PhysicalSize<u32>,
-    ) -> Result<(), DriverError> {
+    /// Recreate the surface after it was lost.
+    fn recreate_surface(&mut self, window: &dyn Window) -> Result<(), DriverError> {
         unsafe {
             self.shared
                 .device
@@ -651,14 +663,12 @@ impl VulkanDriver {
             DriverError::DeviceLost
         })?;
 
-        self.recreate_swapchain(size)
+        self.swapchain_needs_rebuild = true;
+        Ok(())
     }
 
-    pub fn resize(&mut self, size: PhysicalSize<u32>) -> Result<(), DriverError> {
-        if size.width == 0 || size.height == 0 {
-            return Ok(());
-        }
-        self.recreate_swapchain(size)
+    pub fn resize(&mut self) {
+        self.swapchain_needs_rebuild = true;
     }
 
     /// Map Vulkan errors to driver errors.
@@ -843,10 +853,10 @@ fn create_swapchain(
     shared: &VulkanInner,
     surface: SurfaceKHR,
     size: PhysicalSize<u32>,
-    old_swapchain: Option<SwapchainKHR>,
+    old_swapchain: SwapchainKHR,
     transparent: bool,
     wayland: bool,
-) -> Result<(SwapchainKHR, Vec<Image>, Extent2D), Box<dyn std::error::Error>> {
+) -> Result<Option<(SwapchainKHR, Vec<Image>, Extent2D)>, Box<dyn std::error::Error>> {
     let surface_caps = unsafe {
         shared
             .surface_fns
@@ -892,6 +902,10 @@ fn create_swapchain(
     } else {
         surface_caps.current_extent
     };
+    if extent.width == 0 || extent.height == 0 {
+        return Ok(None);
+    }
+
     // Use three images for MAILBOX.
     let wanted_image_count = if present_mode == PresentModeKHR::MAILBOX {
         3
@@ -941,12 +955,12 @@ fn create_swapchain(
         .composite_alpha(composite_alpha)
         .present_mode(present_mode)
         .clipped(true)
-        .old_swapchain(old_swapchain.unwrap_or(SwapchainKHR::null()));
+        .old_swapchain(old_swapchain);
 
     let swapchain = unsafe { shared.swapchain_fns.create_swapchain(&create_info, None)? };
     let images = unsafe { shared.swapchain_fns.get_swapchain_images(swapchain)? };
 
-    Ok((swapchain, images, extent))
+    Ok(Some((swapchain, images, extent)))
 }
 
 #[allow(clippy::too_many_arguments)]
