@@ -44,6 +44,7 @@ enum EventName {
     Drop,
 
     CaptureGlobalMouseMove,
+    PointerPressOutside,
 }
 
 impl PartialOrd for EventName {
@@ -77,6 +78,10 @@ impl EventName {
 
     pub fn is_capture(&self) -> bool {
         matches!(self, Self::CaptureGlobalMouseMove)
+    }
+
+    fn is_pointer_press_outside(&self) -> bool {
+        matches!(self, Self::PointerPressOutside)
     }
 
     pub fn is_left(&self) -> bool {
@@ -125,7 +130,8 @@ impl NameOfEvent for EventName {
     }
 
     fn does_bubble(&self) -> bool {
-        !self.is_moved()
+        !self.is_pointer_press_outside()
+            && !self.is_moved()
             && !self.is_enter()
             && !self.is_left()
             && !self.is_global()
@@ -168,12 +174,16 @@ impl NameOfEvent for EventName {
         matches!(self, Self::Drop)
     }
 
-    fn new_drag_enter() -> Option<Self> {
-        Some(Self::DragEnter)
+    fn new_drag_enter() -> Self {
+        Self::DragEnter
     }
 
-    fn new_drag_leave() -> Option<Self> {
-        Some(Self::DragLeave)
+    fn new_drag_leave() -> Self {
+        Self::DragLeave
+    }
+
+    fn new_press_outside() -> Self {
+        Self::PointerPressOutside
     }
 
     fn get_derived_events(&self) -> HashSet<Self> {
@@ -194,7 +204,9 @@ impl NameOfEvent for EventName {
             Self::MouseOut => {
                 events.insert(Self::MouseLeave);
             }
-            Self::DragOver => events.extend(Self::new_drag_enter()),
+            Self::DragOver => {
+                events.insert(Self::new_drag_enter());
+            }
             _ => {}
         }
 
