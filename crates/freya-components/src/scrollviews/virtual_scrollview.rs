@@ -661,24 +661,22 @@ impl<D: PartialEq + 'static, B: Fn(VirtualItem, &D) -> Element + 'static> Compon
             if clicking_scrollbar.is_some() {
                 e.prevent_default();
                 timeout.reset();
-                a11y_id.request_focus();
             }
         };
 
         let on_key_down = move |e: Event<KeyboardEventData>| {
             let position = ScrollPoint::new(corrected_scrolled_x, corrected_scrolled_y);
             if let Some(target) = handle_key_event(
-                e.data(),
+                &e,
                 a11y_id,
                 position,
                 ScrollSize::new(inner_width, inner_height),
                 ScrollSize::new(viewport_width, viewport_height),
                 direction,
                 scroll_with_arrows,
-            ) {
-                if target != position {
-                    scroll_controller.animate_from(rendered_position);
-                }
+            ) && target != position
+            {
+                scroll_controller.animate_from(rendered_position);
                 scroll_controller.scroll_to_x(target.x);
                 scroll_controller.scroll_to_y(target.y);
                 e.stop_propagation();
@@ -753,6 +751,7 @@ impl<D: PartialEq + 'static, B: Fn(VirtualItem, &D) -> Element + 'static> Compon
             .max_width(layout.maximum_width.clone())
             .max_height(layout.maximum_height.clone())
             .a11y_id(a11y_id)
+            .a11y_focusable(true)
             .a11y_role(AccessibilityRole::ScrollView)
             .a11y_builder(move |node| {
                 node.set_scroll_x(rendered_position.x);

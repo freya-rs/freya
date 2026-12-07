@@ -151,7 +151,7 @@ pub fn get_scroll_position_from_cursor(
 }
 
 pub fn handle_key_event(
-    event: &KeyboardEventData,
+    event: &Event<KeyboardEventData>,
     a11y_id: AccessibilityId,
     mut position: ScrollPoint,
     content: ScrollSize,
@@ -159,6 +159,10 @@ pub fn handle_key_event(
     direction: Direction,
     scroll_with_arrows: bool,
 ) -> Option<ScrollPoint> {
+    if !*event.get_prevent_default().borrow() {
+        return None;
+    }
+
     let key = match &event.key {
         Key::Named(key) => *key,
         Key::Character(text) if text == " " && a11y_id.is_focused() => match event.modifiers {
@@ -168,6 +172,18 @@ pub fn handle_key_event(
         },
         _ => return None,
     };
+
+    if matches!(key, NamedKey::ArrowUp | NamedKey::ArrowDown)
+        && event.modifiers.is_empty()
+        && Platform::get()
+            .current_window()
+            .focused_accessibility_node
+            .peek()
+            .member_of()
+            .is_some()
+    {
+        return None;
+    }
 
     let axis = match key {
         NamedKey::ArrowLeft | NamedKey::ArrowRight if scroll_with_arrows => Axis::X,
