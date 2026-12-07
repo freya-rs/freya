@@ -630,7 +630,6 @@ impl<D: PartialEq + 'static, B: Fn(VirtualItem, &D) -> Element + 'static> Compon
 
                 e.prevent_default();
                 timeout.reset();
-                a11y_id.request_focus();
                 return;
             }
 

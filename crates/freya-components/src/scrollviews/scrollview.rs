@@ -376,7 +376,6 @@ impl Component for ScrollView {
 
                 e.prevent_default();
                 timeout.reset();
-                a11y_id.request_focus();
                 return;
             }
 
