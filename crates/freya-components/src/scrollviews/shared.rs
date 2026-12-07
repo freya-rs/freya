@@ -15,6 +15,25 @@ pub enum Axis {
     Y,
 }
 
+pub(crate) fn wheel_movement(
+    event: &WheelEventData,
+    shift_pressed: bool,
+    invert_scroll_wheel: bool,
+) -> (f64, f64) {
+    let swap_axes = event.delta.is_device()
+        && if shift_pressed {
+            !invert_scroll_wheel && event.delta_x == 0.
+        } else {
+            invert_scroll_wheel
+        };
+
+    if swap_axes {
+        (event.delta_y, event.delta_x)
+    } else {
+        (event.delta_x, event.delta_y)
+    }
+}
+
 #[doc(hidden)]
 pub fn get_scroll_position_from_wheel(
     wheel_movement: f64,

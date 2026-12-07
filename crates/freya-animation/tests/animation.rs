@@ -8,12 +8,11 @@ use freya_testing::{
 };
 
 fn animated_rect(test: &TestingRunner, name: &str) -> TestingNode {
-    test.find(|node, element| {
+    test.query(&find::predicate("named rectangle", |_, element| {
         Rect::try_downcast(element)
-            .filter(|rect| rect.accessibility.builder.label() == Some(name))
-            .map(|_| node)
-    })
-    .unwrap()
+            .is_some_and(|rect| rect.accessibility.builder.label() == Some(name))
+    }))
+    .get()
 }
 
 #[test]
@@ -72,7 +71,7 @@ pub fn reverse_progress() {
     let rect = animated_rect(&test, "animation").layout();
     assert_eq!(rect.area.width(), 100.0);
 
-    test.click_cursor((5., 5.));
+    test.click_at((5., 5.));
     test.sync_and_update();
 
     test.poll(Duration::from_millis(1), Duration::from_millis(50));
@@ -212,7 +211,7 @@ pub fn animation_with_dependencies() {
     assert_eq!(rect.area.width(), 100.0);
 
     // Click button to change target to 200
-    test.click_cursor((15.0, 15.0));
+    test.click_at((15.0, 15.0));
     test.sync_and_update();
     test.sync_and_update();
     test.sync_and_update();
@@ -262,7 +261,7 @@ pub fn animation_with_dependencies_on_change_finish() {
 
     // Click button to change target to 200
     // With OnChange::Finish, should immediately jump to finish value
-    test.click_cursor((7.0, 7.0));
+    test.click_at((7.0, 7.0));
     test.sync_and_update();
     test.sync_and_update();
     test.sync_and_update();
@@ -310,7 +309,7 @@ pub fn animation_with_dependencies_on_change_rerun() {
 
     // Click button to change target to 200
     // With OnChange::Rerun, should restart from 0 and animate to 200
-    test.click_cursor((15.0, 15.0));
+    test.click_at((15.0, 15.0));
     test.sync_and_update();
     test.sync_and_update();
     test.sync_and_update();
@@ -361,7 +360,7 @@ pub fn animation_with_dependencies_reruns_in_same_render() {
     assert_eq!(rect.area.width(), 100.0);
 
     // The rerun must be reflected in the first render after the change
-    test.click_cursor((15.0, 15.0));
+    test.click_at((15.0, 15.0));
     test.sync_and_update();
 
     let rect = animated_rect(&test, "animation").layout();

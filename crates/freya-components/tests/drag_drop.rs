@@ -26,17 +26,11 @@ fn drag_drop_app() -> impl IntoElement {
         )
 }
 
-fn center_of(test: &mut TestingRunner, background: Color) -> CursorPoint {
-    test.find(|node, element| {
+fn by_background(background: Color) -> Selector<'static> {
+    find::predicate("rectangle background", move |_, element| {
         Rect::try_downcast(element)
-            .filter(|rect| rect.style.background == Fill::Color(background))
-            .map(move |_| node)
+            .is_some_and(|rect| rect.style.background == Fill::Color(background))
     })
-    .unwrap()
-    .layout()
-    .area
-    .center()
-    .to_f64()
 }
 
 fn drag_and_drop(
@@ -52,8 +46,14 @@ fn drag_and_drop(
     );
     test.sync_and_update();
 
-    let drag_center = center_of(&mut test, Color::from_rgb(125, 189, 25));
-    let drop_center = center_of(&mut test, Color::from_rgb(25, 189, 125));
+    let drag_center = test
+        .query(&by_background(Color::from_rgb(125, 189, 25)))
+        .get()
+        .center();
+    let drop_center = test
+        .query(&by_background(Color::from_rgb(25, 189, 125)))
+        .get()
+        .center();
 
     press(&mut test, drag_center);
     move_to(&mut test, drop_center);
@@ -65,17 +65,17 @@ fn drag_and_drop(
 #[test]
 pub fn drag_drop_with_mouse() {
     drag_and_drop(
-        TestingRunner::press_cursor,
-        TestingRunner::move_cursor,
-        TestingRunner::release_cursor,
+        TestingRunner::press_at,
+        TestingRunner::move_cursor_to,
+        TestingRunner::release_at,
     );
 }
 
 #[test]
 pub fn drag_drop_with_touch() {
     drag_and_drop(
-        TestingRunner::press_touch,
-        TestingRunner::move_touch,
-        TestingRunner::release_touch,
+        TestingRunner::press_touch_at,
+        TestingRunner::move_touch_to,
+        TestingRunner::release_touch_at,
     );
 }

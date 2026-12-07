@@ -1,4 +1,5 @@
 use freya::prelude::*;
+use freya_core::elements::label::LabelElement;
 use freya_testing::prelude::*;
 use torin::prelude::Direction;
 
@@ -13,7 +14,7 @@ pub fn resizable_container_basic() {
     let mut test = launch_test(resizable_container_app);
     test.sync_and_update();
 
-    let labels = test.find_many(|node, element| Label::try_downcast(element).map(move |_| node));
+    let labels = test.query(&find::element_type::<LabelElement>()).all();
 
     assert_eq!(labels.len(), 2);
     assert_eq!(
@@ -44,7 +45,7 @@ pub fn resizable_container_layout() {
     let mut test = launch_test(resizable_container_layout_app);
     test.sync_and_update();
 
-    let labels = test.find_many(|node, element| Label::try_downcast(element).map(move |_| node));
+    let labels = test.query(&find::element_type::<LabelElement>()).all();
 
     assert_eq!(labels.len(), 2);
     assert_eq!(labels[0].layout().area.width(), 300.);
@@ -65,7 +66,7 @@ pub fn resizable_container_horizontal() {
     let mut test = launch_test(resizable_container_horizontal_app);
     test.sync_and_update();
 
-    let labels = test.find_many(|node, element| Label::try_downcast(element).map(move |_| node));
+    let labels = test.query(&find::element_type::<LabelElement>()).all();
 
     assert_eq!(labels.len(), 2);
     assert_eq!(
@@ -95,7 +96,7 @@ pub fn resizable_container_drag_divider() {
     let mut test = launch_test(resizable_container_drag_app);
     test.sync_and_update();
 
-    let labels = test.find_many(|node, element| Label::try_downcast(element).map(move |_| node));
+    let labels = test.query(&find::element_type::<LabelElement>()).all();
 
     // Get initial panel heights
     // 2 panels, 1 handle (4px)
@@ -108,16 +109,16 @@ pub fn resizable_container_drag_divider() {
     assert!((panel2_initial_height - 248.0).abs() < 10.0);
 
     // Drag the divider down (vertical container, so drag vertically)
-    test.move_cursor((250., 250.));
+    test.move_cursor_to((250., 250.));
     test.sync_and_update();
-    test.press_cursor((250., 250.));
+    test.press_at((250., 250.));
     test.sync_and_update();
-    test.move_cursor((250., 350.));
+    test.move_cursor_to((250., 350.));
     test.sync_and_update();
-    test.release_cursor((250., 350.));
+    test.release_at((250., 350.));
     test.sync_and_update();
 
-    let labels = test.find_many(|node, element| Label::try_downcast(element).map(move |_| node));
+    let labels = test.query(&find::element_type::<LabelElement>()).all();
 
     // Panel 1 should now be larger, Panel 2 smaller
     let panel1_new_height = labels[0].layout().area.height();
@@ -147,17 +148,17 @@ pub fn resizable_container_min_size() {
     test.sync_and_update();
 
     // Try to drag the divider beyond the minimum size
-    test.move_cursor((250., 250.));
+    test.move_cursor_to((250., 250.));
     test.sync_and_update();
-    test.press_cursor((250., 250.));
+    test.press_at((250., 250.));
     test.sync_and_update();
     // Try to make Panel 1 very small (below its 100px minimum)
-    test.move_cursor((250., 50.));
+    test.move_cursor_to((250., 50.));
     test.sync_and_update();
-    test.release_cursor((250., 50.));
+    test.release_at((250., 50.));
     test.sync_and_update();
 
-    let labels = test.find_many(|node, element| Label::try_downcast(element).map(move |_| node));
+    let labels = test.query(&find::element_type::<LabelElement>()).all();
 
     // Panel 1 should respect its minimum size and not become smaller than 100px
     let panel1_new_height = labels[0].layout().area.height();
@@ -192,7 +193,7 @@ pub fn resizable_container_multiple_panels() {
     let mut test = launch_test(resizable_container_multiple_app);
     test.sync_and_update();
 
-    let labels = test.find_many(|node, element| Label::try_downcast(element).map(move |_| node));
+    let labels = test.query(&find::element_type::<LabelElement>()).all();
 
     assert_eq!(labels.len(), 3);
     assert_eq!(
@@ -233,7 +234,7 @@ pub fn resizable_container_nested() {
     let mut test = launch_test(resizable_container_nested_app);
     test.sync_and_update();
 
-    let labels = test.find_many(|node, element| Label::try_downcast(element).map(move |_| node));
+    let labels = test.query(&find::element_type::<LabelElement>()).all();
 
     assert_eq!(labels.len(), 3);
     assert_eq!(
@@ -304,7 +305,7 @@ pub fn resizable_container_dynamic_panels() {
     // Initial state: 2 panels, 1 handle (4px)
     // Available space: 450 - 4 = 446px
     // Each panel: 446 / 2 = 223px
-    let labels = test.find_many(|node, element| Label::try_downcast(element).map(move |_| node));
+    let labels = test.query(&find::element_type::<LabelElement>()).all();
     let panel_labels: Vec<_> = labels
         .iter()
         .filter(|label| {
@@ -333,9 +334,9 @@ pub fn resizable_container_dynamic_panels() {
     assert!((panel2_height - 223.0).abs() < 10.0);
 
     // Click "Add Panel" button
-    test.click_cursor((50.0, 25.0));
+    test.click_at((50.0, 25.0));
 
-    let labels = test.find_many(|node, element| Label::try_downcast(element).map(move |_| node));
+    let labels = test.query(&find::element_type::<LabelElement>()).all();
     let panel_labels: Vec<_> = labels
         .iter()
         .filter(|label| {
@@ -372,9 +373,9 @@ pub fn resizable_container_dynamic_panels() {
     assert!((panel3_height - 110.0).abs() < 10.0);
 
     // Click "Remove Panel" button
-    test.click_cursor((150.0, 25.0));
+    test.click_at((150.0, 25.0));
 
-    let labels = test.find_many(|node, element| Label::try_downcast(element).map(move |_| node));
+    let labels = test.query(&find::element_type::<LabelElement>()).all();
     let panel_labels: Vec<_> = labels
         .iter()
         .filter(|label| {
@@ -391,9 +392,9 @@ pub fn resizable_container_dynamic_panels() {
     assert!((panel1_height - 223.0).abs() < 10.0);
     assert!((panel2_height - 223.0).abs() < 10.0);
 
-    test.click_cursor((150.0, 25.0));
+    test.click_at((150.0, 25.0));
 
-    let labels = test.find_many(|node, element| Label::try_downcast(element).map(move |_| node));
+    let labels = test.query(&find::element_type::<LabelElement>()).all();
     let panel_labels: Vec<_> = labels
         .iter()
         .filter(|label| {
@@ -416,9 +417,9 @@ pub fn resizable_container_dynamic_panels() {
     assert!((panel1_height - 450.0).abs() < 10.0);
 
     // Try to remove when only 1 panel left (should stay at 1)
-    test.click_cursor((150.0, 25.0));
+    test.click_at((150.0, 25.0));
 
-    let labels = test.find_many(|node, element| Label::try_downcast(element).map(move |_| node));
+    let labels = test.query(&find::element_type::<LabelElement>()).all();
     let panel_labels: Vec<_> = labels
         .iter()
         .filter(|label| {
@@ -450,7 +451,7 @@ pub fn resizable_container_pixel_panels() {
     let mut test = launch_test(resizable_container_pixel_app);
     test.sync_and_update();
 
-    let labels = test.find_many(|node, element| Label::try_downcast(element).map(move |_| node));
+    let labels = test.query(&find::element_type::<LabelElement>()).all();
 
     assert_eq!(labels.len(), 2);
 
@@ -484,7 +485,7 @@ pub fn resizable_container_two_pixel_panels() {
     let mut test = launch_test(resizable_container_two_pixel_app);
     test.sync_and_update();
 
-    let labels = test.find_many(|node, element| Label::try_downcast(element).map(move |_| node));
+    let labels = test.query(&find::element_type::<LabelElement>()).all();
 
     assert_eq!(labels.len(), 2);
 

@@ -15,15 +15,7 @@ fn test_portal(id: &'static str) -> Portal<&'static str> {
 }
 
 fn label_x(test: &TestingRunner, text: &str) -> f32 {
-    test.find(|node, element| {
-        Label::try_downcast(element)
-            .filter(|label| label.text == text)
-            .map(|_| node)
-    })
-    .unwrap()
-    .layout()
-    .area
-    .min_x()
+    test.query(&find::text(text)).get().layout().area.min_x()
 }
 
 #[test]
@@ -51,7 +43,7 @@ pub fn portal_animates_position_change() {
     let initial_b_x = label_x(&test, "B");
     assert!(initial_a_x < initial_b_x);
 
-    test.click_cursor((15.0, 15.0));
+    test.click_at((15.0, 15.0));
     test.poll_n(Duration::ZERO, 8);
 
     let midpoint = (initial_a_x + initial_b_x) / 2.;
@@ -96,7 +88,7 @@ pub fn portal_with_dependency_snaps_on_unrelated_layout_change() {
     test.poll_n(Duration::ZERO, 8);
     let initial_x = label_x(&test, "A");
 
-    test.click_cursor((15.0, 15.0));
+    test.click_at((15.0, 15.0));
     test.poll_n(Duration::ZERO, 8);
 
     assert_eq!(label_x(&test, "A"), initial_x + 100.);
@@ -110,7 +102,7 @@ pub fn portal_with_dependency_animates_on_dependency_change() {
             test.poll_n(Duration::ZERO, 8);
             let initial_x = label_x(&test, "A");
 
-            test.click_cursor((15.0, 15.0));
+            test.click_at((15.0, 15.0));
             for _ in 0..8 {
                 if poll_before_layout_events {
                     test.handle_events_immediately();

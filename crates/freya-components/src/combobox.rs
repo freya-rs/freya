@@ -113,7 +113,10 @@ impl ComponentOwned for ComboBox {
         let mut input_area = use_state(|| None::<Area>);
         let mut list_size = use_state(|| None::<Size2D>);
         let theme = get_theme!(&self.theme, ComboBoxThemePreference, "combobox");
-        use_provide_context(|| MenuGroup { group_id: a11y_id });
+        use_provide_context(|| MenuGroup {
+            group_id: a11y_id,
+            on_close: None,
+        });
         let focus = use_focus(a11y_id);
         let is_focused = focus().is_focused();
         if !is_focused {
@@ -170,8 +173,13 @@ impl ComponentOwned for ComboBox {
             }
         };
 
+        let on_press_outside = move |_: Event<PointerEventData>| {
+            open.set_if_modified(false);
+        };
+
         rect()
             .margin(theme.margin)
+            .maybe(visible, |el| el.on_pointer_press_outside(on_press_outside))
             .on_sized(move |event: Event<SizedEventData>| {
                 input_area.set_if_modified(Some(event.area));
             })
@@ -183,15 +191,6 @@ impl ComponentOwned for ComboBox {
                     a11y_id.request_focus();
                     highlighted.set(None);
                     open.set(true);
-                }
-            })
-            .on_global_pointer_up(move |event: Event<PointerEventData>| {
-                if focus().is_focused()
-                    && !input_area
-                        .peek()
-                        .is_some_and(|area| area.contains(event.global_location().to_f32()))
-                {
-                    open.set_if_modified(false);
                 }
             })
             .child(

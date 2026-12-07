@@ -2,33 +2,18 @@ use std::time::Duration;
 
 use freya::prelude::*;
 use freya_core::prelude::Label;
-use freya_testing::{
-    TestingNode,
-    prelude::*,
-};
+use freya_testing::prelude::*;
 
 fn reported_position(test: &TestingRunner) -> String {
-    test.find(|node, element| {
-        Label::try_downcast(element)
-            .filter(|label| label.text.starts_with("position"))
-            .map(move |_| node)
-    })
-    .map(|node| {
-        Label::try_downcast(&*node.element())
-            .unwrap()
-            .text
-            .to_string()
-    })
-    .unwrap()
-}
-
-fn scrollview(test: &mut TestingRunner) -> TestingNode {
-    test.find(|node, element| {
-        Rect::try_downcast(element)
-            .filter(|rect| rect.accessibility.builder.role() == AccessibilityRole::ScrollView)
-            .map(move |_| node)
-    })
-    .unwrap()
+    test.query(&find::text_matching(|text| text.starts_with("position")))
+        .first()
+        .map(|node| {
+            Label::try_downcast(&*node.element())
+                .unwrap()
+                .text
+                .to_string()
+        })
+        .unwrap()
 }
 
 fn end_config() -> ScrollConfig {
@@ -136,11 +121,11 @@ fn follower_views_preserve_controller_bounds() {
         assert_eq!(controller.position(), (200., 300.).into());
         assert_eq!(*controller.bounds.peek(), bounds);
 
-        test.scroll((450., 100.), (0., -100.));
+        test.scroll_at((450., 100.), (0., -100.));
         assert_eq!(controller.position(), (200., 400.).into());
         assert_eq!(*controller.bounds.peek(), bounds);
 
-        test.scroll((450., 100.), (-100., 0.));
+        test.scroll_at((450., 100.), (-100., 0.));
         assert_eq!(controller.position(), (300., 400.).into());
         assert_eq!(*controller.bounds.peek(), bounds);
     }
@@ -171,7 +156,7 @@ pub fn virtual_scroll_view_starts_at_the_end() {
     test.sync_and_update();
     test.sync_and_update();
 
-    let scrollview = scrollview(&mut test);
+    let scrollview = test.query(&find::role(AccessibilityRole::ScrollView)).get();
     let content = scrollview.children()[0].children()[0].children();
 
     assert_eq!(
@@ -204,7 +189,7 @@ pub fn controlled_scroll_view_clamps_programmatic_scrolls() {
 
     let mut test = launch_test(app);
     test.sync_and_update();
-    test.click_cursor((10., 10.));
+    test.click_at((10., 10.));
     test.sync_and_update();
 
     assert_ne!(reported_position(&test), "position 10000");

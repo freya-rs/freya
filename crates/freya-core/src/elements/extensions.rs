@@ -68,9 +68,12 @@ use crate::{
     layers::Layer,
     prelude::*,
     style::{
+        font_argument::FontArgument,
         font_feature::FontFeature,
+        font_palette::FontPalette,
         font_size::FontSize,
         font_slant::FontSlant,
+        font_variation::FontVariation,
         font_weight::FontWeight,
         font_width::FontWidth,
         letter_spacing::LetterSpacing,
@@ -303,6 +306,9 @@ pub trait EventHandlersExt: Sized {
         capture_global_pointer_move => EventName::CaptureGlobalPointerMove;
         /// Like [`on_global_pointer_up`](Self::on_global_pointer_up), but fires during the top-down capture phase.
         capture_global_pointer_up => EventName::CaptureGlobalPointerUp;
+
+        /// Fires on release when a primary mouse press or touch starts and ends outside this element's subtree.
+        pointer_press_outside => EventName::PointerPressOutside;
     }
 
     event_handlers! {
@@ -1003,6 +1009,34 @@ where
             .font_families
             .push(font_family.into());
         self
+    }
+
+    /// Set a typeface argument. See [`FontArgument`].
+    fn font_argument(mut self, argument: FontArgument) -> Self {
+        self.text_style_data_mut().font_arguments.push(argument);
+        self
+    }
+
+    /// Set the palette of a color font. See [`FontPalette`].
+    fn font_palette(self, palette: impl Into<FontPalette>) -> Self {
+        self.font_argument(FontArgument::Palette(palette.into()))
+    }
+
+    /// Set a variable font axis. See [`FontVariation`].
+    ///
+    /// ```
+    /// # use freya_core::prelude::*;
+    /// label()
+    ///     .font_family("Inter")
+    ///     .font_variation(("wght", 650.))
+    ///     .font_variation(("opsz", 24.))
+    ///     .text("Hello");
+    /// ```
+    fn font_variation(self, variation: impl TryInto<FontVariation>) -> Self {
+        match variation.try_into() {
+            Ok(variation) => self.font_argument(FontArgument::Variation(variation)),
+            Err(_) => self,
+        }
     }
 
     /// Set the slant (style) of the font. See [`FontSlant`].

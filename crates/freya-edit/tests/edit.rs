@@ -7,7 +7,13 @@ use freya::{
     helpers::*,
     prelude::*,
 };
-use freya_core::events::modifiers::ModifiersExt;
+use freya_core::{
+    elements::{
+        label::LabelElement,
+        paragraph::ParagraphElement,
+    },
+    events::modifiers::ModifiersExt,
+};
 use freya_edit::*;
 use freya_testing::prelude::*;
 
@@ -63,71 +69,109 @@ fn multiple_lines_single_editor() {
                     .text(format!("{}:{}", editor.cursor_row(), editor.cursor_col())),
             )
     }
-    let mut utils = launch_test(app);
-    utils.set_fonts(HashMap::from_iter([(
+    let mut test = launch_test(app);
+    test.set_fonts(HashMap::from_iter([(
         "NotoSans",
         include_bytes!("./NotoSans-Regular.ttf").as_slice(),
     )]));
-    utils.set_default_fonts(&["NotoSans".into()]);
+    test.set_default_fonts(&["NotoSans".into()]);
 
-    let cursor = utils.find(|_, element| Some(Label::try_downcast(element)?.text.to_string()));
-    let content = utils.find(|_, element| Some(Paragraph::try_downcast(element)?.to_string()));
+    let cursor = test
+        .query(&find::element_type::<LabelElement>())
+        .first()
+        .and_then(|node| node.text());
+    let content = test
+        .query(&find::element_type::<ParagraphElement>())
+        .first()
+        .and_then(|node| node.downcast::<ParagraphElement>())
+        .map(|paragraph| paragraph.to_string());
     assert_eq!(cursor.as_deref(), Some("0:0"));
     assert_eq!(
         content.as_deref(),
         Some("Hello Rustaceans\nHello Rustaceans")
     );
 
-    utils.click_cursor((35.0, 3.0));
+    test.click_at((35.0, 3.0));
 
-    let cursor = utils.find(|_, element| Some(Label::try_downcast(element)?.text.to_string()));
+    let cursor = test
+        .query(&find::element_type::<LabelElement>())
+        .first()
+        .and_then(|node| node.text());
     assert_eq!(cursor.as_deref(), Some("0:5"));
 
-    utils.write_text("!");
+    test.write_text("!");
 
-    let cursor = utils.find(|_, element| Some(Label::try_downcast(element)?.text.to_string()));
-    let content = utils.find(|_, element| Some(Paragraph::try_downcast(element)?.to_string()));
+    let cursor = test
+        .query(&find::element_type::<LabelElement>())
+        .first()
+        .and_then(|node| node.text());
+    let content = test
+        .query(&find::element_type::<ParagraphElement>())
+        .first()
+        .and_then(|node| node.downcast::<ParagraphElement>())
+        .map(|paragraph| paragraph.to_string());
     assert_eq!(
         content.as_deref(),
         Some("Hello! Rustaceans\nHello Rustaceans")
     );
     assert_eq!(cursor.as_deref(), Some("0:6"));
 
-    utils.click_cursor((3.0, 3.0));
+    test.click_at((3.0, 3.0));
 
-    let cursor = utils.find(|_, element| Some(Label::try_downcast(element)?.text.to_string()));
+    let cursor = test
+        .query(&find::element_type::<LabelElement>())
+        .first()
+        .and_then(|node| node.text());
     assert_eq!(cursor.as_deref(), Some("0:0"));
 
-    utils.press_key(Key::Named(NamedKey::ArrowDown));
+    test.press_key(Key::Named(NamedKey::ArrowDown));
 
-    let cursor = utils.find(|_, element| Some(Label::try_downcast(element)?.text.to_string()));
+    let cursor = test
+        .query(&find::element_type::<LabelElement>())
+        .first()
+        .and_then(|node| node.text());
     assert_eq!(cursor.as_deref(), Some("1:0"));
 
-    utils.press_key(Key::Named(NamedKey::ArrowRight));
+    test.press_key(Key::Named(NamedKey::ArrowRight));
 
-    let cursor = utils.find(|_, element| Some(Label::try_downcast(element)?.text.to_string()));
+    let cursor = test
+        .query(&find::element_type::<LabelElement>())
+        .first()
+        .and_then(|node| node.text());
     assert_eq!(cursor.as_deref(), Some("1:1"));
 
-    utils.press_key(Key::Named(NamedKey::ArrowUp));
+    test.press_key(Key::Named(NamedKey::ArrowUp));
 
-    let cursor = utils.find(|_, element| Some(Label::try_downcast(element)?.text.to_string()));
+    let cursor = test
+        .query(&find::element_type::<LabelElement>())
+        .first()
+        .and_then(|node| node.text());
     assert_eq!(cursor.as_deref(), Some("0:1"));
 
-    utils.press_key(Key::Named(NamedKey::ArrowUp));
+    test.press_key(Key::Named(NamedKey::ArrowUp));
 
-    let cursor = utils.find(|_, element| Some(Label::try_downcast(element)?.text.to_string()));
+    let cursor = test
+        .query(&find::element_type::<LabelElement>())
+        .first()
+        .and_then(|node| node.text());
     assert_eq!(cursor.as_deref(), Some("0:0"));
 
-    utils.press_key(Key::Named(NamedKey::ArrowDown));
-    utils.press_key(Key::Named(NamedKey::ArrowDown));
+    test.press_key(Key::Named(NamedKey::ArrowDown));
+    test.press_key(Key::Named(NamedKey::ArrowDown));
 
-    let cursor = utils.find(|_, element| Some(Label::try_downcast(element)?.text.to_string()));
+    let cursor = test
+        .query(&find::element_type::<LabelElement>())
+        .first()
+        .and_then(|node| node.text());
     assert_eq!(cursor.as_deref(), Some("1:16"));
 
-    utils.press_key(Key::Named(NamedKey::ArrowUp));
-    utils.press_key(Key::Named(NamedKey::ArrowUp));
+    test.press_key(Key::Named(NamedKey::ArrowUp));
+    test.press_key(Key::Named(NamedKey::ArrowUp));
 
-    let cursor = utils.find(|_, element| Some(Label::try_downcast(element)?.text.to_string()));
+    let cursor = test
+        .query(&find::element_type::<LabelElement>())
+        .first()
+        .and_then(|node| node.text());
     assert_eq!(cursor.as_deref(), Some("0:0"));
 }
 
@@ -187,36 +231,53 @@ fn single_line_multiple_editors() {
             )
     }
 
-    let mut utils = launch_test(app);
-    utils.set_fonts(HashMap::from_iter([(
+    let mut test = launch_test(app);
+    test.set_fonts(HashMap::from_iter([(
         "NotoSans",
         include_bytes!("./NotoSans-Regular.ttf").as_slice(),
     )]));
-    utils.set_default_fonts(&["NotoSans".into()]);
+    test.set_default_fonts(&["NotoSans".into()]);
 
-    let cursor = utils.find(|_, e| Some(Label::try_downcast(e)?.text.to_string()));
-    let content = utils.find(|_, e| Some(Paragraph::try_downcast(e)?.to_string()));
+    let cursor = test
+        .query(&find::element_type::<LabelElement>())
+        .first()
+        .and_then(|node| node.text());
+    let content = test
+        .query(&find::element_type::<ParagraphElement>())
+        .first()
+        .and_then(|node| node.downcast::<ParagraphElement>())
+        .map(|paragraph| paragraph.to_string());
 
     assert_eq!(cursor.as_deref(), Some("0:0"));
     assert_eq!(content.as_deref(), Some("Hello Rustaceans\n"));
 
-    utils.click_cursor((35.0, 3.0));
+    test.click_at((35.0, 3.0));
 
-    let cursor = utils.find(|_, e| Some(Label::try_downcast(e)?.text.to_string()));
+    let cursor = test
+        .query(&find::element_type::<LabelElement>())
+        .first()
+        .and_then(|node| node.text());
     assert_eq!(cursor.as_deref(), Some("0:5"));
 
-    utils.write_text("!");
-    utils.sync_and_update();
+    test.write_text("!");
+    test.sync_and_update();
 
-    let cursor = utils.find(|_, e| Some(Label::try_downcast(e)?.text.to_string()));
-    let content = utils.find(|_, e| Some(Paragraph::try_downcast(e)?.to_string()));
+    let cursor = test
+        .query(&find::element_type::<LabelElement>())
+        .first()
+        .and_then(|node| node.text());
+    let content = test
+        .query(&find::element_type::<ParagraphElement>())
+        .first()
+        .and_then(|node| node.downcast::<ParagraphElement>())
+        .map(|paragraph| paragraph.to_string());
     assert_eq!(content.as_deref(), Some("Hello! Rustaceans\n"));
     assert_eq!(cursor.as_deref(), Some("0:6"));
 }
 
 #[test]
 fn highlight_multiple_lines_single_editor() {
-    let mut utils = launch_test(|| {
+    let mut test = launch_test(|| {
         let mut editable = use_editable(
             || "Hello Rustaceans\nHello Rustaceans".to_string(),
             EditableConfig::new,
@@ -270,32 +331,36 @@ fn highlight_multiple_lines_single_editor() {
                     .span(Span::new(editor.to_string())),
             )
     });
-    utils.set_fonts(HashMap::from_iter([(
+    test.set_fonts(HashMap::from_iter([(
         "NotoSans",
         include_bytes!("./NotoSans-Regular.ttf").as_slice(),
     )]));
-    utils.set_default_fonts(&["NotoSans".into()]);
-    utils.send_event(PlatformEvent::Mouse {
+    test.set_default_fonts(&["NotoSans".into()]);
+    test.send_event(PlatformEvent::Mouse {
         name: MouseEventName::MouseDown,
         cursor: (35.0, 3.0).into(),
         button: Some(MouseButton::Left),
     });
-    utils.sync_and_update();
-    utils.move_cursor((80.0, 25.0));
-    utils.send_event(PlatformEvent::Mouse {
+    test.sync_and_update();
+    test.move_cursor_to((80.0, 25.0));
+    test.send_event(PlatformEvent::Mouse {
         name: MouseEventName::MouseUp,
         cursor: (80.0, 25.0).into(),
         button: Some(MouseButton::Left),
     });
-    utils.sync_and_update();
+    test.sync_and_update();
 
-    let highlights = utils.find(|_, e| Some(Paragraph::try_downcast(e)?.highlights.clone()));
+    let highlights = test
+        .query(&find::element_type::<ParagraphElement>())
+        .first()
+        .and_then(|node| node.downcast::<ParagraphElement>())
+        .map(|element| element.highlights.clone());
     assert_eq!(highlights, Some(vec![(5, 27)]));
 }
 
 #[test]
 fn drag_after_drag_is_not_a_multi_press() {
-    let mut utils = launch_test(|| {
+    let mut test = launch_test(|| {
         let mut editable = use_editable(|| "Hello Rustaceans".to_string(), EditableConfig::new);
         let holder = use_state(ParagraphHolder::default);
         let editor = editable.editor().read();
@@ -328,44 +393,52 @@ fn drag_after_drag_is_not_a_multi_press() {
             })
             .span(Span::new(editor.to_string()))
     });
-    utils.set_fonts(HashMap::from_iter([(
+    test.set_fonts(HashMap::from_iter([(
         "NotoSans",
         include_bytes!("./NotoSans-Regular.ttf").as_slice(),
     )]));
-    utils.set_default_fonts(&["NotoSans".into()]);
+    test.set_default_fonts(&["NotoSans".into()]);
 
-    utils.send_event(PlatformEvent::Mouse {
+    test.send_event(PlatformEvent::Mouse {
         name: MouseEventName::MouseDown,
         cursor: (35.0, 3.0).into(),
         button: Some(MouseButton::Left),
     });
-    utils.sync_and_update();
-    utils.move_cursor((80.0, 3.0));
-    utils.send_event(PlatformEvent::Mouse {
+    test.sync_and_update();
+    test.move_cursor_to((80.0, 3.0));
+    test.send_event(PlatformEvent::Mouse {
         name: MouseEventName::MouseUp,
         cursor: (80.0, 3.0).into(),
         button: Some(MouseButton::Left),
     });
-    utils.sync_and_update();
+    test.sync_and_update();
 
-    let highlights = utils.find(|_, e| Some(Paragraph::try_downcast(e)?.highlights.clone()));
+    let highlights = test
+        .query(&find::element_type::<ParagraphElement>())
+        .first()
+        .and_then(|node| node.downcast::<ParagraphElement>())
+        .map(|element| element.highlights.clone());
     assert_eq!(highlights, Some(vec![(5, 10)]));
 
-    utils.move_cursor((35.0, 3.0));
-    utils.send_event(PlatformEvent::Mouse {
+    test.move_cursor_to((35.0, 3.0));
+    test.send_event(PlatformEvent::Mouse {
         name: MouseEventName::MouseDown,
         cursor: (35.0, 3.0).into(),
         button: Some(MouseButton::Left),
     });
-    utils.sync_and_update();
+    test.sync_and_update();
 
-    let highlights = utils.find(|_, e| Some(Paragraph::try_downcast(e)?.highlights.clone()));
+    let highlights = test
+        .query(&find::element_type::<ParagraphElement>())
+        .first()
+        .and_then(|node| node.downcast::<ParagraphElement>())
+        .map(|element| element.highlights.clone());
     assert_eq!(highlights, Some(vec![]));
 }
 
 #[test]
 fn highlights_single_line_multiple_editors() {
-    let mut utils = launch_test(|| {
+    let mut test = launch_test(|| {
         let mut editable = use_editable(
             || "Hello Rustaceans\nHello Rustaceans".to_string(),
             EditableConfig::new,
@@ -440,23 +513,26 @@ fn highlights_single_line_multiple_editors() {
                     .text(format!("{}:{}", editor.cursor_row(), editor.cursor_col())),
             )
     });
-    utils.set_fonts(HashMap::from_iter([(
+    test.set_fonts(HashMap::from_iter([(
         "NotoSans",
         include_bytes!("./NotoSans-Regular.ttf").as_slice(),
     )]));
-    utils.set_default_fonts(&["NotoSans".into()]);
+    test.set_default_fonts(&["NotoSans".into()]);
 
-    utils.press_cursor((35.0, 3.0));
-    utils.sync_and_update();
-    utils.move_cursor((35.0, 3.0));
-    utils.move_cursor((80.0, 35.0));
-    utils.release_cursor((80.0, 35.0));
-    utils.sync_and_update();
+    test.press_at((35.0, 3.0));
+    test.sync_and_update();
+    test.move_cursor_to((35.0, 3.0));
+    test.move_cursor_to((80.0, 35.0));
+    test.release_at((80.0, 35.0));
+    test.sync_and_update();
 
-    let highlights = utils.find_many(|_, e| {
-        let para = Paragraph::try_downcast(e)?;
-        Some(para.highlights.clone())
-    });
+    let highlights = test
+        .query(&find::element_type::<ParagraphElement>())
+        .all()
+        .into_iter()
+        .filter_map(|node| node.downcast::<ParagraphElement>())
+        .map(|element| element.highlights.clone())
+        .collect::<Vec<_>>();
 
     assert_eq!(highlights[0], vec![(5, 17)]);
 
@@ -465,7 +541,7 @@ fn highlights_single_line_multiple_editors() {
 
 #[test]
 fn special_text_editing() {
-    let mut utils = launch_test(|| {
+    let mut test = launch_test(|| {
         let mut editable = use_editable(|| "你好世界\n👋".to_string(), EditableConfig::new);
         let holder = use_state(ParagraphHolder::default);
         let editor = editable.editor().read();
@@ -508,22 +584,26 @@ fn special_text_editing() {
                 editor.cursor_col()
             )))
     });
-    utils.set_fonts(HashMap::from_iter([(
+    test.set_fonts(HashMap::from_iter([(
         "NotoSans",
         include_bytes!("./NotoSans-Regular.ttf").as_slice(),
     )]));
-    utils.set_default_fonts(&["NotoSans".into()]);
+    test.set_default_fonts(&["NotoSans".into()]);
 
-    utils.click_cursor((35.0, 3.0));
-    utils.write_text("🦀");
+    test.click_at((35.0, 3.0));
+    test.write_text("🦀");
 
-    let content = utils.find(|_, e| Some(Paragraph::try_downcast(e)?.to_string()));
+    let content = test
+        .query(&find::element_type::<ParagraphElement>())
+        .first()
+        .and_then(|node| node.downcast::<ParagraphElement>())
+        .map(|paragraph| paragraph.to_string());
     assert!(content.unwrap().contains("🦀"));
 }
 
 #[test]
 fn backspace_remove() {
-    let mut utils = launch_test(|| {
+    let mut test = launch_test(|| {
         let mut editable = use_editable(
             || "Hello Rustaceans\nHello Rustaceans".to_string(),
             EditableConfig::new,
@@ -564,21 +644,29 @@ fn backspace_remove() {
                     .span(Span::new(editor.to_string())),
             )
     });
-    utils.set_fonts(HashMap::from_iter([(
+    test.set_fonts(HashMap::from_iter([(
         "NotoSans",
         include_bytes!("./NotoSans-Regular.ttf").as_slice(),
     )]));
-    utils.set_default_fonts(&["NotoSans".into()]);
+    test.set_default_fonts(&["NotoSans".into()]);
 
-    utils.click_cursor((35.0, 3.0));
-    utils.write_text("🦀");
+    test.click_at((35.0, 3.0));
+    test.write_text("🦀");
 
-    let content = utils.find(|_, e| Some(Paragraph::try_downcast(e)?.to_string()));
+    let content = test
+        .query(&find::element_type::<ParagraphElement>())
+        .first()
+        .and_then(|node| node.downcast::<ParagraphElement>())
+        .map(|paragraph| paragraph.to_string());
     assert!(content.unwrap().contains("🦀"));
 
-    utils.press_key(Key::Named(NamedKey::Backspace));
+    test.press_key(Key::Named(NamedKey::Backspace));
 
-    let content = utils.find(|_, e| Some(Paragraph::try_downcast(e)?.to_string()));
+    let content = test
+        .query(&find::element_type::<ParagraphElement>())
+        .first()
+        .and_then(|node| node.downcast::<ParagraphElement>())
+        .map(|paragraph| paragraph.to_string());
     assert_eq!(
         content.as_deref(),
         Some("Hello Rustaceans\nHello Rustaceans")
@@ -587,7 +675,7 @@ fn backspace_remove() {
 
 #[test]
 fn highlight_shift_click_multiple_lines_single_editor() {
-    let mut utils = launch_test(|| {
+    let mut test = launch_test(|| {
         let mut editable = use_editable(
             || "Hello Rustaceans\nHello Rustaceans".to_string(),
             EditableConfig::new,
@@ -655,31 +743,32 @@ fn highlight_shift_click_multiple_lines_single_editor() {
                     .text(format!("{}:{}", editor.cursor_row(), editor.cursor_col())),
             )
     });
-    utils.set_fonts(HashMap::from_iter([(
+    test.set_fonts(HashMap::from_iter([(
         "NotoSans",
         include_bytes!("./NotoSans-Regular.ttf").as_slice(),
     )]));
-    utils.set_default_fonts(&["NotoSans".into()]);
+    test.set_default_fonts(&["NotoSans".into()]);
 
-    utils.press_cursor((35.0, 3.0));
-    utils.move_cursor((35.0, 3.0));
+    test.press_at((35.0, 3.0));
+    test.move_cursor_to((35.0, 3.0));
 
-    utils.press_key(Key::Named(NamedKey::Shift));
+    test.press_key(Key::Named(NamedKey::Shift));
 
-    utils.move_cursor((80.0, 40.0));
-    utils.release_cursor((80.0, 40.0));
+    test.move_cursor_to((80.0, 40.0));
+    test.release_at((80.0, 40.0));
 
-    let highlights = utils.find(|_, e| {
-        let paragraph = Paragraph::try_downcast(e)?;
-        Some(paragraph.highlights.clone())
-    });
+    let highlights = test
+        .query(&find::element_type::<ParagraphElement>())
+        .first()
+        .and_then(|node| node.downcast::<ParagraphElement>())
+        .map(|element| element.highlights.clone());
 
     assert_eq!(highlights, Some(vec![(5, 27)]));
 }
 
 #[test]
 fn highlights_shift_click_single_line_multiple_editors() {
-    let mut utils = launch_test(|| {
+    let mut test = launch_test(|| {
         let mut editable = use_editable(
             || "Hello Rustaceans\nHello Rustaceans".to_string(),
             EditableConfig::new,
@@ -764,24 +853,27 @@ fn highlights_shift_click_single_line_multiple_editors() {
                     .text(format!("{}:{}", editor.cursor_row(), editor.cursor_col())),
             )
     });
-    utils.set_fonts(HashMap::from_iter([(
+    test.set_fonts(HashMap::from_iter([(
         "NotoSans",
         include_bytes!("./NotoSans-Regular.ttf").as_slice(),
     )]));
-    utils.set_default_fonts(&["NotoSans".into()]);
+    test.set_default_fonts(&["NotoSans".into()]);
 
-    utils.press_cursor((35.0, 3.0));
-    utils.move_cursor((35.0, 3.0));
+    test.press_at((35.0, 3.0));
+    test.move_cursor_to((35.0, 3.0));
 
-    utils.press_key(Key::Named(NamedKey::Shift));
+    test.press_key(Key::Named(NamedKey::Shift));
 
-    utils.move_cursor((80.0, 35.0));
-    utils.release_cursor((80.0, 35.0));
+    test.move_cursor_to((80.0, 35.0));
+    test.release_at((80.0, 35.0));
 
-    let highlights = utils.find_many(|_, e| {
-        let paragraph = Paragraph::try_downcast(e)?;
-        Some(paragraph.highlights.clone())
-    });
+    let highlights = test
+        .query(&find::element_type::<ParagraphElement>())
+        .all()
+        .into_iter()
+        .filter_map(|node| node.downcast::<ParagraphElement>())
+        .map(|element| element.highlights.clone())
+        .collect::<Vec<_>>();
 
     assert_eq!(highlights[0], vec![(5, 17)]);
 
@@ -790,7 +882,7 @@ fn highlights_shift_click_single_line_multiple_editors() {
 
 #[test]
 fn double_click_select_word() {
-    let mut utils = launch_test(|| {
+    let mut test = launch_test(|| {
         let mut editable = use_editable(
             || "Hello Rustaceans\nHello World".to_string(),
             EditableConfig::new,
@@ -844,17 +936,21 @@ fn double_click_select_word() {
                     .text(format!("{}:{}", editor.cursor_row(), editor.cursor_col())),
             )
     });
-    utils.set_fonts(HashMap::from_iter([(
+    test.set_fonts(HashMap::from_iter([(
         "NotoSans",
         include_bytes!("./NotoSans-Regular.ttf").as_slice(),
     )]));
-    utils.set_default_fonts(&["NotoSans".into()]);
+    test.set_default_fonts(&["NotoSans".into()]);
 
     // Double click on "Rustaceans" (around position 50, 3)
-    utils.click_cursor((50.0, 3.0));
-    utils.click_cursor((50.0, 3.0));
+    test.click_at((50.0, 3.0));
+    test.click_at((50.0, 3.0));
 
-    let highlights = utils.find(|_, e| Some(Paragraph::try_downcast(e)?.highlights.clone()));
+    let highlights = test
+        .query(&find::element_type::<ParagraphElement>())
+        .first()
+        .and_then(|node| node.downcast::<ParagraphElement>())
+        .map(|element| element.highlights.clone());
 
     // Should select "Rustaceans" (positions 6-16)
     assert_eq!(highlights, Some(vec![(6, 16)]));
@@ -862,7 +958,7 @@ fn double_click_select_word() {
 
 #[test]
 fn triple_click_select_line() {
-    let mut utils = launch_test(|| {
+    let mut test = launch_test(|| {
         let mut editable = use_editable(
             || "Hello Rustaceans\nHello World".to_string(),
             EditableConfig::new,
@@ -916,18 +1012,22 @@ fn triple_click_select_line() {
                     .text(format!("{}:{}", editor.cursor_row(), editor.cursor_col())),
             )
     });
-    utils.set_fonts(HashMap::from_iter([(
+    test.set_fonts(HashMap::from_iter([(
         "NotoSans",
         include_bytes!("./NotoSans-Regular.ttf").as_slice(),
     )]));
-    utils.set_default_fonts(&["NotoSans".into()]);
+    test.set_default_fonts(&["NotoSans".into()]);
 
     // Triple click on first line
-    utils.click_cursor((50.0, 3.0));
-    utils.click_cursor((50.0, 3.0));
-    utils.click_cursor((50.0, 3.0));
+    test.click_at((50.0, 3.0));
+    test.click_at((50.0, 3.0));
+    test.click_at((50.0, 3.0));
 
-    let highlights = utils.find(|_, e| Some(Paragraph::try_downcast(e)?.highlights.clone()));
+    let highlights = test
+        .query(&find::element_type::<ParagraphElement>())
+        .first()
+        .and_then(|node| node.downcast::<ParagraphElement>())
+        .map(|element| element.highlights.clone());
 
     // Should select entire first line "Hello Rustaceans\n" (positions 0-17)
     assert_eq!(highlights, Some(vec![(0, 17)]));
@@ -935,7 +1035,7 @@ fn triple_click_select_line() {
 
 #[test]
 fn quadruple_click_select_all() {
-    let mut utils = launch_test(|| {
+    let mut test = launch_test(|| {
         let mut editable = use_editable(
             || "Hello Rustaceans\nHello World".to_string(),
             EditableConfig::new,
@@ -989,19 +1089,23 @@ fn quadruple_click_select_all() {
                     .text(format!("{}:{}", editor.cursor_row(), editor.cursor_col())),
             )
     });
-    utils.set_fonts(HashMap::from_iter([(
+    test.set_fonts(HashMap::from_iter([(
         "NotoSans",
         include_bytes!("./NotoSans-Regular.ttf").as_slice(),
     )]));
-    utils.set_default_fonts(&["NotoSans".into()]);
+    test.set_default_fonts(&["NotoSans".into()]);
 
     // Quadruple click on first line
-    utils.click_cursor((50.0, 3.0));
-    utils.click_cursor((50.0, 3.0));
-    utils.click_cursor((50.0, 3.0));
-    utils.click_cursor((50.0, 3.0));
+    test.click_at((50.0, 3.0));
+    test.click_at((50.0, 3.0));
+    test.click_at((50.0, 3.0));
+    test.click_at((50.0, 3.0));
 
-    let highlights = utils.find(|_, e| Some(Paragraph::try_downcast(e)?.highlights.clone()));
+    let highlights = test
+        .query(&find::element_type::<ParagraphElement>())
+        .first()
+        .and_then(|node| node.downcast::<ParagraphElement>())
+        .map(|element| element.highlights.clone());
 
     // Should select the entire content "Hello Rustaceans\nHello World" (positions 0-28)
     assert_eq!(highlights, Some(vec![(0, 28)]));
@@ -1009,7 +1113,7 @@ fn quadruple_click_select_all() {
 
 #[test]
 fn double_click_select_word_single_line_multiple_editors() {
-    let mut utils = launch_test(|| {
+    let mut test = launch_test(|| {
         let mut editable = use_editable(
             || "Hello Rustaceans\nHello World".to_string(),
             EditableConfig::new,
@@ -1077,20 +1181,23 @@ fn double_click_select_word_single_line_multiple_editors() {
                     .text(format!("{}:{}", editor.cursor_row(), editor.cursor_col())),
             )
     });
-    utils.set_fonts(HashMap::from_iter([(
+    test.set_fonts(HashMap::from_iter([(
         "NotoSans",
         include_bytes!("./NotoSans-Regular.ttf").as_slice(),
     )]));
-    utils.set_default_fonts(&["NotoSans".into()]);
+    test.set_default_fonts(&["NotoSans".into()]);
 
     // Double click on "World" in second line
-    utils.click_cursor((50.0, 35.0));
-    utils.click_cursor((50.0, 35.0));
+    test.click_at((50.0, 35.0));
+    test.click_at((50.0, 35.0));
 
-    let highlights = utils.find_many(|_, e| {
-        let para = Paragraph::try_downcast(e)?;
-        Some(para.highlights.clone())
-    });
+    let highlights = test
+        .query(&find::element_type::<ParagraphElement>())
+        .all()
+        .into_iter()
+        .filter_map(|node| node.downcast::<ParagraphElement>())
+        .map(|element| element.highlights.clone())
+        .collect::<Vec<_>>();
 
     // Second line should have "World" selected (positions 6-11)
     assert_eq!(highlights[1], vec![(6, 11)]);
@@ -1098,7 +1205,7 @@ fn double_click_select_word_single_line_multiple_editors() {
 
 #[test]
 fn triple_click_select_line_single_line_multiple_editors() {
-    let mut utils = launch_test(|| {
+    let mut test = launch_test(|| {
         let mut editable = use_editable(
             || "Hello Rustaceans\nHello World".to_string(),
             EditableConfig::new,
@@ -1166,21 +1273,24 @@ fn triple_click_select_line_single_line_multiple_editors() {
                     .text(format!("{}:{}", editor.cursor_row(), editor.cursor_col())),
             )
     });
-    utils.set_fonts(HashMap::from_iter([(
+    test.set_fonts(HashMap::from_iter([(
         "NotoSans",
         include_bytes!("./NotoSans-Regular.ttf").as_slice(),
     )]));
-    utils.set_default_fonts(&["NotoSans".into()]);
+    test.set_default_fonts(&["NotoSans".into()]);
 
     // Triple click on second line
-    utils.click_cursor((50.0, 35.0));
-    utils.click_cursor((50.0, 35.0));
-    utils.click_cursor((50.0, 35.0));
+    test.click_at((50.0, 35.0));
+    test.click_at((50.0, 35.0));
+    test.click_at((50.0, 35.0));
 
-    let highlights = utils.find_many(|_, e| {
-        let para = Paragraph::try_downcast(e)?;
-        Some(para.highlights.clone())
-    });
+    let highlights = test
+        .query(&find::element_type::<ParagraphElement>())
+        .all()
+        .into_iter()
+        .filter_map(|node| node.downcast::<ParagraphElement>())
+        .map(|element| element.highlights.clone())
+        .collect::<Vec<_>>();
 
     // Second line should be fully selected "Hello World" (positions 0-11)
     assert_eq!(highlights[1], vec![(0, 11)]);
@@ -1188,7 +1298,7 @@ fn triple_click_select_line_single_line_multiple_editors() {
 
 #[test]
 fn highlight_all_text() {
-    let mut utils = launch_test(|| {
+    let mut test = launch_test(|| {
         let mut editable = use_editable(
             || "Hello Rustaceans\nHello Rustaceans".to_string(),
             EditableConfig::new,
@@ -1256,22 +1366,26 @@ fn highlight_all_text() {
                     .text(format!("{}:{}", editor.cursor_row(), editor.cursor_col())),
             )
     });
-    utils.set_fonts(HashMap::from_iter([(
+    test.set_fonts(HashMap::from_iter([(
         "NotoSans",
         include_bytes!("./NotoSans-Regular.ttf").as_slice(),
     )]));
-    utils.set_default_fonts(&["NotoSans".into()]);
+    test.set_default_fonts(&["NotoSans".into()]);
 
-    utils.send_event(PlatformEvent::Keyboard {
+    test.send_event(PlatformEvent::Keyboard {
         name: KeyboardEventName::KeyDown,
         key: Key::Character("a".to_string()),
         code: Code::KeyA,
         modifiers: Modifiers::ctrl_or_meta(),
     });
 
-    utils.sync_and_update();
+    test.sync_and_update();
 
-    let highlights = utils.find(|_, e| Some(Paragraph::try_downcast(e)?.highlights.clone()));
+    let highlights = test
+        .query(&find::element_type::<ParagraphElement>())
+        .first()
+        .and_then(|node| node.downcast::<ParagraphElement>())
+        .map(|element| element.highlights.clone());
 
     let expected = Some(vec![(0, 33)]);
     assert_eq!(highlights, expected);
@@ -1279,7 +1393,7 @@ fn highlight_all_text() {
 
 #[test]
 fn replace_text() {
-    let mut utils = launch_test(|| {
+    let mut test = launch_test(|| {
         let mut editable = use_editable(
             || "Hello Rustaceans\nHello Rustaceans".to_string(),
             EditableConfig::new,
@@ -1347,41 +1461,58 @@ fn replace_text() {
                     .text(format!("{}:{}", editor.cursor_row(), editor.cursor_col())),
             )
     });
-    utils.set_fonts(HashMap::from_iter([(
+    test.set_fonts(HashMap::from_iter([(
         "NotoSans",
         include_bytes!("./NotoSans-Regular.ttf").as_slice(),
     )]));
-    utils.set_default_fonts(&["NotoSans".into()]);
+    test.set_default_fonts(&["NotoSans".into()]);
 
-    let cursor = utils.find(|_, e| Some(Label::try_downcast(e)?.text.to_string()));
-    let content = utils.find(|_, e| Some(Paragraph::try_downcast(e)?.to_string()));
+    let cursor = test
+        .query(&find::element_type::<LabelElement>())
+        .first()
+        .and_then(|node| node.text());
+    let content = test
+        .query(&find::element_type::<ParagraphElement>())
+        .first()
+        .and_then(|node| node.downcast::<ParagraphElement>())
+        .map(|paragraph| paragraph.to_string());
     assert_eq!(cursor.as_deref(), Some("0:0"));
     assert_eq!(
         content.as_deref(),
         Some("Hello Rustaceans\nHello Rustaceans")
     );
 
-    utils.press_cursor((35.0, 3.0));
-    utils.move_cursor((35.0, 3.0));
+    test.press_at((35.0, 3.0));
+    test.move_cursor_to((35.0, 3.0));
 
-    let cursor = utils.find(|_, e| Some(Label::try_downcast(e)?.text.to_string()));
+    let cursor = test
+        .query(&find::element_type::<LabelElement>())
+        .first()
+        .and_then(|node| node.text());
     assert_eq!(cursor.as_deref(), Some("0:5"));
 
-    utils.press_key(Key::Named(NamedKey::Shift));
-    utils.move_cursor((80.0, 3.0));
-    utils.release_cursor((80.0, 3.0));
+    test.press_key(Key::Named(NamedKey::Shift));
+    test.move_cursor_to((80.0, 3.0));
+    test.release_at((80.0, 3.0));
 
-    utils.write_text("🦀");
+    test.write_text("🦀");
 
-    let cursor = utils.find(|_, e| Some(Label::try_downcast(e)?.text.to_string()));
-    let content = utils.find(|_, e| Some(Paragraph::try_downcast(e)?.to_string()));
+    let cursor = test
+        .query(&find::element_type::<LabelElement>())
+        .first()
+        .and_then(|node| node.text());
+    let content = test
+        .query(&find::element_type::<ParagraphElement>())
+        .first()
+        .and_then(|node| node.downcast::<ParagraphElement>())
+        .map(|paragraph| paragraph.to_string());
     assert_eq!(content.as_deref(), Some("Hello🦀aceans\nHello Rustaceans"));
     assert_eq!(cursor.as_deref(), Some("0:7"));
 }
 
 #[test]
 fn navigate_empty_lines() {
-    let mut utils = launch_test(|| {
+    let mut test = launch_test(|| {
         let mut editable = use_editable(|| "".to_string(), EditableConfig::new);
         let holder = use_state(ParagraphHolder::default);
         let editor = editable.editor().read();
@@ -1416,21 +1547,28 @@ fn navigate_empty_lines() {
                 editor.cursor_col()
             )))
     });
-    utils.set_fonts(HashMap::from_iter([(
+    test.set_fonts(HashMap::from_iter([(
         "NotoSans",
         include_bytes!("./NotoSans-Regular.ttf").as_slice(),
     )]));
-    utils.set_default_fonts(&["NotoSans".into()]);
+    test.set_default_fonts(&["NotoSans".into()]);
 
-    utils.write_text("\n");
+    test.write_text("\n");
 
-    let content = utils.find(|_, e| Some(Paragraph::try_downcast(e)?.to_string()));
+    let content = test
+        .query(&find::element_type::<ParagraphElement>())
+        .first()
+        .and_then(|node| node.downcast::<ParagraphElement>())
+        .map(|paragraph| paragraph.to_string());
     assert_eq!(content.as_deref(), Some("\n"));
 
-    utils.press_key(Key::Named(NamedKey::ArrowUp));
-    utils.press_key(Key::Named(NamedKey::ArrowDown));
+    test.press_key(Key::Named(NamedKey::ArrowUp));
+    test.press_key(Key::Named(NamedKey::ArrowDown));
 
-    let cursor = utils.find(|_, e| Some(Label::try_downcast(e)?.text.to_string()));
+    let cursor = test
+        .query(&find::element_type::<LabelElement>())
+        .first()
+        .and_then(|node| node.text());
     assert!(cursor.is_some());
 }
 
@@ -1477,113 +1615,143 @@ fn cursor_word_navigation() {
             )
     }
 
-    let mut utils = launch_test(app);
-    utils.set_fonts(HashMap::from_iter([(
+    let mut test = launch_test(app);
+    test.set_fonts(HashMap::from_iter([(
         "NotoSans",
         include_bytes!("./NotoSans-Regular.ttf").as_slice(),
     )]));
-    utils.set_default_fonts(&["NotoSans".into()]);
+    test.set_default_fonts(&["NotoSans".into()]);
 
     let word_modifier = Modifiers::ctrl_or_alt();
 
-    utils.send_event(PlatformEvent::Keyboard {
+    test.send_event(PlatformEvent::Keyboard {
         name: KeyboardEventName::KeyDown,
         key: Key::Named(NamedKey::ArrowRight),
         code: Code::Unidentified,
         modifiers: word_modifier,
     });
-    utils.sync_and_update();
-    let cursor = utils.find(|_, e| Some(Label::try_downcast(e)?.text.to_string()));
+    test.sync_and_update();
+    let cursor = test
+        .query(&find::element_type::<LabelElement>())
+        .first()
+        .and_then(|node| node.text());
     assert_eq!(cursor.as_deref(), Some("0:5"));
 
-    utils.send_event(PlatformEvent::Keyboard {
+    test.send_event(PlatformEvent::Keyboard {
         name: KeyboardEventName::KeyDown,
         key: Key::Named(NamedKey::ArrowRight),
         code: Code::Unidentified,
         modifiers: word_modifier,
     });
-    utils.sync_and_update();
-    let cursor = utils.find(|_, e| Some(Label::try_downcast(e)?.text.to_string()));
+    test.sync_and_update();
+    let cursor = test
+        .query(&find::element_type::<LabelElement>())
+        .first()
+        .and_then(|node| node.text());
     assert_eq!(cursor.as_deref(), Some("0:16"));
 
-    utils.send_event(PlatformEvent::Keyboard {
+    test.send_event(PlatformEvent::Keyboard {
         name: KeyboardEventName::KeyDown,
         key: Key::Named(NamedKey::ArrowRight),
         code: Code::Unidentified,
         modifiers: word_modifier,
     });
-    utils.sync_and_update();
-    let cursor = utils.find(|_, e| Some(Label::try_downcast(e)?.text.to_string()));
+    test.sync_and_update();
+    let cursor = test
+        .query(&find::element_type::<LabelElement>())
+        .first()
+        .and_then(|node| node.text());
     assert_eq!(cursor.as_deref(), Some("1:3"));
 
-    utils.send_event(PlatformEvent::Keyboard {
+    test.send_event(PlatformEvent::Keyboard {
         name: KeyboardEventName::KeyDown,
         key: Key::Named(NamedKey::ArrowRight),
         code: Code::Unidentified,
         modifiers: word_modifier,
     });
-    utils.sync_and_update();
-    let cursor = utils.find(|_, e| Some(Label::try_downcast(e)?.text.to_string()));
+    test.sync_and_update();
+    let cursor = test
+        .query(&find::element_type::<LabelElement>())
+        .first()
+        .and_then(|node| node.text());
     assert_eq!(cursor.as_deref(), Some("1:7"));
 
-    utils.send_event(PlatformEvent::Keyboard {
+    test.send_event(PlatformEvent::Keyboard {
         name: KeyboardEventName::KeyDown,
         key: Key::Named(NamedKey::ArrowRight),
         code: Code::Unidentified,
         modifiers: word_modifier,
     });
-    utils.sync_and_update();
-    let cursor = utils.find(|_, e| Some(Label::try_downcast(e)?.text.to_string()));
+    test.sync_and_update();
+    let cursor = test
+        .query(&find::element_type::<LabelElement>())
+        .first()
+        .and_then(|node| node.text());
     assert_eq!(cursor.as_deref(), Some("1:7"));
 
-    utils.send_event(PlatformEvent::Keyboard {
+    test.send_event(PlatformEvent::Keyboard {
         name: KeyboardEventName::KeyDown,
         key: Key::Named(NamedKey::ArrowLeft),
         code: Code::Unidentified,
         modifiers: word_modifier,
     });
-    utils.sync_and_update();
-    let cursor = utils.find(|_, e| Some(Label::try_downcast(e)?.text.to_string()));
+    test.sync_and_update();
+    let cursor = test
+        .query(&find::element_type::<LabelElement>())
+        .first()
+        .and_then(|node| node.text());
     assert_eq!(cursor.as_deref(), Some("1:4"));
 
-    utils.send_event(PlatformEvent::Keyboard {
+    test.send_event(PlatformEvent::Keyboard {
         name: KeyboardEventName::KeyDown,
         key: Key::Named(NamedKey::ArrowLeft),
         code: Code::Unidentified,
         modifiers: word_modifier,
     });
-    utils.sync_and_update();
-    let cursor = utils.find(|_, e| Some(Label::try_downcast(e)?.text.to_string()));
+    test.sync_and_update();
+    let cursor = test
+        .query(&find::element_type::<LabelElement>())
+        .first()
+        .and_then(|node| node.text());
     assert_eq!(cursor.as_deref(), Some("1:0"));
 
-    utils.send_event(PlatformEvent::Keyboard {
+    test.send_event(PlatformEvent::Keyboard {
         name: KeyboardEventName::KeyDown,
         key: Key::Named(NamedKey::ArrowLeft),
         code: Code::Unidentified,
         modifiers: word_modifier,
     });
-    utils.sync_and_update();
-    let cursor = utils.find(|_, e| Some(Label::try_downcast(e)?.text.to_string()));
+    test.sync_and_update();
+    let cursor = test
+        .query(&find::element_type::<LabelElement>())
+        .first()
+        .and_then(|node| node.text());
     assert_eq!(cursor.as_deref(), Some("0:6"));
 
-    utils.send_event(PlatformEvent::Keyboard {
+    test.send_event(PlatformEvent::Keyboard {
         name: KeyboardEventName::KeyDown,
         key: Key::Named(NamedKey::ArrowLeft),
         code: Code::Unidentified,
         modifiers: word_modifier,
     });
-    utils.sync_and_update();
-    let cursor = utils.find(|_, e| Some(Label::try_downcast(e)?.text.to_string()));
+    test.sync_and_update();
+    let cursor = test
+        .query(&find::element_type::<LabelElement>())
+        .first()
+        .and_then(|node| node.text());
     assert_eq!(cursor.as_deref(), Some("0:0"));
 
-    utils.send_event(PlatformEvent::Keyboard {
+    test.send_event(PlatformEvent::Keyboard {
         name: KeyboardEventName::KeyDown,
         key: Key::Named(NamedKey::ArrowLeft),
         code: Code::Unidentified,
         modifiers: word_modifier,
     });
-    utils.sync_and_update();
-    let cursor = utils.find(|_, e| Some(Label::try_downcast(e)?.text.to_string()));
+    test.sync_and_update();
+    let cursor = test
+        .query(&find::element_type::<LabelElement>())
+        .first()
+        .and_then(|node| node.text());
     assert_eq!(cursor.as_deref(), Some("0:0"));
 }
 
@@ -1626,43 +1794,55 @@ fn cursor_word_navigation_with_selection() {
             )
     }
 
-    let mut utils = launch_test(app);
-    utils.set_fonts(HashMap::from_iter([(
+    let mut test = launch_test(app);
+    test.set_fonts(HashMap::from_iter([(
         "NotoSans",
         include_bytes!("./NotoSans-Regular.ttf").as_slice(),
     )]));
-    utils.set_default_fonts(&["NotoSans".into()]);
+    test.set_default_fonts(&["NotoSans".into()]);
 
     let shift_word_modifier = Modifiers::ctrl_or_alt() | Modifiers::SHIFT;
 
-    utils.send_event(PlatformEvent::Keyboard {
+    test.send_event(PlatformEvent::Keyboard {
         name: KeyboardEventName::KeyDown,
         key: Key::Named(NamedKey::ArrowRight),
         code: Code::Unidentified,
         modifiers: shift_word_modifier,
     });
-    utils.sync_and_update();
-    let highlights = utils.find(|_, e| Some(Paragraph::try_downcast(e)?.highlights.clone()));
+    test.sync_and_update();
+    let highlights = test
+        .query(&find::element_type::<ParagraphElement>())
+        .first()
+        .and_then(|node| node.downcast::<ParagraphElement>())
+        .map(|element| element.highlights.clone());
     assert_eq!(highlights, Some(vec![(0, 5)]));
 
-    utils.send_event(PlatformEvent::Keyboard {
+    test.send_event(PlatformEvent::Keyboard {
         name: KeyboardEventName::KeyDown,
         key: Key::Named(NamedKey::ArrowRight),
         code: Code::Unidentified,
         modifiers: shift_word_modifier,
     });
-    utils.sync_and_update();
-    let highlights = utils.find(|_, e| Some(Paragraph::try_downcast(e)?.highlights.clone()));
+    test.sync_and_update();
+    let highlights = test
+        .query(&find::element_type::<ParagraphElement>())
+        .first()
+        .and_then(|node| node.downcast::<ParagraphElement>())
+        .map(|element| element.highlights.clone());
     assert_eq!(highlights, Some(vec![(0, 16)]));
 
-    utils.send_event(PlatformEvent::Keyboard {
+    test.send_event(PlatformEvent::Keyboard {
         name: KeyboardEventName::KeyDown,
         key: Key::Named(NamedKey::ArrowLeft),
         code: Code::Unidentified,
         modifiers: shift_word_modifier,
     });
-    utils.sync_and_update();
-    let highlights = utils.find(|_, e| Some(Paragraph::try_downcast(e)?.highlights.clone()));
+    test.sync_and_update();
+    let highlights = test
+        .query(&find::element_type::<ParagraphElement>())
+        .first()
+        .and_then(|node| node.downcast::<ParagraphElement>())
+        .map(|element| element.highlights.clone());
     assert_eq!(highlights, Some(vec![(0, 6)]));
 }
 
@@ -1706,80 +1886,114 @@ fn word_deletion() {
             )
     }
 
-    let mut utils = launch_test(app);
-    utils.set_fonts(HashMap::from_iter([(
+    let mut test = launch_test(app);
+    test.set_fonts(HashMap::from_iter([(
         "NotoSans",
         include_bytes!("./NotoSans-Regular.ttf").as_slice(),
     )]));
-    utils.set_default_fonts(&["NotoSans".into()]);
+    test.set_default_fonts(&["NotoSans".into()]);
 
     let word_modifier = Modifiers::ctrl_or_alt();
 
-    utils.send_event(PlatformEvent::Keyboard {
+    test.send_event(PlatformEvent::Keyboard {
         name: KeyboardEventName::KeyDown,
         key: Key::Named(NamedKey::ArrowRight),
         code: Code::Unidentified,
         modifiers: word_modifier,
     });
-    utils.sync_and_update();
-    let cursor = utils.find(|_, e| Some(Label::try_downcast(e)?.text.to_string()));
+    test.sync_and_update();
+    let cursor = test
+        .query(&find::element_type::<LabelElement>())
+        .first()
+        .and_then(|node| node.text());
     assert_eq!(cursor.as_deref(), Some("0:5"));
 
-    utils.send_event(PlatformEvent::Keyboard {
+    test.send_event(PlatformEvent::Keyboard {
         name: KeyboardEventName::KeyDown,
         key: Key::Named(NamedKey::Delete),
         code: Code::Unidentified,
         modifiers: word_modifier,
     });
-    utils.sync_and_update();
-    let content = utils.find(|_, e| Some(Paragraph::try_downcast(e)?.to_string()));
-    let cursor = utils.find(|_, e| Some(Label::try_downcast(e)?.text.to_string()));
+    test.sync_and_update();
+    let content = test
+        .query(&find::element_type::<ParagraphElement>())
+        .first()
+        .and_then(|node| node.downcast::<ParagraphElement>())
+        .map(|paragraph| paragraph.to_string());
+    let cursor = test
+        .query(&find::element_type::<LabelElement>())
+        .first()
+        .and_then(|node| node.text());
     assert_eq!(content.as_deref(), Some("Hello bar\nbaz"));
     assert_eq!(cursor.as_deref(), Some("0:5"));
 
-    utils.send_event(PlatformEvent::Keyboard {
+    test.send_event(PlatformEvent::Keyboard {
         name: KeyboardEventName::KeyDown,
         key: Key::Named(NamedKey::Delete),
         code: Code::Unidentified,
         modifiers: word_modifier,
     });
-    utils.sync_and_update();
-    let content = utils.find(|_, e| Some(Paragraph::try_downcast(e)?.to_string()));
-    let cursor = utils.find(|_, e| Some(Label::try_downcast(e)?.text.to_string()));
+    test.sync_and_update();
+    let content = test
+        .query(&find::element_type::<ParagraphElement>())
+        .first()
+        .and_then(|node| node.downcast::<ParagraphElement>())
+        .map(|paragraph| paragraph.to_string());
+    let cursor = test
+        .query(&find::element_type::<LabelElement>())
+        .first()
+        .and_then(|node| node.text());
     assert_eq!(content.as_deref(), Some("Hello\nbaz"));
     assert_eq!(cursor.as_deref(), Some("0:5"));
 
-    utils.send_event(PlatformEvent::Keyboard {
+    test.send_event(PlatformEvent::Keyboard {
         name: KeyboardEventName::KeyDown,
         key: Key::Named(NamedKey::ArrowRight),
         code: Code::Unidentified,
         modifiers: word_modifier,
     });
-    utils.sync_and_update();
-    let cursor = utils.find(|_, e| Some(Label::try_downcast(e)?.text.to_string()));
+    test.sync_and_update();
+    let cursor = test
+        .query(&find::element_type::<LabelElement>())
+        .first()
+        .and_then(|node| node.text());
     assert_eq!(cursor.as_deref(), Some("1:3"));
 
-    utils.send_event(PlatformEvent::Keyboard {
+    test.send_event(PlatformEvent::Keyboard {
         name: KeyboardEventName::KeyDown,
         key: Key::Named(NamedKey::Backspace),
         code: Code::Unidentified,
         modifiers: word_modifier,
     });
-    utils.sync_and_update();
-    let content = utils.find(|_, e| Some(Paragraph::try_downcast(e)?.to_string()));
-    let cursor = utils.find(|_, e| Some(Label::try_downcast(e)?.text.to_string()));
+    test.sync_and_update();
+    let content = test
+        .query(&find::element_type::<ParagraphElement>())
+        .first()
+        .and_then(|node| node.downcast::<ParagraphElement>())
+        .map(|paragraph| paragraph.to_string());
+    let cursor = test
+        .query(&find::element_type::<LabelElement>())
+        .first()
+        .and_then(|node| node.text());
     assert_eq!(content.as_deref(), Some("Hello\n"));
     assert_eq!(cursor.as_deref(), Some("1:0"));
 
-    utils.send_event(PlatformEvent::Keyboard {
+    test.send_event(PlatformEvent::Keyboard {
         name: KeyboardEventName::KeyDown,
         key: Key::Named(NamedKey::Backspace),
         code: Code::Unidentified,
         modifiers: word_modifier,
     });
-    utils.sync_and_update();
-    let content = utils.find(|_, e| Some(Paragraph::try_downcast(e)?.to_string()));
-    let cursor = utils.find(|_, e| Some(Label::try_downcast(e)?.text.to_string()));
+    test.sync_and_update();
+    let content = test
+        .query(&find::element_type::<ParagraphElement>())
+        .first()
+        .and_then(|node| node.downcast::<ParagraphElement>())
+        .map(|paragraph| paragraph.to_string());
+    let cursor = test
+        .query(&find::element_type::<LabelElement>())
+        .first()
+        .and_then(|node| node.text());
     assert_eq!(content.as_deref(), Some(""));
     assert_eq!(cursor.as_deref(), Some("0:0"));
 }
@@ -1833,31 +2047,33 @@ fn clipboard_shortcuts() {
             .child(label().text(text))
     }
 
-    let mut runner = launch_test(app);
-    let shortcut = |runner: &mut TestingRunner, character: &str| {
-        runner.send_event(PlatformEvent::Keyboard {
+    let mut test = launch_test(app);
+    let shortcut = |test: &mut TestingRunner, character: &str| {
+        test.send_event(PlatformEvent::Keyboard {
             name: KeyboardEventName::KeyDown,
             key: Key::Character(character.to_string()),
             code: Code::Unidentified,
             modifiers: Modifiers::ctrl_or_meta(),
         });
-        runner.sync_and_update();
-        runner.handle_events_immediately();
-        runner.sync_and_update();
+        test.sync_and_update();
+        test.handle_events_immediately();
+        test.sync_and_update();
     };
-    let content = |runner: &TestingRunner| {
-        runner.find(|_, element| Some(Label::try_downcast(element)?.text.to_string()))
+    let content = |test: &TestingRunner| {
+        test.query(&find::element_type::<LabelElement>())
+            .first()
+            .and_then(|node| node.text())
     };
 
-    shortcut(&mut runner, "a");
-    shortcut(&mut runner, "C");
-    assert_eq!(content(&runner).as_deref(), Some("Hello 🦀"));
-    shortcut(&mut runner, "X");
-    assert_eq!(content(&runner).as_deref(), Some(""));
-    shortcut(&mut runner, "V");
-    assert_eq!(content(&runner).as_deref(), Some("Hello 🦀"));
-    runner.write_text("!");
-    assert_eq!(content(&runner).as_deref(), Some("Hello 🦀!"));
+    shortcut(&mut test, "a");
+    shortcut(&mut test, "C");
+    assert_eq!(content(&test).as_deref(), Some("Hello 🦀"));
+    shortcut(&mut test, "X");
+    assert_eq!(content(&test).as_deref(), Some(""));
+    shortcut(&mut test, "V");
+    assert_eq!(content(&test).as_deref(), Some("Hello 🦀"));
+    test.write_text("!");
+    assert_eq!(content(&test).as_deref(), Some("Hello 🦀!"));
 }
 
 #[test]

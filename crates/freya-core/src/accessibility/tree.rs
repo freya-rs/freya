@@ -204,10 +204,12 @@ impl AccessibilityTree {
             .focused_node_id()
             .and_then(|node_id| removed_ids.get(&node_id).copied());
 
-        // Remove all the removed nodes from the update list
-        for node_id in removed_ids.keys() {
-            added_or_updated_ids.remove(node_id);
-            self.map.retain(|_, id| id != node_id);
+        if !removed_ids.is_empty() {
+            self.map
+                .retain(|_, node_id| !removed_ids.contains_key(node_id));
+            for node_id in removed_ids.keys() {
+                added_or_updated_ids.remove(node_id);
+            }
         }
 
         // Mark the parent of the removed nodes as updated
@@ -290,6 +292,24 @@ impl AccessibilityTree {
         })
     }
 
+    fn focusable_group_members<'a>(
+        &'a self,
+        tree: &'a Tree,
+        group_id: AccessibilityId,
+    ) -> impl Iterator<Item = AccessibilityId> + 'a {
+        tree.accessibility_groups
+            .get(&group_id)
+            .into_iter()
+            .flatten()
+            .copied()
+            .filter(|id| {
+                self.map
+                    .get(id)
+                    .and_then(|node_id| tree.accessibility_state.get(node_id))
+                    .is_some_and(|state| state.a11y_focusable.is_enabled())
+            })
+    }
+
     /// Focus a Node given the strategy.
     pub fn focus_node_with_strategy(
         &mut self,
@@ -303,50 +323,46 @@ impl AccessibilityTree {
             return;
         }
 
-        let (navigable_nodes, focused_id) = if strategy.mode()
-            == Some(AccessibilityFocusMovement::InsideGroup)
-        {
-            // Get all accessible nodes in the current group
-            let mut group_nodes = Vec::new();
-
-            let node_id = self.map.get(&self.focused_id).unwrap();
-            let accessibility_state = tree.accessibility_state.get(node_id).unwrap();
-            let member_accessibility_id = accessibility_state.a11y_member_of;
-            if let Some(member_accessibility_id) = member_accessibility_id {
-                group_nodes = tree
-                    .accessibility_groups
-                    .get(&member_accessibility_id)
-                    .cloned()
-                    .unwrap_or_default()
-                    .into_iter()
-                    .filter(|id| {
-                        let node_id = self.map.get(id).unwrap();
-                        let accessibility_state = tree.accessibility_state.get(node_id).unwrap();
-                        accessibility_state.a11y_focusable == Focusable::Enabled
-                    })
-                    .collect();
+        if let AccessibilityFocusStrategy::FirstInGroup(group_id) = strategy {
+            let first = self.focusable_group_members(tree, group_id).next();
+            if let Some(first) = first {
+                self.focused_id = first;
             }
-            (group_nodes, self.focused_id)
-        } else {
-            let mut nodes = Vec::new();
+            return;
+        }
 
-            tree.traverse_depth(|node_id| {
-                let accessibility_state = tree.accessibility_state.get(&node_id).unwrap();
-                let member_accessibility_id = accessibility_state.a11y_member_of;
+        let (navigable_nodes, focused_id) =
+            if strategy.mode() == Some(AccessibilityFocusMovement::InsideGroup) {
+                let group_id = self
+                    .map
+                    .get(&self.focused_id)
+                    .and_then(|node_id| tree.accessibility_state.get(node_id))
+                    .and_then(|state| state.a11y_member_of);
+                let group_nodes = group_id
+                    .into_iter()
+                    .flat_map(|group_id| self.focusable_group_members(tree, group_id))
+                    .collect();
+                (group_nodes, self.focused_id)
+            } else {
+                let mut nodes = Vec::new();
 
-                // Exclude nodes that are members of groups except for the parent of the group
-                if let Some(member_accessibility_id) = member_accessibility_id
-                    && member_accessibility_id != accessibility_state.a11y_id
-                {
-                    return;
-                }
-                if accessibility_state.a11y_focusable == Focusable::Enabled {
-                    nodes.push(accessibility_state.a11y_id);
-                }
-            });
+                tree.traverse_depth(|node_id| {
+                    let accessibility_state = tree.accessibility_state.get(&node_id).unwrap();
+                    let member_accessibility_id = accessibility_state.a11y_member_of;
 
-            (nodes, self.focused_id)
-        };
+                    // Exclude nodes that are members of groups except for the parent of the group
+                    if let Some(member_accessibility_id) = member_accessibility_id
+                        && member_accessibility_id != accessibility_state.a11y_id
+                    {
+                        return;
+                    }
+                    if accessibility_state.a11y_focusable == Focusable::Enabled {
+                        nodes.push(accessibility_state.a11y_id);
+                    }
+                });
+
+                (nodes, self.focused_id)
+            };
 
         let node_index = navigable_nodes
             .iter()
@@ -398,54 +414,57 @@ impl AccessibilityTree {
         };
         let mut target_node = node_id;
         let mut emmitable_events = Vec::new();
-        // Iterate over the inherited scrollables from the closes to the farthest
-        for closest_scrollable in effect_state.scrollables.iter().rev() {
-            // Every scrollable has a target node, the first scrollable target is the focused node that we want to make visible,
-            // the rest scrollables will in the other hand just have the previous scrollable as target
-            let target_layout_node = tree.layout.get(&target_node).unwrap();
-            let target_area = target_layout_node.area;
-            let scrollable_layout_node = tree.layout.get(closest_scrollable).unwrap();
-            let scrollable_target_area = scrollable_layout_node.area;
+        let reveal_delta =
+            |target_min: f32, target_max: f32, viewport_min: f32, viewport_max: f32| {
+                let leading_delta = viewport_min - target_min;
+                if target_min < viewport_min {
+                    leading_delta
+                } else {
+                    (viewport_max - target_max).min(0.).max(leading_delta)
+                }
+            };
 
-            // We only want to scroll if it is not visible
-            if !effect_state.is_visible(&tree.layout, &target_area) {
-                let element = tree.elements.get(closest_scrollable).unwrap();
-                let scroll_x = element
-                    .accessibility()
-                    .builder
-                    .scroll_x()
-                    .unwrap_or_default() as f32;
-                let scroll_y = element
-                    .accessibility()
-                    .builder
-                    .scroll_y()
-                    .unwrap_or_default() as f32;
+        for scrollable in effect_state.scrollables.iter().rev() {
+            let (Some(target), Some(viewport)) =
+                (tree.layout.get(&target_node), tree.layout.get(scrollable))
+            else {
+                continue;
+            };
+            let target_area = target.area;
+            let viewport_area = viewport.area;
+            let delta_x = reveal_delta(
+                target_area.min_x(),
+                target_area.max_x(),
+                viewport_area.min_x(),
+                viewport_area.max_x(),
+            );
+            let delta_y = reveal_delta(
+                target_area.min_y(),
+                target_area.max_y(),
+                viewport_area.min_y(),
+                viewport_area.max_y(),
+            );
 
-                // Get the relative diff from where the scrollable scroll starts
-                let diff_x = target_area.min_x() - scrollable_target_area.min_x() - scroll_x;
-                let diff_y = target_area.min_y() - scrollable_target_area.min_y() - scroll_y;
-
-                // And get the distance it needs to scroll in order to make the target visible
-                let delta_y = -(scroll_y + diff_y);
-                let delta_x = -(scroll_x + diff_x);
-                emmitable_events.push(EmmitableEvent {
-                    name: EventName::Wheel,
-                    source_event: EventName::Wheel,
-                    node_id: *closest_scrollable,
-                    data: EventType::Wheel(WheelEventData::new(
-                        delta_x as f64,
-                        delta_y as f64,
-                        WheelDelta::Custom,
-                        WheelSource::Unknown,
-                        TouchPhase::Moved,
-                        CursorPoint::default(),
-                        CursorPoint::default(),
-                    )),
-                    bubbles: false,
-                });
-                // Change the target to the current scrollable, so that the next scrollable makes sure this one is visible
-                target_node = *closest_scrollable;
+            if delta_x == 0. && delta_y == 0. {
+                continue;
             }
+
+            emmitable_events.push(EmmitableEvent {
+                name: EventName::Wheel,
+                source_event: EventName::Wheel,
+                node_id: *scrollable,
+                data: EventType::Wheel(WheelEventData::new(
+                    delta_x as f64,
+                    delta_y as f64,
+                    WheelDelta::Custom,
+                    WheelSource::Unknown,
+                    TouchPhase::Moved,
+                    CursorPoint::default(),
+                    CursorPoint::default(),
+                )),
+                bubbles: false,
+            });
+            target_node = *scrollable;
         }
         events_sender
             .unbounded_send(EventsChunk::Processed(ProcessedEvents {

@@ -5,6 +5,7 @@ use crate::{
     EventsMeasurer,
     NameOfEvent,
     NodeKey,
+    PointerId,
     PotentialEvent,
     SourceEvent,
     collections::{
@@ -20,6 +21,7 @@ pub struct NodesState<Key: NodeKey> {
     drag_hovered_nodes: FxHashSet<Key>,
     visible_nodes: FxHashSet<Key>,
     entered_node: Option<Key>,
+    press_outside_starts: FxHashMap<PointerId, Vec<Key>>,
 }
 
 impl<Key: NodeKey> Default for NodesState<Key> {
@@ -30,6 +32,7 @@ impl<Key: NodeKey> Default for NodesState<Key> {
             drag_hovered_nodes: FxHashSet::default(),
             visible_nodes: FxHashSet::default(),
             entered_node: None,
+            press_outside_starts: FxHashMap::default(),
         }
     }
 }
@@ -38,6 +41,73 @@ pub type PotentialEvents<Key, Name, Source> =
     FxHashMap<Name, Vec<PotentialEvent<Key, Name, Source>>>;
 
 impl<Key: NodeKey> NodesState<Key> {
+    /// Emits an outside press when the same pointer starts and ends outside a listener's subtree.
+    pub(crate) fn measure_press_outside<Measurer: EventsMeasurer<Key = Key>>(
+        &mut self,
+        measurer: &Measurer,
+        sources: &[Measurer::Source],
+        potential_events: &PotentialEvents<Key, Measurer::Name, Measurer::Source>,
+        events: &mut Vec<Measurer::Emmitable>,
+    ) {
+        let name = Measurer::Name::new_press_outside();
+        if measurer.get_listeners_of(&name).next().is_none() {
+            self.press_outside_starts.clear();
+            return;
+        }
+
+        for source in sources {
+            let Some(pointer) = source.pointer_id() else {
+                continue;
+            };
+            let is_pressed = source.is_pressed();
+            let is_released = source.is_pointer_released();
+            if !is_pressed && !is_released {
+                if source.is_pointer_cancelled() || source.is_touch_released() {
+                    self.press_outside_starts.remove(&pointer);
+                }
+                continue;
+            }
+
+            let hit = source
+                .try_location()
+                .and_then(|_| potential_events.get(&source.as_event_name()))
+                .and_then(|hits| hits.iter().rev().find(|hit| &hit.source_event == source))
+                .map(|hit| hit.node_key);
+            let is_outside = |listener| {
+                hit.is_none_or(|hit| hit != listener && !measurer.is_node_parent_of(&hit, listener))
+            };
+            if is_pressed {
+                let listeners = measurer
+                    .get_listeners_of(&name)
+                    .copied()
+                    .filter(|&listener| {
+                        measurer.is_node_interactive(&listener)
+                            && measurer.try_area_of(&listener).is_some()
+                            && is_outside(listener)
+                    })
+                    .collect();
+                self.press_outside_starts.insert(pointer, listeners);
+            } else {
+                let Some(listeners) = self.press_outside_starts.remove(&pointer) else {
+                    continue;
+                };
+                for listener in listeners {
+                    if measurer.is_listening_to(&listener, &name)
+                        && measurer.is_node_interactive(&listener)
+                        && is_outside(listener)
+                    {
+                        events.push(measurer.new_emmitable_event(
+                            listener,
+                            name,
+                            source.clone(),
+                            None,
+                        ));
+                    }
+                }
+            }
+        }
+    }
+
     /// Retain node states given the [EmmitableEvent]s, emitting leave events as side effects.
     pub(crate) fn retain_states<
         Emmitable: EmmitableEvent<Key = Key, Name = Name>,
@@ -146,16 +216,14 @@ impl<Key: NodeKey> NodesState<Key> {
                 return true;
             }
 
-            if let Some(name) = Name::new_drag_leave() {
-                for derived_event in name.get_derived_events() {
-                    if events_measurer.is_listening_to(node_key, &derived_event) {
-                        collateral_emmitable_events.push(events_measurer.new_emmitable_event(
-                            *node_key,
-                            derived_event,
-                            source_event.clone(),
-                            Some(area),
-                        ));
-                    }
+            for derived_event in Name::new_drag_leave().get_derived_events() {
+                if events_measurer.is_listening_to(node_key, &derived_event) {
+                    collateral_emmitable_events.push(events_measurer.new_emmitable_event(
+                        *node_key,
+                        derived_event,
+                        source_event.clone(),
+                        Some(area),
+                    ));
                 }
             }
             false

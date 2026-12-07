@@ -1401,20 +1401,17 @@ impl Runner {
                 .map(|(from, to)| (to, from))
                 .collect::<FxHashMap<_, _>>();
 
-            // Child count of the new render
-            let mut child_count = 0;
-            path_element.with_element(&parent, |element| {
-                if let PathElement::Element { elements, .. } = element {
-                    child_count = elements.len() as u32;
-                }
-            });
-
             let mut to_path = Vec::with_capacity(parent.len() + 1);
             to_path.extend_from_slice(&parent);
             to_path.push(0);
 
+            let mut scope = scope.borrow_mut();
+            let children = scope.nodes.children_mut(&parent).unwrap();
+            let mut positions = None;
+
             // Walk the final order, move only what is out of place
-            for to in 0..child_count {
+            for destination in 0..children.len() {
+                let to = destination as u32;
                 to_path[parent.len()] = to;
 
                 let is_added = added.contains(to_path.as_slice());
@@ -1426,24 +1423,25 @@ impl Runner {
                     old_children[from as usize].expect("surviving child must have an old node")
                 };
 
-                if scope
-                    .borrow()
-                    .nodes
-                    .get(&to_path)
-                    .is_some_and(|node| node.node_id == node_id)
-                {
+                let displaced = children[destination].value_ref().map(|node| node.node_id);
+                if displaced == Some(node_id) {
                     continue;
                 }
 
-                let current_path = scope
-                    .borrow()
-                    .nodes
-                    .find_child_path(&parent, |v| v.is_some_and(|v| v.node_id == node_id))
-                    .unwrap();
-
-                // Everything before `to` is already final
-                let path_entry = scope.borrow_mut().nodes.remove(&current_path).unwrap();
-                scope.borrow_mut().nodes.insert_entry(&to_path, path_entry);
+                // Lazily index the current positions of the remaining siblings.
+                let positions = positions.get_or_insert_with(|| {
+                    children
+                        .iter()
+                        .enumerate()
+                        .skip(destination)
+                        .filter_map(|(index, child)| Some((child.value_ref()?.node_id, index)))
+                        .collect::<FxHashMap<_, _>>()
+                });
+                let source = positions[&node_id];
+                children.swap(destination, source);
+                if let Some(displaced) = displaced {
+                    positions.insert(displaced, source);
+                }
             }
         }
 
