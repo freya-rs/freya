@@ -83,6 +83,7 @@ fn unchanged_focus_does_not_scroll_the_focused_node_into_view() {
         move || {
             let controller = use_consume::<ScrollController>();
             ScrollView::new_controlled(controller)
+                .scroll_with_arrows(false)
                 .child(
                     rect()
                         .height(Size::px(30.))
