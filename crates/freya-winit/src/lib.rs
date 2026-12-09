@@ -61,8 +61,15 @@ pub mod tray {
 ///
 /// If a custom event loop was provided via [`LaunchConfig::with_event_loop`], it will be used.
 /// Otherwise a default one is created.
+///
+/// In desktop release builds, the optional `crash-dialog` feature catches unwinding panics,
+/// displays an error dialog, and exits the process.
 pub fn launch(launch_config: LaunchConfig) {
-    #[cfg(all(not(debug_assertions), not(target_os = "android")))]
+    #[cfg(all(
+        feature = "crash-dialog",
+        not(debug_assertions),
+        any(target_os = "linux", target_os = "macos", target_os = "windows")
+    ))]
     {
         let run_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             launch_inner(launch_config);
@@ -82,7 +89,11 @@ pub fn launch(launch_config: LaunchConfig) {
         }
     }
 
-    #[cfg(any(debug_assertions, target_os = "android"))]
+    #[cfg(not(all(
+        feature = "crash-dialog",
+        not(debug_assertions),
+        any(target_os = "linux", target_os = "macos", target_os = "windows")
+    )))]
     launch_inner(launch_config);
 }
 

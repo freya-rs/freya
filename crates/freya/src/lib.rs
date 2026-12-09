@@ -82,10 +82,11 @@
 //!
 //! ## Features flags
 //!
-//! - `all`: Enables all the features listed below
+//! - `all`: Enables the `all-crossplatform` bundle plus tray, HTML, camera, and video support.
 //! - `winit`: Reexports [freya_winit] and enables the launch entrypoint. Enabled by default.
 //! - `gpu`: Enables GPU rendering support. Enabled by default.
 //! - `accessibility`: Enables the AccessKit accessibility backend for winit. Enabled by default.
+//! - `crash-dialog`: Shows an error dialog and exits when a panic unwinds through `launch` in desktop release builds. Enabled by default.
 //! - `router`: Reexport [freya_router] under [router]
 //! - `i18n`: Reexport [freya_i18n] under [i18n]
 //! - `remote-asset`: Enables [HTTP requests](freya_components::http) and remote sources for [ImageViewer](components::ImageViewer) and [GifViewer](components::GifViewer).
