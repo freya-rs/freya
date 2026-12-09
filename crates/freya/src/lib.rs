@@ -86,7 +86,6 @@
 //! - `winit`: Reexports [freya_winit] and enables the launch entrypoint. Enabled by default.
 //! - `gpu`: Enables GPU rendering support. Enabled by default.
 //! - `accessibility`: Enables the AccessKit accessibility backend for winit. Enabled by default.
-//! - `crash-dialog`: Shows an error dialog and exits when a panic unwinds through `launch` in desktop release builds. Enabled by default.
 //! - `router`: Reexport [freya_router] under [router]
 //! - `i18n`: Reexport [freya_i18n] under [i18n]
 //! - `remote-asset`: Enables [HTTP requests](freya_components::http) and remote sources for [ImageViewer](components::ImageViewer) and [GifViewer](components::GifViewer).
@@ -154,15 +153,29 @@ pub mod prelude {
     #[cfg(feature = "markdown")]
     pub use crate::markdown::*;
 
+    /// Launch the application and panic on error.
+    /// Use [`try_launch`] to handle the error yourself.
     #[cfg_attr(feature = "docs", doc(cfg(feature = "winit")))]
     #[cfg(feature = "winit")]
     pub fn launch(launch_config: LaunchConfig) {
+        freya_winit::launch(with_launch_inner(launch_config))
+    }
+
+    /// Launch the application and return with the error if any.
+    #[cfg_attr(feature = "docs", doc(cfg(feature = "winit")))]
+    #[cfg(feature = "winit")]
+    pub fn try_launch(launch_config: LaunchConfig) -> std::thread::Result<()> {
+        freya_winit::try_launch(with_launch_inner(launch_config))
+    }
+
+    #[cfg(feature = "winit")]
+    fn with_launch_inner(launch_config: LaunchConfig) -> LaunchConfig {
         #[cfg(feature = "devtools")]
         let launch_config = launch_config.with_plugin(freya_devtools::DevtoolsPlugin::default());
         #[cfg(debug_assertions)]
         let launch_config =
             launch_config.with_plugin(freya_metrics_plugin::MetricsPlugin::default());
-        freya_winit::launch(launch_config)
+        launch_config
     }
 
     #[cfg_attr(feature = "docs", doc(cfg(feature = "router")))]

@@ -62,18 +62,10 @@
 //! freya = { version = "...", default-features = false, features = ["winit"] }
 //! ```
 //!
-//! ## Crash dialogs
+//! ## Handling launch errors
 //!
-//! In desktop release builds, the default `crash-dialog` feature catches unwinding panics
-//! during launch and while the event loop runs, shows an error dialog, and exits the process.
-//! To let your application handle panics, turn off default features and re-enable the other defaults:
-//!
-//! ```toml
-//! freya = { version = "...", default-features = false, features = ["winit", "gpu", "accessibility", "platform-text-gamma"] }
-//! ```
-//!
-//! If you depend directly on `freya-winit`, `crash-dialog` is opt-in. Cargo can still enable it
-//! if another dependency requests it.
+//! Use [`try_launch`](crate::prelude::try_launch) instead of [`launch`](crate::prelude::launch)
+//! to handle the error yourself.
 //!
 //! ## Android
 //!

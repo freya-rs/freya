@@ -63,10 +63,6 @@ freya-clipboard = { workspace = true }
 # Opening urls
 open = { workspace = true }
 
-[target.'cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))'.dependencies]
-# Crash handler
-rfd = { workspace = true, optional = true }
-
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = { version = "0.2", optional = true }
 wayland-client = { version = "0.31", features = [
@@ -124,7 +120,6 @@ required-features = ["smoke-test"]
 
 [features]
 default = ["gpu", "accessibility"]
-crash-dialog = ["dep:rfd"]
 smoke-test = []
 platform-text-gamma = []
 gpu = [
