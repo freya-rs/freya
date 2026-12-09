@@ -82,7 +82,7 @@
 //!
 //! ## Features flags
 //!
-//! - `all`: Enables the `all-crossplatform` bundle plus tray, HTML, camera, and video support.
+//! - `all`: Enables all the features listed below
 //! - `winit`: Reexports [freya_winit] and enables the launch entrypoint. Enabled by default.
 //! - `gpu`: Enables GPU rendering support. Enabled by default.
 //! - `accessibility`: Enables the AccessKit accessibility backend for winit. Enabled by default.

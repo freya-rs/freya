@@ -62,7 +62,7 @@ pub mod tray {
 /// If a custom event loop was provided via [`LaunchConfig::with_event_loop`], it will be used.
 /// Otherwise a default one is created.
 ///
-/// Panics if [`try_launch`] returns an error.
+/// Panics if application closes with an error, use [`try_launch`] to handle the error yourself.
 pub fn launch(launch_config: LaunchConfig) {
     try_launch(launch_config).expect("The application crashed");
 }
