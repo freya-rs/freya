@@ -61,10 +61,29 @@ pub mod tray {
 ///
 /// If a custom event loop was provided via [`LaunchConfig::with_event_loop`], it will be used.
 /// Otherwise a default one is created.
-///
-/// Panics if application closes with an error, use [`try_launch`] to handle the error yourself.
 pub fn launch(launch_config: LaunchConfig) {
-    try_launch(launch_config).expect("The application crashed");
+    let result = try_launch(launch_config);
+
+    #[cfg(all(
+        feature = "crash-dialog",
+        not(debug_assertions),
+        any(target_os = "linux", target_os = "macos", target_os = "windows")
+    ))]
+    if let Err(panic_payload) = &result {
+        let description = panic_payload
+            .downcast_ref::<&str>()
+            .copied()
+            .or_else(|| panic_payload.downcast_ref::<String>().map(String::as_str))
+            .unwrap_or("The application crashed");
+        rfd::MessageDialog::new()
+            .set_title("Fatal Error")
+            .set_description(description)
+            .set_level(rfd::MessageLevel::Error)
+            .show();
+        std::process::exit(1);
+    }
+
+    result.expect("The application crashed");
 }
 
 /// Launch the application and return with the error if any.

@@ -165,6 +165,7 @@ bytes = "1.10.1"
 # Desktop renderer
 raw-window-handle = "0.6.0"
 winit = "=0.31.0-beta.5"
+rfd = "0.18"
 
 # Tray
 tray-icon = { version = "0.26.1", default-features = false, features = [
@@ -238,7 +239,7 @@ itertools = { workspace = true }
 tokio = { workspace = true, features = ["rt", "rt-multi-thread", "time"] }
 
 # File picker example
-rfd = "0.18"
+rfd = { workspace = true }
 
 # Hacker News example
 serde = { workspace = true }

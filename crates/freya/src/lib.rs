@@ -113,6 +113,7 @@
 //! - `platform-text-gamma`: Applies platform-specific text contrast and gamma on Linux and macOS. Enabled by default.
 //!
 //! ## Misc features
+//! - `crash-dialog`: Opts `launch` into showing an error dialog and exiting instead of panicking in desktop release builds.
 //! - `devtools`: Enables devtools support.
 //! - `serde`: Enables Serde serialization and deserialization for several Freya types.
 //! - `metrics`: Reexports the metrics plugin. The plugin is auto-added in debug builds.
@@ -153,8 +154,10 @@ pub mod prelude {
     #[cfg(feature = "markdown")]
     pub use crate::markdown::*;
 
-    /// Launch the application and panic on error.
-    /// Use [`try_launch`] to handle the error yourself.
+    /// Launch the application.
+    ///
+    /// Will panic if the app exits with an error. Use [`try_launch`] or enable the
+    /// `crash-dialog` feature to show a dialog with the error.
     #[cfg_attr(feature = "docs", doc(cfg(feature = "winit")))]
     #[cfg(feature = "winit")]
     pub fn launch(launch_config: LaunchConfig) {
