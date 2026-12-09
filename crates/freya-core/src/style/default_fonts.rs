@@ -1,5 +1,7 @@
 use std::borrow::Cow;
 
+use crate::platform::TargetPlatform;
+
 pub fn default_fonts() -> Vec<Cow<'static, str>> {
     system_ui_fonts()
         .iter()
@@ -10,31 +12,23 @@ pub fn default_fonts() -> Vec<Cow<'static, str>> {
 }
 
 pub(crate) fn system_ui_fonts() -> &'static [&'static str] {
-    if cfg!(target_os = "windows") {
-        &["Segoe UI", "Segoe UI Emoji"]
-    } else if cfg!(target_os = "macos") {
-        &[".AppleSystemUIFont"]
-    } else if cfg!(target_os = "linux") {
-        &["Ubuntu", "Adwaita Sans"]
-    } else if cfg!(target_os = "android") {
-        &["Roboto"]
-    } else {
-        &[]
+    match TargetPlatform::detect() {
+        TargetPlatform::Windows => &["Segoe UI", "Segoe UI Emoji"],
+        TargetPlatform::MacOs => &[".AppleSystemUIFont"],
+        TargetPlatform::Linux => &["Ubuntu", "Adwaita Sans"],
+        TargetPlatform::Android => &["Roboto"],
+        TargetPlatform::Ios | TargetPlatform::Unknown => &[],
     }
 }
 
 /// Returns the platform's monospace families in preference order.
 pub fn default_monospace_fonts() -> Vec<Cow<'static, str>> {
-    let platform_fonts: &[&str] = if cfg!(target_os = "windows") {
-        &["Cascadia Mono", "Consolas"]
-    } else if cfg!(target_os = "macos") {
-        &["Menlo"]
-    } else if cfg!(target_os = "linux") {
-        &["Ubuntu Mono", "Adwaita Mono", "DejaVu Sans Mono"]
-    } else if cfg!(target_os = "android") {
-        &["monospace"]
-    } else {
-        &[]
+    let platform_fonts: &[&str] = match TargetPlatform::detect() {
+        TargetPlatform::Windows => &["Cascadia Mono", "Consolas"],
+        TargetPlatform::MacOs => &["Menlo"],
+        TargetPlatform::Linux => &["Ubuntu Mono", "Adwaita Mono", "DejaVu Sans Mono"],
+        TargetPlatform::Android => &["monospace"],
+        TargetPlatform::Ios | TargetPlatform::Unknown => &[],
     };
 
     platform_fonts
