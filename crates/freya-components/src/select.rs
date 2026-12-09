@@ -16,8 +16,13 @@ define_theme! {
     %[component]
     pub Select {
         %[fields]
+        font_size: f32,
+        corner_radius: CornerRadius,
+        list_corner_radius: CornerRadius,
         width: Size,
         margin: Gaps,
+        padding: Gaps,
+        options_padding: Gaps,
         select_background: Color,
         background_button: Color,
         hover_background: Color,
@@ -135,7 +140,10 @@ impl Component for Select {
         let mut open = use_state(|| false);
         let mut button_area = use_state(|| None::<Area>);
         let mut list_size = use_state(|| None::<Size2D>);
-        use_provide_context(|| MenuGroup { group_id: a11y_id });
+        use_provide_context(|| MenuGroup {
+            group_id: a11y_id,
+            on_close: Some(EventHandler::new(move |()| open.set_if_modified(false))),
+        });
 
         let focused = use_memo(move || {
             a11y_id.is_focused()
@@ -182,8 +190,6 @@ impl Component for Select {
                 a11y_id.request_focus();
                 open.set(true);
             }
-            // Prevent global mouse up
-            e.prevent_default();
             e.stop_propagation();
         };
 
@@ -195,18 +201,16 @@ impl Component for Select {
             *status.write() = SelectStatus::Idle;
         };
 
-        // Close the select if clicked anywhere
-        let on_global_pointer_up = move |_: Event<PointerEventData>| {
+        let on_press_outside = move |_: Event<PointerEventData>| {
             open.set_if_modified(false);
         };
 
-        let on_global_key_down = move |e: Event<KeyboardEventData>| match e.key {
-            Key::Named(NamedKey::Escape) => {
+        let on_key_down = move |event: Event<KeyboardEventData>| match event.key {
+            Key::Named(NamedKey::Escape) if *open.peek() => {
                 open.set_if_modified(false);
+                event.stop_propagation();
             }
-            Key::Named(NamedKey::Enter) if a11y_id.is_focused() => {
-                open.toggle();
-            }
+            Key::Named(NamedKey::ArrowUp | NamedKey::ArrowDown) => event.stop_propagation(),
             _ => {}
         };
 
@@ -246,8 +250,11 @@ impl Component for Select {
         };
 
         rect()
+            .maybe(open(), |el| el.on_pointer_press_outside(on_press_outside))
+            .on_key_down(on_key_down)
             .child(
                 rect()
+                    .font_size(theme.font_size)
                     .a11y_id(a11y_id)
                     .a11y_member_of(a11y_id)
                     .a11y_role(AccessibilityRole::ListBox)
@@ -256,21 +263,19 @@ impl Component for Select {
                     .on_pointer_leave(on_pointer_leave)
                     .cursor(self.cursor_icon)
                     .on_press(on_press)
-                    .on_global_key_down(on_global_key_down)
-                    .on_global_pointer_up(on_global_pointer_up)
                     .on_sized(move |e: Event<SizedEventData>| {
                         button_area.set_if_modified(Some(e.area));
                     })
                     .width(theme.width)
                     .margin(theme.margin)
                     .background(background)
-                    .padding((8., 12., 8., 12.))
+                    .padding(theme.padding)
                     .border(border)
                     .horizontal()
                     .content(Content::flex())
                     .center()
                     .color(theme.color)
-                    .corner_radius(10.)
+                    .corner_radius(theme.corner_radius)
                     .maybe_child(self.selected_item.clone())
                     .child(
                         ArrowIcon::new()
@@ -305,9 +310,9 @@ impl Component for Select {
                                         .alignment(BorderAlignment::Inner),
                                 )
                                 .overflow(Overflow::Clip)
-                                .corner_radius(20.)
+                                .corner_radius(theme.list_corner_radius)
                                 .background(theme.select_background)
-                                .padding(6.)
+                                .padding(theme.options_padding)
                                 .maybe(!self.list_match_width, |el| el.content(Content::Fit))
                                 .opacity(opacity)
                                 .children(self.children.clone()),

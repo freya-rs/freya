@@ -277,6 +277,28 @@ impl BenchmarkConfig {
         ]
     }
 
+    /// Warm one tree and alternate the size of one leaf per branch on every update.
+    pub fn prepare_steady_distant_branches(branches: usize) -> impl FnMut() {
+        let mut input = Self::distant_branches(branches).prepare();
+        let mut leaves: Vec<_> = input.layout.get_dirty_nodes().keys().copied().collect();
+        leaves.sort_unstable();
+        assert_eq!(leaves.len(), branches);
+        input.run();
+        let mut expand = true;
+
+        move || {
+            let (width, height) = if expand { (100., 100.) } else { (40., 35.) };
+            expand = !expand;
+            for &leaf in &leaves {
+                let node = &mut input.tree.mapper.get_mut(&leaf).expect("Leaf must exist").3;
+                node.width = Size::px(width);
+                node.height = Size::px(height);
+                input.layout.invalidate(leaf);
+            }
+            input.run();
+        }
+    }
+
     fn distant_branches(branches: usize) -> Self {
         Self {
             depth: 6,
@@ -327,15 +349,24 @@ impl BenchmarkConfig {
         input.run();
         assert_eq!(input.layout.results.len(), size);
 
-        // Spread mutations across root branches, including the first and last when changing several.
+        let mut branch_width = self.wide;
+        let mut first_branch = 1;
+        let mut branch_depth = 1;
+        while branch_width < branches {
+            first_branch += branch_width;
+            branch_width *= self.wide;
+            branch_depth += 1;
+        }
+        assert!(branch_depth < self.depth - 1);
+
         for branch in 0..branches {
-            let root_child = if branches == 1 {
+            let branch_index = if branches == 1 {
                 0
             } else {
-                branch * (self.wide - 1) / (branches - 1)
+                branch * (branch_width - 1) / (branches - 1)
             };
-            let mut node_id = root_child + 1;
-            for _ in 2..self.depth {
+            let mut node_id = first_branch + branch_index;
+            for _ in (branch_depth + 1)..self.depth {
                 node_id = node_id * self.wide + 1 + self.wide / 2;
             }
             let node = &mut input

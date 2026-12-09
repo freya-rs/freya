@@ -1,5 +1,3 @@
-use std::path::PathBuf;
-
 use keyboard_types::{
     Code,
     Key,
@@ -10,11 +8,15 @@ use torin::prelude::CursorPoint;
 use crate::{
     events::{
         data::{
+            DragDecision,
             MouseButton,
+            WheelDelta,
             WheelSource,
         },
         name::EventName,
     },
+    node_id::NodeId,
+    platform_drag::DragDataHandle,
     prelude::{
         Force,
         TouchPhase,
@@ -66,19 +68,19 @@ impl From<KeyboardEventName> for EventName {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Copy, Eq, Hash)]
-pub enum FileEventName {
-    FileDrop,
-    FileHover,
-    FileHoverCancelled,
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum DragEventName {
+    Over,
+    Leave,
+    Drop,
 }
 
-impl From<FileEventName> for EventName {
-    fn from(value: FileEventName) -> Self {
+impl From<DragEventName> for EventName {
+    fn from(value: DragEventName) -> Self {
         match value {
-            FileEventName::FileDrop => EventName::FileDrop,
-            FileEventName::FileHover => EventName::GlobalFileHover,
-            FileEventName::FileHoverCancelled => EventName::GlobalFileHoverCancelled,
+            DragEventName::Over => EventName::DragOver,
+            DragEventName::Leave => EventName::DragLeave,
+            DragEventName::Drop => EventName::Drop,
         }
     }
 }
@@ -94,6 +96,8 @@ pub enum PlatformEvent {
     },
     /// The pointer exited the window at its last known position.
     PointerExit { cursor: CursorPoint },
+    /// Ends a pointer gesture without clicking an element.
+    PointerCancel { cursor: CursorPoint },
     /// A Keyboard Event.
     Keyboard {
         name: KeyboardEventName,
@@ -106,6 +110,7 @@ pub enum PlatformEvent {
         name: WheelEventName,
         scroll: CursorPoint,
         cursor: CursorPoint,
+        delta: WheelDelta,
         source: WheelSource,
         phase: TouchPhase,
     },
@@ -123,11 +128,13 @@ pub enum PlatformEvent {
         text: String,
         cursor: Option<(usize, usize)>,
     },
-    /// A File event.
-    File {
-        name: FileEventName,
+    /// A platform drag event.
+    Drag {
+        name: DragEventName,
         cursor: CursorPoint,
-        file_paths: Vec<PathBuf>,
+        data: DragDataHandle,
+        decision: Option<DragDecision>,
+        target: Option<NodeId>,
     },
 }
 
@@ -165,6 +172,14 @@ impl From<TouchEventName> for EventName {
 
 impl ragnarok::SourceEvent for PlatformEvent {
     type Name = EventName;
+    type Key = NodeId;
+
+    fn drop_target(&self) -> Option<NodeId> {
+        match self {
+            Self::Drag { target, .. } => *target,
+            _ => None,
+        }
+    }
 
     fn can_coalesce_with(&self, next: &Self) -> bool {
         match (self, next) {
@@ -182,21 +197,24 @@ impl ragnarok::SourceEvent for PlatformEvent {
             ) => previous == button,
             (
                 Self::Wheel {
+                    name: WheelEventName::Wheel,
                     scroll: previous,
                     cursor: previous_cursor,
-                    source: WheelSource::Line,
+                    delta: WheelDelta::Line,
+                    source: previous_source,
                     phase: TouchPhase::Moved,
-                    ..
                 },
                 Self::Wheel {
+                    name: WheelEventName::Wheel,
                     scroll,
                     cursor,
-                    source: WheelSource::Line,
+                    delta: WheelDelta::Line,
+                    source,
                     phase: TouchPhase::Moved,
-                    ..
                 },
             ) => {
-                previous_cursor == cursor
+                previous_source == source
+                    && previous_cursor == cursor
                     && previous.x.partial_cmp(&0.0) == scroll.x.partial_cmp(&0.0)
                     && previous.y.partial_cmp(&0.0) == scroll.y.partial_cmp(&0.0)
                     && (previous.x + scroll.x).is_finite()
@@ -244,8 +262,37 @@ impl ragnarok::SourceEvent for PlatformEvent {
         )
     }
 
+    fn pointer_id(&self) -> Option<ragnarok::PointerId> {
+        match self {
+            Self::Mouse {
+                button: Some(MouseButton::Left),
+                ..
+            }
+            | Self::PointerCancel { .. } => Some(ragnarok::PointerId::Mouse),
+            Self::Touch { finger_id, .. } => Some(ragnarok::PointerId::Touch(*finger_id)),
+            _ => None,
+        }
+    }
+
+    fn is_pointer_released(&self) -> bool {
+        matches!(
+            self,
+            Self::Mouse {
+                name: MouseEventName::MouseUp,
+                ..
+            } | Self::Touch {
+                phase: TouchPhase::Ended,
+                ..
+            }
+        )
+    }
+
     fn is_pointer_exit(&self) -> bool {
         matches!(self, Self::PointerExit { .. })
+    }
+
+    fn is_pointer_cancelled(&self) -> bool {
+        matches!(self, Self::PointerCancel { .. })
     }
 
     /// Check if this event ends or cancels a touch.
@@ -263,11 +310,12 @@ impl ragnarok::SourceEvent for PlatformEvent {
         match self {
             Self::Mouse { name, .. } => (*name).into(),
             Self::PointerExit { .. } => EventName::MouseMove,
+            Self::PointerCancel { .. } => EventName::MouseUp,
             Self::Keyboard { name, .. } => (*name).into(),
             Self::Wheel { name, .. } => (*name).into(),
             Self::ImePreedit { name, .. } => (*name).into(),
             Self::Touch { name, .. } => (*name).into(),
-            Self::File { name, .. } => (*name).into(),
+            Self::Drag { name, .. } => (*name).into(),
         }
     }
 
@@ -276,7 +324,7 @@ impl ragnarok::SourceEvent for PlatformEvent {
             PlatformEvent::Mouse { cursor, .. } => Some(*cursor),
             PlatformEvent::Wheel { cursor, .. } => Some(*cursor),
             PlatformEvent::Touch { location, .. } => Some(*location),
-            PlatformEvent::File { cursor, .. } => Some(*cursor),
+            PlatformEvent::Drag { cursor, .. } => Some(*cursor),
             _ => None,
         }
     }

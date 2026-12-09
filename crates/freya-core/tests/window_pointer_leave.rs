@@ -31,7 +31,7 @@ fn pointer_exit_clears_hover_without_global_move() {
     );
     test.sync_and_update();
 
-    test.move_cursor((10., 10.));
+    test.move_cursor_to((10., 10.));
     assert_eq!(*counters.0.peek(), (1, 0, 1));
 
     test.send_event(PlatformEvent::PointerExit {
@@ -40,9 +40,9 @@ fn pointer_exit_clears_hover_without_global_move() {
     test.sync_and_update();
     assert_eq!(*counters.0.peek(), (1, 1, 1));
 
-    test.move_cursor((-1., -1.));
+    test.move_cursor_to((-1., -1.));
     assert_eq!(*counters.0.peek(), (1, 1, 2));
 
-    test.move_cursor((10., 10.));
+    test.move_cursor_to((10., 10.));
     assert_eq!(*counters.0.peek(), (2, 1, 3));
 }

@@ -4,11 +4,12 @@ use std::{
 };
 
 use freya::prelude::*;
+use freya_core::elements::paragraph::ParagraphElement;
 use freya_edit::*;
 use freya_testing::prelude::*;
 
 fn editor_runner(select_all_on_double_click: bool) -> TestingRunner {
-    let mut runner = launch_test(move || {
+    let mut test = launch_test(move || {
         let mut editable = use_editable(
             || "Hello Rustaceans\nHello World".to_string(),
             move || {
@@ -47,44 +48,47 @@ fn editor_runner(select_all_on_double_click: bool) -> TestingRunner {
             })
             .span(Span::new(editor.to_string()))
     });
-    runner.set_fonts(HashMap::from_iter([(
+    test.set_fonts(HashMap::from_iter([(
         "NotoSans",
         include_bytes!("./NotoSans-Regular.ttf").as_slice(),
     )]));
-    runner.set_default_fonts(&["NotoSans".into()]);
-    runner
+    test.set_default_fonts(&["NotoSans".into()]);
+    test
 }
 
 fn highlights(runner: &TestingRunner) -> Vec<(usize, usize)> {
     runner
-        .find(|_, element| Some(Paragraph::try_downcast(element)?.highlights.clone()))
+        .query(&find::element_type::<ParagraphElement>())
+        .first()
+        .and_then(|node| node.downcast::<ParagraphElement>())
+        .map(|element| element.highlights.clone())
         .unwrap()
 }
 
 #[test]
 fn double_click_drag_selects_words_in_both_directions() {
     let mut runner = editor_runner(false);
-    runner.click_cursor((50.0, 3.0));
-    runner.press_cursor((50.0, 3.0));
+    runner.click_at((50.0, 3.0));
+    runner.press_at((50.0, 3.0));
     for location in [(50.0, 3.0), (51.0, 3.0), (80.0, 3.0)] {
-        runner.move_cursor(location);
+        runner.move_cursor_to(location);
         assert_eq!(highlights(&runner), vec![(6, 16)]);
     }
 
-    runner.move_cursor((10.0, 3.0));
+    runner.move_cursor_to((10.0, 3.0));
     assert_eq!(highlights(&runner), vec![(16, 0)]);
 
-    runner.move_cursor((50.0, 3.0));
+    runner.move_cursor_to((50.0, 3.0));
     assert_eq!(highlights(&runner), vec![(6, 16)]);
 
-    runner.move_cursor((50.0, 25.0));
+    runner.move_cursor_to((50.0, 25.0));
     assert_eq!(highlights(&runner), vec![(6, 28)]);
 
-    runner.release_cursor((50.0, 25.0));
-    runner.move_cursor((80.0, 3.0));
+    runner.release_at((50.0, 25.0));
+    runner.move_cursor_to((80.0, 3.0));
     assert_eq!(highlights(&runner), vec![(6, 28)]);
 
-    runner.press_cursor((50.0, 3.0));
+    runner.press_at((50.0, 3.0));
     assert!(highlights(&runner).is_empty());
 }
 
@@ -95,18 +99,18 @@ fn triple_click_drag_selects_lines_in_both_directions() {
         ((50.0, 25.0), (50.0, 3.0), (17, 28), (28, 0)),
     ] {
         let mut runner = editor_runner(false);
-        runner.click_cursor(location);
-        runner.click_cursor(location);
-        runner.press_cursor(location);
+        runner.click_at(location);
+        runner.click_at(location);
+        runner.press_at(location);
         for pointer_location in [location, (location.0 + 1.0, location.1)] {
-            runner.move_cursor(pointer_location);
+            runner.move_cursor_to(pointer_location);
             assert_eq!(highlights(&runner), vec![anchor]);
         }
 
-        runner.move_cursor(destination);
+        runner.move_cursor_to(destination);
         assert_eq!(highlights(&runner), vec![extended]);
 
-        runner.move_cursor(location);
+        runner.move_cursor_to(location);
         assert_eq!(highlights(&runner), vec![anchor]);
     }
 }
@@ -116,11 +120,11 @@ fn select_all_drag_keeps_all_text_selected() {
     for (press_count, select_all) in [(4, false), (2, true)] {
         let mut runner = editor_runner(select_all);
         for _ in 1..press_count {
-            runner.click_cursor((50.0, 3.0));
+            runner.click_at((50.0, 3.0));
         }
-        runner.press_cursor((50.0, 3.0));
+        runner.press_at((50.0, 3.0));
         for location in [(50.0, 3.0), (10.0, 3.0), (200.0, 25.0)] {
-            runner.move_cursor(location);
+            runner.move_cursor_to(location);
             assert_eq!(highlights(&runner), vec![(0, 28)]);
         }
     }

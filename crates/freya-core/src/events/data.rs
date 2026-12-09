@@ -4,8 +4,11 @@ use std::{
         Deref,
         Div,
     },
-    path::PathBuf,
     rc::Rc,
+    sync::{
+        Arc,
+        OnceLock,
+    },
 };
 
 pub use accesskit::{
@@ -18,9 +21,16 @@ use torin::prelude::{
     Size2D,
 };
 
-use crate::data::{
-    StyleState,
-    TextStyleState,
+use crate::{
+    data::{
+        StyleState,
+        TextStyleState,
+    },
+    node_id::NodeId,
+    platform_drag::{
+        DragDataHandle,
+        DropAction,
+    },
 };
 
 #[derive(Debug, Hash, PartialEq, Eq, PartialOrd, Ord, Clone, Copy)]
@@ -73,10 +83,12 @@ impl KeyboardEventData {
     }
 }
 
+#[derive(Clone)]
 pub struct Event<D> {
     pub(crate) data: D,
     pub(crate) propagate: Rc<RefCell<bool>>,
     pub(crate) default: Rc<RefCell<bool>>,
+    pub(crate) stack_stopped: Rc<RefCell<bool>>,
 }
 
 impl<D> Deref for Event<D> {
@@ -93,6 +105,7 @@ impl<D> Event<D> {
             data: data(self.data),
             propagate: self.propagate,
             default: self.default,
+            stack_stopped: self.stack_stopped,
         }
     }
 
@@ -101,11 +114,17 @@ impl<D> Event<D> {
             data: data(self.data)?,
             propagate: self.propagate,
             default: self.default,
+            stack_stopped: self.stack_stopped,
         })
     }
 
     pub fn data(&self) -> &D {
         &self.data
+    }
+
+    /// Skips later handlers on this element without stopping propagation or preventing defaults.
+    pub fn stop_stack(&self) {
+        *self.stack_stopped.borrow_mut() = true;
     }
 
     pub fn stop_propagation(&self) {
@@ -172,7 +191,7 @@ pub struct StyledEventData {
 }
 
 #[derive(Debug, Clone, PartialEq, Copy)]
-pub enum WheelSource {
+pub enum WheelDelta {
     /// Discrete line-based steps, usually from a mouse wheel.
     Line,
     /// Continuous pixel deltas, usually from a touchpad.
@@ -180,16 +199,31 @@ pub enum WheelSource {
     Custom,
 }
 
-impl WheelSource {
+impl WheelDelta {
     /// Whether the event came from a physical device rather than being synthesized from code.
     pub fn is_device(&self) -> bool {
         matches!(self, Self::Line | Self::Pixel)
     }
 }
 
+/// What physical device is driving a wheel event.
+#[derive(Debug, Clone, PartialEq, Copy)]
+pub enum WheelSource {
+    /// The platform does not report which device is scrolling.
+    Unknown,
+    /// A physical wheel, usually on a mouse (including tilting it sideways).
+    Wheel,
+    /// Fingers moving on a touchpad.
+    Finger,
+    /// The system is continuing a finger scroll after the fingers were lifted,
+    /// with decaying speed.
+    Momentum,
+}
+
 /// Data of a Wheel event.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WheelEventData {
+    pub delta: WheelDelta,
     pub source: WheelSource,
     pub phase: TouchPhase,
     pub delta_x: f64,
@@ -202,6 +236,7 @@ impl WheelEventData {
     pub fn new(
         delta_x: f64,
         delta_y: f64,
+        delta: WheelDelta,
         source: WheelSource,
         phase: TouchPhase,
         global_location: CursorPoint,
@@ -210,6 +245,7 @@ impl WheelEventData {
         Self {
             delta_x,
             delta_y,
+            delta,
             source,
             phase,
             global_location,
@@ -314,15 +350,40 @@ impl ImePreeditEventData {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub struct FileEventData {
-    pub cursor: CursorPoint,
-    pub file_paths: Vec<PathBuf>,
+/// The first accepting handler wins while a drag event bubbles.
+#[derive(Clone, Default, Debug)]
+pub struct DragDecision {
+    accepted: Arc<OnceLock<(NodeId, DropAction)>>,
 }
 
-impl FileEventData {
-    pub(crate) fn new(cursor: CursorPoint, file_paths: Vec<PathBuf>) -> Self {
-        Self { cursor, file_paths }
+impl PartialEq for DragDecision {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.accepted, &other.accepted)
+    }
+}
+
+impl DragDecision {
+    pub fn accepted(&self) -> Option<(NodeId, DropAction)> {
+        self.accepted.get().copied()
+    }
+}
+
+/// Drag data and its position in logical pixels.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DragEventData {
+    pub data: DragDataHandle,
+    pub global_location: CursorPoint,
+    pub element_location: CursorPoint,
+    pub(crate) target: NodeId,
+    pub(crate) decision: Option<DragDecision>,
+}
+
+impl DragEventData {
+    /// Accepts this drag over the current element.
+    pub fn accept(&self, action: DropAction) {
+        if let Some(decision) = &self.decision {
+            let _ = decision.accepted.set((self.target, action));
+        }
     }
 }
 
@@ -338,5 +399,5 @@ pub enum EventType {
     Touch(TouchEventData),
     Pointer(PointerEventData),
     ImePreedit(ImePreeditEventData),
-    File(FileEventData),
+    Drag(DragEventData),
 }

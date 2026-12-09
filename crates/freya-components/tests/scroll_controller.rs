@@ -1,32 +1,19 @@
+use std::time::Duration;
+
 use freya::prelude::*;
 use freya_core::prelude::Label;
-use freya_testing::{
-    TestingNode,
-    prelude::*,
-};
+use freya_testing::prelude::*;
 
 fn reported_position(test: &TestingRunner) -> String {
-    test.find(|node, element| {
-        Label::try_downcast(element)
-            .filter(|label| label.text.starts_with("position"))
-            .map(move |_| node)
-    })
-    .map(|node| {
-        Label::try_downcast(&*node.element())
-            .unwrap()
-            .text
-            .to_string()
-    })
-    .unwrap()
-}
-
-fn scrollview(test: &mut TestingRunner) -> TestingNode {
-    test.find(|node, element| {
-        Rect::try_downcast(element)
-            .filter(|rect| rect.accessibility.builder.role() == AccessibilityRole::ScrollView)
-            .map(move |_| node)
-    })
-    .unwrap()
+    test.query(&find::text_matching(|text| text.starts_with("position")))
+        .first()
+        .map(|node| {
+            Label::try_downcast(&*node.element())
+                .unwrap()
+                .text
+                .to_string()
+        })
+        .unwrap()
 }
 
 fn end_config() -> ScrollConfig {
@@ -37,10 +24,53 @@ fn end_config() -> ScrollConfig {
 }
 
 fn position_label(scroll_controller: ScrollController) -> impl IntoElement {
-    let (_, scrolled_y): (i32, i32) = scroll_controller.into();
+    let (_, scrolled_y): (f64, f64) = scroll_controller.into();
     label()
         .height(Size::px(0.))
         .text(format!("position {scrolled_y}"))
+}
+
+#[test]
+fn smooth_scroll_settles_at_large_offsets() {
+    for offset in [
+        2_500_000_000.,
+        25_000_000_000_000_000.,
+        2_500_000_000_000_000_000.,
+    ] {
+        let start = ScrollPoint::new(0., offset);
+        let target = ScrollPoint::new(0., offset + 1024.);
+        let (mut test, mut controller) = TestingRunner::new(
+            rect,
+            (500., 500.).into(),
+            |runner| runner.provide_root_context(|| ScrollController::new(start.x, start.y)),
+            1.,
+        );
+        test.sync_and_update();
+
+        test.run_in(|| {
+            controller.animate_from(start);
+            assert!(controller.scroll_to_y(target.y));
+            assert_eq!(controller.animated_position(target), start);
+        });
+
+        // The fallback distinguishes completion from positions that round to the target.
+        let fallback = ScrollPoint::zero();
+        let mut previous_position = start.y;
+        let mut settled = false;
+        for _ in 0..120 {
+            test.poll_n(Duration::from_millis(8), 1);
+            let position = test.run_in(|| controller.animated_position(fallback));
+            if position == fallback {
+                settled = true;
+                break;
+            }
+            assert!((previous_position..=target.y).contains(&position.y));
+            previous_position = position.y;
+        }
+
+        assert!(settled, "scroll did not settle from {offset}");
+        assert_eq!(test.run_in(|| controller.animated_position(target)), target);
+    }
 }
 
 #[test]
@@ -78,25 +108,25 @@ fn follower_views_preserve_controller_bounds() {
                     })
             },
             (500., 500.).into(),
-            |runner| runner.provide_root_context(|| ScrollController::new(0, 0)),
+            |runner| runner.provide_root_context(|| ScrollController::new(0., 0.)),
             1.,
         );
         test.sync_and_update();
         let bounds = *controller.bounds.peek();
         assert_eq!(bounds, Some(((2000., 2000.).into(), (400., 500.).into())));
 
-        controller.scroll_to_x(-200);
-        controller.scroll_to_y(-300);
+        controller.scroll_to_x(200.);
+        controller.scroll_to_y(300.);
         test.sync_and_update();
-        assert_eq!(controller.position(), (-200., -300.).into());
+        assert_eq!(controller.position(), (200., 300.).into());
         assert_eq!(*controller.bounds.peek(), bounds);
 
-        test.scroll((450., 100.), (0., -100.));
-        assert_eq!(controller.position(), (-200., -400.).into());
+        test.scroll_at((450., 100.), (0., -100.));
+        assert_eq!(controller.position(), (200., 400.).into());
         assert_eq!(*controller.bounds.peek(), bounds);
 
-        test.scroll((450., 100.), (-100., 0.));
-        assert_eq!(controller.position(), (-300., -400.).into());
+        test.scroll_at((450., 100.), (-100., 0.));
+        assert_eq!(controller.position(), (300., 400.).into());
         assert_eq!(*controller.bounds.peek(), bounds);
     }
 }
@@ -126,14 +156,14 @@ pub fn virtual_scroll_view_starts_at_the_end() {
     test.sync_and_update();
     test.sync_and_update();
 
-    let scrollview = scrollview(&mut test);
+    let scrollview = test.query(&find::role(AccessibilityRole::ScrollView)).get();
     let content = scrollview.children()[0].children()[0].children();
 
     assert_eq!(
         Label::try_downcast(&*content[0].element()).unwrap().text,
         "20 Hello, World!"
     );
-    assert_eq!(reported_position(&test), "position -1000");
+    assert_eq!(reported_position(&test), "position 1000");
 }
 
 #[test]
@@ -141,7 +171,7 @@ pub fn controlled_scroll_view_clamps_programmatic_scrolls() {
     fn app() -> impl IntoElement {
         let mut scroll_controller = use_scroll_controller(ScrollConfig::default);
         let scroll_to_end = move |_| {
-            scroll_controller.scroll_to_y(-10_000);
+            scroll_controller.scroll_to_y(10_000.);
         };
 
         rect()
@@ -159,10 +189,10 @@ pub fn controlled_scroll_view_clamps_programmatic_scrolls() {
 
     let mut test = launch_test(app);
     test.sync_and_update();
-    test.click_cursor((10., 10.));
+    test.click_at((10., 10.));
     test.sync_and_update();
 
-    assert_ne!(reported_position(&test), "position -10000");
+    assert_ne!(reported_position(&test), "position 10000");
 }
 
 #[test]
@@ -184,5 +214,5 @@ pub fn scroll_view_starts_at_the_end() {
     test.sync_and_update();
     test.sync_and_update();
 
-    assert_eq!(reported_position(&test), "position -1000");
+    assert_eq!(reported_position(&test), "position 1000");
 }

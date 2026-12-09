@@ -205,7 +205,7 @@ impl Component for ShaderView {
             spawn(async move {
                 loop {
                     ticker.tick().await;
-                    platform.send(UserEvent::RequestRedraw);
+                    platform.request_redraw();
                 }
             });
         });
@@ -331,7 +331,7 @@ impl From<Shader> for Element {
         Element::Element {
             key: DiffKey::None,
             element: Rc::new(value),
-            elements: vec![],
+            elements: vec![].into(),
         }
     }
 }

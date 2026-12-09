@@ -1,9 +1,14 @@
+use alloc::vec::Vec;
 use core::mem;
 
 use itertools::Itertools;
 
 use crate::{
-    collections::FxHashMap,
+    collections::{
+        Entry,
+        FxHashMap,
+        FxHashSet,
+    },
     custom_measurer::LayoutMeasurer,
     geometry::Area,
     measure::{
@@ -28,11 +33,14 @@ pub struct LayoutMetadata {
     pub root_area: Area,
 }
 
-/// Contains the best Root node candidate from where to start measuringg
+/// Non-overlapping roots from which to start incremental measurement.
 #[derive(PartialEq, Debug, Clone)]
 pub enum RootNodeCandidate<Key: NodeKey> {
     /// A valid Node ID
     Valid(Key),
+
+    /// Independent branch roots.
+    Multiple(Vec<Key>),
 
     /// None
     None,
@@ -44,48 +52,51 @@ impl<Key: NodeKey> RootNodeCandidate<Key> {
         mem::replace(self, Self::None)
     }
 
-    /// Propose a new root candidate
+    /// Retain disjoint roots and collapse roots covered by an ancestor.
     pub fn propose_new_candidate(
         &mut self,
         proposed_candidate: &Key,
         tree_adapter: &impl TreeAdapter<Key>,
         dirty: &mut FxHashMap<Key, DirtyReason>,
     ) {
-        if let RootNodeCandidate::Valid(current_candidate) = self {
-            if current_candidate != proposed_candidate {
-                let mut continue_walking = true;
-                let closest_parent = tree_adapter.closest_common_parent(
-                    proposed_candidate,
-                    current_candidate,
-                    |id| {
-                        if !continue_walking {
-                            return;
-                        }
-                        let reason = dirty.get(&id);
-                        match reason {
-                            Some(DirtyReason::InnerLayout) => {
-                                // Replace [DirtyReason::InnerLayout] with [DirtyReason::None]
-                                // for all the nodes between the proposed candidate and the current candidate
-                                dirty.insert(id, DirtyReason::None);
-                            }
-                            Some(DirtyReason::None | DirtyReason::Reorder)
-                                if id != *proposed_candidate =>
-                            {
-                                // No need to continue checking if we encountered an ascendant
-                                // that is dirty but not with [DirtyReason::InnerLayout]
-                                continue_walking = false;
-                            }
-                            _ => {}
-                        }
-                    },
-                );
+        let mut candidates = self.take_candidates();
+        candidates.insert(*proposed_candidate);
+        *self = Self::resolve(&candidates, tree_adapter, dirty);
+    }
 
-                if let Some(closest_parent) = closest_parent {
-                    *self = RootNodeCandidate::Valid(closest_parent);
+    fn take_candidates(&mut self) -> FxHashSet<Key> {
+        match self.take() {
+            Self::None => FxHashSet::default(),
+            Self::Valid(candidate) => [candidate].into_iter().collect(),
+            Self::Multiple(candidates) => candidates.into_iter().collect(),
+        }
+    }
+
+    fn resolve(
+        candidates: &FxHashSet<Key>,
+        tree_adapter: &impl TreeAdapter<Key>,
+        dirty: &mut FxHashMap<Key, DirtyReason>,
+    ) -> Self {
+        let mut roots = Vec::new();
+        'candidate: for &candidate in candidates {
+            let mut current = candidate;
+            while let Some(parent) = tree_adapter.parent_of(&current) {
+                // An offset-only ancestor must remeasure if a descendant also changed.
+                if let Some(reason @ DirtyReason::InnerLayout) = dirty.get_mut(&parent) {
+                    *reason = DirtyReason::None;
                 }
+                if candidates.contains(&parent) {
+                    continue 'candidate;
+                }
+                current = parent;
             }
-        } else {
-            *self = RootNodeCandidate::Valid(*proposed_candidate);
+            roots.push(candidate);
+        }
+
+        match roots.as_slice() {
+            [] => Self::None,
+            [root] => Self::Valid(*root),
+            _ => Self::Multiple(roots),
         }
     }
 }
@@ -106,7 +117,7 @@ pub struct Torin<Key: NodeKey> {
     /// Invalid registered nodes since previous layout measurement
     pub dirty: FxHashMap<Key, DirtyReason>,
 
-    /// Best Root node candidate from where to start measuringg
+    /// Non-overlapping incremental measurement roots.
     pub root_node_candidate: RootNodeCandidate<Key>,
 }
 
@@ -151,10 +162,19 @@ impl<Key: NodeKey> Torin<Key> {
     pub fn raw_remove(&mut self, node_id: Key) {
         self.results.remove(&node_id);
         self.dirty.remove(&node_id);
-        if let RootNodeCandidate::Valid(id) = self.root_node_candidate
-            && id == node_id
-        {
-            self.root_node_candidate = RootNodeCandidate::None;
+        match &mut self.root_node_candidate {
+            RootNodeCandidate::Valid(id) if *id == node_id => {
+                self.root_node_candidate = RootNodeCandidate::None;
+            }
+            RootNodeCandidate::Multiple(roots) => {
+                roots.retain(|id| *id != node_id);
+                if roots.len() == 1 {
+                    self.root_node_candidate = RootNodeCandidate::Valid(roots[0]);
+                } else if roots.is_empty() {
+                    self.root_node_candidate = RootNodeCandidate::None;
+                }
+            }
+            _ => {}
         }
     }
 
@@ -198,7 +218,7 @@ impl<Key: NodeKey> Torin<Key> {
         self.dirty.entry(node_id).or_insert(reason);
     }
 
-    // Mark as dirty the given Node and all the nodes that depend on it
+    /// Mark a node and its layout dependants as dirty and resolve their measurement roots.
     pub fn check_dirty_dependants(
         &mut self,
         node_id: Key,
@@ -206,81 +226,79 @@ impl<Key: NodeKey> Torin<Key> {
         tree_adapter: &impl TreeAdapter<Key>,
         ignore: bool,
     ) {
+        let mut candidates = self.root_node_candidate.take_candidates();
+        self.collect_dirty_dependants(node_id, reason, tree_adapter, ignore, &mut candidates);
+        self.root_node_candidate =
+            RootNodeCandidate::resolve(&candidates, tree_adapter, &mut self.dirty);
+    }
+
+    /// Propagate layout invalidation and collect candidate roots without resolving them.
+    fn collect_dirty_dependants(
+        &mut self,
+        node_id: Key,
+        reason: DirtyReason,
+        tree_adapter: &impl TreeAdapter<Key>,
+        ignore: bool,
+        candidates: &mut FxHashSet<Key>,
+    ) {
         if self.dirty.contains_key(&node_id) && ignore {
             return;
         }
 
-        // Mark this node as dirty
         self.invalidate_with_reason(node_id, reason);
+        candidates.insert(node_id);
 
-        self.root_node_candidate
-            .propose_new_candidate(&node_id, tree_adapter, &mut self.dirty);
+        let Some(parent_id) = tree_adapter.parent_of(&node_id) else {
+            return;
+        };
+        if reason == DirtyReason::InnerLayout {
+            candidates.insert(parent_id);
+            return;
+        }
 
-        // Mark this Node's parent if it is affected
-        let parent_id = tree_adapter.parent_of(&node_id);
-
-        if let Some(parent_id) = parent_id {
-            if reason == DirtyReason::InnerLayout {
-                self.root_node_candidate.propose_new_candidate(
-                    &parent_id,
+        tree_adapter.read_node(&parent_id, |parent, parent_children| {
+            if parent.does_depend_on_inner() {
+                self.collect_dirty_dependants(
+                    parent_id,
+                    DirtyReason::None,
                     tree_adapter,
-                    &mut self.dirty,
+                    true,
+                    candidates,
                 );
-                return;
-            }
-
-            tree_adapter.read_node(&parent_id, |parent, parent_children| {
-                if parent.does_depend_on_inner() {
-                    // Mark parent if it depends on it's inner children
-                    self.check_dirty_dependants(parent_id, DirtyReason::None, tree_adapter, true);
-                } else {
-                    let multiple_children = parent_children.len() > 1;
-
-                    let mut found_node = match reason {
-                        DirtyReason::None | DirtyReason::InnerLayout => false,
-                        // Invalidate all siblings if the node was reordered
-                        DirtyReason::Reorder => true,
-                    };
-                    for child_id in parent_children {
-                        if found_node {
-                            self.safe_invalidate(*child_id);
-                        }
-                        if *child_id == node_id {
-                            found_node = true;
-                        }
+            } else {
+                let mut found_node = reason == DirtyReason::Reorder;
+                for child_id in parent_children {
+                    if found_node {
+                        self.safe_invalidate(*child_id);
                     }
-
-                    // Try using the node's parent as root candidate if it has multiple children
-                    if multiple_children || parent.do_inner_depend_on_parent() {
-                        self.root_node_candidate.propose_new_candidate(
-                            &parent_id,
-                            tree_adapter,
-                            &mut self.dirty,
-                        );
+                    if *child_id == node_id {
+                        found_node = true;
                     }
                 }
-            });
-        }
+
+                // Refresh the parent's accumulated content sizes and sibling positions.
+                candidates.insert(parent_id);
+            }
+        });
     }
 
-    /// Get the Root Node candidate
+    /// Get the non-overlapping measurement roots.
     pub fn get_root_candidate(&self) -> RootNodeCandidate<Key> {
         self.root_node_candidate.clone()
     }
 
-    /// Find the best root Node from where to start measuringg
+    /// Resolve independent measurement roots through layout dependencies.
     pub fn find_best_root(&mut self, tree_adapter: &impl TreeAdapter<Key>) {
         if self.results.is_empty() {
             return;
         }
-        for (id, reason) in self
-            .dirty
-            .clone()
-            .into_iter()
-            .sorted_by_key(|e| tree_adapter.height(&e.0))
-        {
-            self.check_dirty_dependants(id, reason, tree_adapter, false);
+        let mut candidates = self.root_node_candidate.take_candidates();
+        let dirty = self.dirty.iter().map(|(&id, &reason)| (id, reason));
+        for (id, reason) in dirty.sorted_by_key(|(id, _)| tree_adapter.height(id)) {
+            self.collect_dirty_dependants(id, reason, tree_adapter, false, &mut candidates);
         }
+        self.root_node_candidate =
+            RootNodeCandidate::resolve(&candidates, tree_adapter, &mut self.dirty);
     }
 
     /// Measure dirty Nodes
@@ -300,12 +318,30 @@ impl<Key: NodeKey> Torin<Key> {
             return;
         }
 
-        // Try the Root candidate otherwise use the provided Root
-        let root_id = if let RootNodeCandidate::Valid(id) = self.root_node_candidate.take() {
-            id
-        } else {
-            suggested_root_id
-        };
+        match self.root_node_candidate.take() {
+            RootNodeCandidate::Valid(id) => {
+                self.measure_root(id, root_area, measurer, tree_adapter);
+            }
+            RootNodeCandidate::Multiple(roots) => {
+                for root_id in roots {
+                    self.measure_root(root_id, root_area, measurer, tree_adapter);
+                }
+            }
+            RootNodeCandidate::None => {
+                self.measure_root(suggested_root_id, root_area, measurer, tree_adapter);
+            }
+        }
+
+        self.dirty.clear();
+    }
+
+    fn measure_root(
+        &mut self,
+        root_id: Key,
+        root_area: Area,
+        measurer: &mut Option<impl LayoutMeasurer<Key>>,
+        tree_adapter: &impl TreeAdapter<Key>,
+    ) {
         let root_parent_id = tree_adapter.parent_of(&root_id);
         let layout_node = root_parent_id
             .and_then(|root_parent_id| self.get(&root_parent_id).cloned())
@@ -321,8 +357,7 @@ impl<Key: NodeKey> Torin<Key> {
             });
 
         #[cfg(debug_assertions)]
-        {
-            let root_height = tree_adapter.height(&root_id).unwrap();
+        if let Some(root_height) = tree_adapter.height(&root_id) {
             tracing::info!(
                 "Processing {} dirty nodes and {} cached nodes from a height of {}",
                 self.dirty.len(),
@@ -362,13 +397,10 @@ impl<Key: NodeKey> Torin<Key> {
                     // Adjust the size of the area if needed
                     root_layout_node.area.adjust_size(root);
 
-                    measure_context.layout.cache_node(root_id, root_layout_node);
+                    measure_context.cache_node(root_id, root_layout_node);
                 }
             })
             .expect("Root node does not exist");
-
-        self.dirty.clear();
-        self.root_node_candidate = RootNodeCandidate::None;
     }
 
     /// Get a reference to [LayoutNode] of a Node
@@ -384,5 +416,24 @@ impl<Key: NodeKey> Torin<Key> {
     /// Cache a Node's [LayoutNode]
     pub fn cache_node(&mut self, node_id: Key, layout_node: LayoutNode) {
         self.results.insert(node_id, layout_node);
+    }
+
+    /// Read the previous value, if any, before caching the new layout node.
+    pub(crate) fn cache_node_with_reader(
+        &mut self,
+        node_id: Key,
+        layout_node: LayoutNode,
+        reader: impl FnOnce(Option<&LayoutNode>, &LayoutNode),
+    ) {
+        match self.results.entry(node_id) {
+            Entry::Occupied(mut entry) => {
+                reader(Some(entry.get()), &layout_node);
+                entry.insert(layout_node);
+            }
+            Entry::Vacant(entry) => {
+                reader(None, &layout_node);
+                entry.insert(layout_node);
+            }
+        }
     }
 }

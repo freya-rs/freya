@@ -5,6 +5,41 @@ use freya_engine::prelude::{
 };
 use freya_testing::prelude::*;
 
+#[cfg(target_os = "linux")]
+#[test]
+fn color_font_palette_renders_selection_and_span_override() {
+    use std::collections::HashMap;
+
+    let mut test = launch_test(|| {
+        rect()
+            .font_family("Freya Palette Test")
+            .font_size(48.)
+            .child(label().text("A"))
+            .child(label().font_palette(1).text("A"))
+            .child(paragraph().font_palette(1).span(
+                Span::new("A").font_palette(FontPalette::new(1).with_override(0, Color::BLUE)),
+            ))
+    });
+    test.set_fonts(HashMap::from([(
+        "Freya Palette Test",
+        include_bytes!("fixtures/Palette.ttf").as_slice(),
+    )]));
+    test.sync_and_update();
+
+    let image = SkImage::from_encoded(test.render())
+        .and_then(|image| image.make_raster_image(None, None))
+        .unwrap();
+    let pixels = image.peek_pixels().unwrap();
+    for expected in [SkColor::RED, SkColor::GREEN, SkColor::BLUE] {
+        assert!(
+            (0..pixels.height()).any(|row| {
+                (0..pixels.width()).any(|column| pixels.get_color((column, row)) == expected)
+            }),
+            "missing glyph color {expected:?}"
+        );
+    }
+}
+
 #[test]
 pub fn basic_render() {
     fn app() -> impl IntoElement {

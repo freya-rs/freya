@@ -11,7 +11,7 @@
 //! ```
 //!
 //! Start with section 1 in `src/main.rs`, then apply each section's changes.
-//! The [finished example](https://github.com/marc2332/freya/blob/main/examples/learn_building_app.rs)
+//! The [finished example](https://github.com/freya-rs/freya/blob/main/examples/learn_building_app.rs)
 //! includes tests.
 //!
 //! If you cloned the Freya repository, run it like this:
@@ -456,7 +456,7 @@
 //! }
 //! ```
 //!
-//! The [finished example](https://github.com/marc2332/freya/blob/main/examples/learn_building_app.rs)
+//! The [finished example](https://github.com/freya-rs/freya/blob/main/examples/learn_building_app.rs)
 //! combines these pieces.
 //!
 //! ## 7. Test the app
@@ -473,48 +473,23 @@
 //! ```rust,no_run
 //! #[cfg(test)]
 //! mod tests {
-//!     use freya::prelude::*;
 //!     use freya_testing::prelude::*;
 //!
 //!     use crate::app;
 //!
-//!     fn click_label(runner: &mut TestingRunner, text: &str) {
-//!         let point = runner
-//!             .find(|node, element| {
-//!                 Label::try_downcast(element)
-//!                     .filter(|label| label.text == text)
-//!                     .map(|_| node.layout().area.center().to_f64())
-//!             })
-//!             .unwrap_or_else(|| panic!("Missing label: {text}"));
-//!         runner.click_cursor(point);
-//!     }
-//!
 //!     #[test]
 //!     fn add_and_complete_task() {
 //!         // Run the app without a window. (1)
-//!         let mut runner = launch_test(app);
-//!         runner.sync_and_update();
+//!         let mut test = launch_test(app);
+//!         test.sync_and_update();
 //!         // Focus the input.
-//!         runner.click_cursor((30., 80.));
-//!         runner.write_text("Learn Freya");
-//!         click_label(&mut runner, "Add task");
-//!         assert!(
-//!             runner
-//!                 .find(|_, element| {
-//!                     Label::try_downcast(element).filter(|label| label.text == "Learn Freya")
-//!                 })
-//!                 .is_some()
-//!         );
+//!         test.click_at((30., 80.));
+//!         test.write_text("Learn Freya");
+//!         test.click(&find::text("Add task"));
+//!         assert_eq!(test.query(&find::text("Learn Freya")).count(), 1);
 //!
-//!         click_label(&mut runner, "Complete");
-//!         assert!(
-//!             runner
-//!                 .find(|_, element| {
-//!                     Label::try_downcast(element)
-//!                         .filter(|label| label.text == "0 tasks remaining")
-//!                 })
-//!                 .is_some()
-//!         );
+//!         test.click(&find::text("Complete"));
+//!         assert_eq!(test.query(&find::text("0 tasks remaining")).count(), 1);
 //!     }
 //! }
 //! ```
@@ -531,4 +506,4 @@
 //!
 //! - Read [State Management](crate::_docs::state_management) for props, context, Radio, and reusable state interfaces.
 //! - Read [Testing](freya_testing) for headless testing APIs.
-//! - Browse [Examples](https://github.com/marc2332/freya/tree/main/examples) for focused API demonstrations and larger apps.
+//! - Browse [Examples](https://github.com/freya-rs/freya/tree/main/examples) for focused API demonstrations and larger apps.

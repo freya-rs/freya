@@ -31,6 +31,7 @@
       libx11
       libxkbcommon
       libxcursor
+      libxfixes
       libxi
       libxrandr
       llvmPackages.bintools
@@ -55,14 +56,14 @@
     rust = rust-overlay.lib.mkRustBin {} pkgs;
     stableRust = rust.stable."1.100.1".default.override {
       extensions = ["rust-src" "rust-analyzer"];
-      targets = ["wasm32-unknown-emscripten"];
-    };
-    androidRust = stableRust.override {
       targets = [
         "wasm32-unknown-emscripten"
         "aarch64-linux-android"
         "x86_64-linux-android"
       ];
+    };
+    windowsRust = rust.stable."1.99.0".minimal.override {
+      targets = ["x86_64-pc-windows-msvc"];
     };
     androidPkgs = import nixpkgs {
       inherit system;
@@ -116,6 +117,7 @@
             alejandra
             cargo-binstall
             cargo-deny
+            cargo-hack
             cargo-nextest
             clang
             cmake
@@ -156,7 +158,15 @@
     formatter.${system} = pkgs.alejandra;
     devShells.${system} = {
       default = mkDevShell stableRust [];
-      android = (mkDevShell androidRust [androidSdk pkgs.cargo-ndk pkgs.jdk17]).overrideAttrs (_: {
+      windows = pkgs.mkShell {
+        packages = with pkgs; [windowsRust cargo-xwin clang lld cmake ninja];
+        LIBCLANG_PATH = "${pkgs.libclang.lib}/lib";
+        shellHook = ''
+          unset CARGO_TARGET_DIR NIX_LDFLAGS NIX_LDFLAGS_FOR_BUILD
+          export PATH="${windowsRust}/bin:$PATH"
+        '';
+      };
+      android = (mkDevShell stableRust [androidSdk pkgs.cargo-ndk pkgs.jdk17]).overrideAttrs (_: {
         ANDROID_HOME = androidSdkPath;
         ANDROID_SDK_ROOT = androidSdkPath;
         ANDROID_NDK_HOME = androidNdkPath;

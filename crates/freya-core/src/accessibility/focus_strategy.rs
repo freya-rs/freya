@@ -11,6 +11,7 @@ pub enum AccessibilityFocusStrategy {
     Forward(AccessibilityFocusMovement),
     Backward(AccessibilityFocusMovement),
     Node(accesskit::NodeId),
+    FirstInGroup(accesskit::NodeId),
 }
 
 impl AccessibilityFocusStrategy {

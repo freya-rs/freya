@@ -40,6 +40,7 @@ use crate::{
         color::Color,
         corner_radius::CornerRadius,
         fill::Fill,
+        font_argument::FontArgument,
         font_feature::FontFeature,
         font_size::FontSize,
         font_slant::FontSlant,
@@ -91,6 +92,7 @@ pub struct EffectData {
     pub scale: Option<Scale>,
     pub transform_origin: TransformOrigin,
     pub opacity: Option<f32>,
+    pub mask: Option<Fill>,
     pub blur: Option<f32>,
     pub scrollable: bool,
     pub interactive: Interactive,
@@ -138,6 +140,7 @@ pub struct TextStyleState {
     pub font_width: FontWidth,
     pub letter_spacing: LetterSpacing,
     pub font_features: Vec<FontFeature>,
+    pub font_arguments: Vec<FontArgument>,
 }
 
 impl Default for TextStyleState {
@@ -156,6 +159,7 @@ impl Default for TextStyleState {
             font_width: FontWidth::default(),
             letter_spacing: LetterSpacing::default(),
             font_features: Vec::new(),
+            font_arguments: Vec::new(),
         }
     }
 }
@@ -180,6 +184,11 @@ impl TextStyleState {
         font_families.extend_from_slice(&parent.font_families);
         let mut font_features = parent.font_features.clone();
         font_features.extend_from_slice(&data.font_features);
+        let mut font_arguments = parent.font_arguments.clone();
+        for argument in &data.font_arguments {
+            font_arguments.retain(|inherited| !argument.overrides(inherited));
+            font_arguments.push(argument.clone());
+        }
 
         // Text overflow is not inheritable.
         let text_overflow = data.text_overflow.clone().unwrap_or_default();
@@ -198,6 +207,7 @@ impl TextStyleState {
             letter_spacing,
             font_families,
             font_features,
+            font_arguments,
         }
     }
 
@@ -239,6 +249,7 @@ pub struct TextStyleData {
     pub font_width: Option<FontWidth>,
     pub letter_spacing: Option<LetterSpacing>,
     pub font_features: Vec<FontFeature>,
+    pub font_arguments: Vec<FontArgument>,
 }
 
 #[derive(Debug, Default)]
@@ -332,6 +343,8 @@ pub struct EffectState {
 
     pub opacities: Rc<[f32]>,
 
+    pub masks: Rc<[NodeId]>,
+
     pub blur: Option<f32>,
 
     pub scrollables: Rc<[NodeId]>,
@@ -400,6 +413,12 @@ impl EffectState {
                 if self.opacities.as_ref() != opacities {
                     self.opacities = Rc::from(opacities);
                 }
+            }
+
+            if effect_data.mask.is_some() {
+                let mut masks = parent_effect_state.masks.to_vec();
+                masks.push(node_id);
+                self.masks = Rc::from(masks);
             }
 
             if effect_data.scrollable {

@@ -14,8 +14,11 @@ use freya_core::{
 use image::ImageReader;
 use winit::{
     event_loop::ActiveEventLoop,
-    window::{
+    icon::{
         Icon,
+        RgbaIcon,
+    },
+    window::{
         Window,
         WindowAttributes,
         WindowId,
@@ -27,12 +30,12 @@ use crate::{
         FreyaPlugin,
         PluginsManager,
     },
-    renderer::LaunchProxy,
+    renderer::LaunchHandle,
 };
 
 pub type WindowBuilderHook =
-    Box<dyn FnOnce(WindowAttributes, &ActiveEventLoop) -> WindowAttributes>;
-pub type WindowHandleHook = Box<dyn FnOnce(&mut Window)>;
+    Box<dyn FnOnce(WindowAttributes, &dyn ActiveEventLoop) -> WindowAttributes>;
+pub type WindowHandleHook = Box<dyn FnOnce(&mut dyn Window)>;
 
 /// Preferred GPU type, with fallback to other available hardware.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -97,7 +100,7 @@ pub struct WindowConfig {
     /// Enable Window decorations.
     pub(crate) decorations: bool,
     /// Title for the Window.
-    pub(crate) title: &'static str,
+    pub(crate) title: Cow<'static, str>,
     /// Make the Window transparent or not.
     pub(crate) transparent: bool,
     /// Background color of the Window.
@@ -158,7 +161,7 @@ impl WindowConfig {
             min_size: None,
             max_size: None,
             decorations: true,
-            title: "Freya",
+            title: Cow::Borrowed("Freya"),
             transparent: false,
             background: Color::WHITE,
             resizable: true,
@@ -205,8 +208,8 @@ impl WindowConfig {
     }
 
     /// Specify the Window title.
-    pub fn with_title(mut self, title: &'static str) -> Self {
-        self.title = title;
+    pub fn with_title(mut self, title: impl Into<Cow<'static, str>>) -> Self {
+        self.title = title.into();
         self
     }
 
@@ -235,19 +238,36 @@ impl WindowConfig {
         self
     }
 
-    /// Specify the Window icon. Use [`LaunchConfig::window_icon`] to load the icon from bytes.
+    /// Set the window icon. Use [`Self::with_icon_bytes`] to load it from image bytes.
+    pub fn with_icon(mut self, icon: Icon) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    /// Set the window icon from encoded image bytes.
+    ///
+    /// # Panics
+    /// Panics if the image cannot be decoded or cannot be used as an icon.
     ///
     /// # Example
     /// ```no_run
     /// # use freya::prelude::*;
-    /// const ICON: &[u8] = include_bytes!("../../../examples/freya_icon.png");
-    ///
-    /// WindowConfig::new(app).with_icon(LaunchConfig::window_icon(ICON));
+    /// # fn configure(icon_bytes: &[u8]) {
+    /// WindowConfig::new(app).with_icon_bytes(icon_bytes);
+    /// # }
     /// # fn app() -> impl IntoElement { "" }
     /// ```
-    pub fn with_icon(mut self, icon: Icon) -> Self {
-        self.icon = Some(icon);
-        self
+    pub fn with_icon_bytes(self, bytes: &[u8]) -> Self {
+        let image = ImageReader::new(Cursor::new(bytes))
+            .with_guessed_format()
+            .expect("Failed to detect window icon format")
+            .decode()
+            .expect("Failed to decode window icon")
+            .into_rgba8();
+        let (width, height) = image.dimensions();
+        let icon =
+            RgbaIcon::new(image.into_raw(), width, height).expect("Failed to create window icon");
+        self.with_icon(icon.into())
     }
 
     /// Set the application ID for the Window, should match the `.desktop` file of your program.
@@ -265,7 +285,7 @@ impl WindowConfig {
     /// Register a Window Attributes hook.
     pub fn with_window_attributes(
         mut self,
-        window_attributes_hook: impl FnOnce(WindowAttributes, &ActiveEventLoop) -> WindowAttributes
+        window_attributes_hook: impl FnOnce(WindowAttributes, &dyn ActiveEventLoop) -> WindowAttributes
         + 'static,
     ) -> Self {
         self.window_attributes_hook = Some(Box::new(window_attributes_hook));
@@ -275,7 +295,7 @@ impl WindowConfig {
     /// Register a Window handle hook.
     pub fn with_window_handle(
         mut self,
-        window_handle_hook: impl FnOnce(&mut Window) + 'static,
+        window_handle_hook: impl FnOnce(&mut dyn Window) + 'static,
     ) -> Self {
         self.window_handle_hook = Some(Box::new(window_handle_hook));
         self
@@ -336,7 +356,7 @@ pub type TrayHandler =
     Box<dyn FnMut(crate::tray_icon::TrayEvent, crate::renderer::RendererContext)>;
 
 pub type TaskHandler =
-    Box<dyn FnOnce(crate::renderer::LaunchProxy) -> Pin<Box<dyn Future<Output = ()>>> + 'static>;
+    Box<dyn FnOnce(crate::renderer::LaunchHandle) -> Pin<Box<dyn Future<Output = ()>>> + 'static>;
 
 pub type GlobalContextInserter = Box<dyn FnOnce(&GlobalContexts)>;
 
@@ -354,7 +374,7 @@ pub struct LaunchConfig {
     pub(crate) tasks: Vec<TaskHandler>,
     pub(crate) globals: Vec<GlobalContextInserter>,
     pub(crate) exit_on_close: bool,
-    pub(crate) event_loop: Option<winit::event_loop::EventLoop<crate::renderer::NativeEvent>>,
+    pub(crate) event_loop: Option<winit::event_loop::EventLoop>,
     pub(crate) gpu_resource_cache_limit: usize,
 }
 
@@ -379,20 +399,6 @@ impl Default for LaunchConfig {
 impl LaunchConfig {
     pub fn new() -> LaunchConfig {
         LaunchConfig::default()
-    }
-
-    /// Load a window icon from image bytes. Pass the result to [`WindowConfig::with_icon`].
-    pub fn window_icon(icon: &[u8]) -> Icon {
-        let reader = ImageReader::new(Cursor::new(icon))
-            .with_guessed_format()
-            .expect("Cursor io never fails");
-        let image = reader
-            .decode()
-            .expect("Failed to open icon path")
-            .into_rgba8();
-        let (width, height) = image.dimensions();
-        let rgba = image.into_raw();
-        Icon::from_rgba(rgba, width, height).expect("Failed to open icon")
     }
 
     #[cfg(feature = "tray")]
@@ -507,7 +513,7 @@ impl LaunchConfig {
     /// ```
     pub fn with_task<F, Fut>(mut self, task: F) -> Self
     where
-        F: FnOnce(LaunchProxy) -> Fut + 'static,
+        F: FnOnce(LaunchHandle) -> Fut + 'static,
         Fut: Future<Output = ()> + 'static,
     {
         self.tasks
@@ -517,10 +523,7 @@ impl LaunchConfig {
 
     /// Provide a custom winit [EventLoop](winit::event_loop::EventLoop) to use instead of the default one.
     /// This allows configuring platform-specific options on the event loop builder before passing it.
-    pub fn with_event_loop(
-        mut self,
-        event_loop: winit::event_loop::EventLoop<crate::renderer::NativeEvent>,
-    ) -> Self {
+    pub fn with_event_loop(mut self, event_loop: winit::event_loop::EventLoop) -> Self {
         self.event_loop = Some(event_loop);
         self
     }

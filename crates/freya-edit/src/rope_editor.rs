@@ -6,6 +6,7 @@ use std::{
 
 use ropey::{
     Rope,
+    RopeSlice,
     iter::Lines,
 };
 
@@ -109,6 +110,14 @@ impl RopeEditor {
     /// Whether there is active IME preedit text in the rope.
     pub fn has_preedit(&self) -> bool {
         self.preedit.is_some()
+    }
+
+    /// Returns the active IME preedit text, if any.
+    pub fn preedit_text(&self) -> Option<RopeSlice<'_>> {
+        let preedit = self.preedit.as_ref()?;
+        let start = self.rope.utf16_cu_to_char(preedit.start);
+        let end = self.rope.utf16_cu_to_char(preedit.start + preedit.len);
+        Some(self.rope.slice(start..end))
     }
 
     /// Returns the rope content with preedit text excluded.
@@ -278,9 +287,7 @@ impl TextEditor for RopeEditor {
     fn set(&mut self, text: &str) {
         self.rope.remove(0..);
         self.rope.insert(0, text);
-        if self.cursor_pos() > text.len() {
-            self.move_cursor_to(text.len());
-        }
+        self.selection.clamp(&self.rope);
     }
 
     fn clear_selection(&mut self) {
@@ -391,7 +398,6 @@ mod test {
             None,
             true,
             true,
-            false,
             false,
         );
     }

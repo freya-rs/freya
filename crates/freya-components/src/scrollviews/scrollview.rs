@@ -1,12 +1,11 @@
-use std::time::Duration;
+use std::{
+    rc::Rc,
+    time::Duration,
+};
 
 use freya_core::prelude::*;
 use freya_sdk::timeout::use_timeout;
 use torin::{
-    geometry::{
-        CursorPoint,
-        Point2D,
-    },
     node::Node,
     prelude::{
         Direction,
@@ -21,6 +20,7 @@ use crate::scrollviews::{
     ScrollBarThumbEvents,
     ScrollConfig,
     ScrollController,
+    ScrollPoint,
     shared::{
         Axis,
         get_container_sizes,
@@ -30,7 +30,9 @@ use crate::scrollviews::{
         get_scrollbar_pos_and_size,
         handle_key_event,
         is_scrollbar_visible,
+        wheel_movement,
     },
+    touch_drag::use_touch_drag,
     use_scroll_controller,
 };
 
@@ -39,7 +41,7 @@ use crate::scrollviews::{
 /// It renders all of its children and scrolls over them, which makes it a good fit for small or
 /// medium amounts of content. For large data sets prefer
 /// [`VirtualScrollView`](crate::scrollviews::VirtualScrollView), which only renders the visible
-/// items. It scrolls vertically by default, use [`direction`](ScrollView::direction) for a
+/// items. It scrolls vertically by default, use [`horizontal`](DirectionExt::horizontal) for a
 /// horizontal layout. To drive the scroll position from code, build it with
 /// [`new_controlled`](ScrollView::new_controlled) and a [`ScrollController`].
 ///
@@ -56,7 +58,7 @@ use crate::scrollviews::{
 /// See the [interactive components demo](https://freyaui.dev/demo).
 #[derive(Clone, PartialEq)]
 pub struct ScrollView {
-    children: Vec<Element>,
+    children: Rc<Vec<Element>>,
     layout: LayoutData,
     show_scrollbar: bool,
     auto_hide_scrollbars: bool,
@@ -72,7 +74,7 @@ pub struct ScrollView {
 
 impl ChildrenExt for ScrollView {
     fn children_mut(&mut self) -> &mut Vec<Element> {
-        &mut self.children
+        Rc::make_mut(&mut self.children)
     }
 }
 
@@ -85,7 +87,7 @@ impl KeyExt for ScrollView {
 impl Default for ScrollView {
     fn default() -> Self {
         Self {
-            children: Vec::default(),
+            children: Rc::default(),
             layout: Node {
                 width: Size::fill(),
                 height: Size::fill(),
@@ -150,12 +152,6 @@ impl ScrollView {
         self
     }
 
-    /// Sets the layout direction the children flow and scroll in.
-    pub fn direction(mut self, direction: Direction) -> Self {
-        self.layout.direction = direction;
-        self
-    }
-
     /// Sets the gap between children along the scroll direction.
     pub fn spacing(mut self, spacing: f32) -> Self {
         self.layout.spacing = Length::new(spacing);
@@ -211,6 +207,14 @@ impl LayoutExt for ScrollView {
     }
 }
 
+impl DirectionExt for ScrollView {
+    /// Sets the layout direction the children flow and scroll in.
+    fn direction(mut self, direction: Direction) -> Self {
+        self.layout.direction = direction;
+        self
+    }
+}
+
 impl ContainerSizeExt for ScrollView {}
 impl ContainerPositionExt for ScrollView {}
 
@@ -224,60 +228,51 @@ impl Component for ScrollView {
         let mut scroll_controller = self
             .scroll_controller
             .unwrap_or_else(|| use_scroll_controller(ScrollConfig::default));
-        let mut dragging_content = use_state::<Option<CursorPoint>>(|| None);
-        let mut drag_origin = use_state::<Option<CursorPoint>>(|| None);
+        let mut touch_drag = use_touch_drag(a11y_id);
         let (scrolled_x, scrolled_y) = scroll_controller.into();
         let layout = &self.layout.layout;
         let direction = layout.direction;
         let drag_scrolling = self.drag_scrolling;
         let follows_scroll_controller = self.follows_scroll_controller;
 
-        let corrected_scrolled_x = get_corrected_scroll_position(
-            size.read().inner_sizes.width,
-            size.read().area.width(),
-            scrolled_x as f32,
-        );
-
-        let corrected_scrolled_y = get_corrected_scroll_position(
-            size.read().inner_sizes.height,
-            size.read().area.height(),
-            scrolled_y as f32,
-        );
+        let content_size = size.read().inner_sizes.to_f64();
+        let viewport_size = size.read().area.size.to_f64();
+        let corrected_scrolled_x =
+            get_corrected_scroll_position(content_size.width, viewport_size.width, scrolled_x);
+        let corrected_scrolled_y =
+            get_corrected_scroll_position(content_size.height, viewport_size.height, scrolled_y);
 
         let smooth_position = scroll_controller
-            .animated_position(Point2D::new(corrected_scrolled_x, corrected_scrolled_y));
-        let rendered_position = Point2D::new(
+            .animated_position(ScrollPoint::new(corrected_scrolled_x, corrected_scrolled_y));
+        let rendered_position = ScrollPoint::new(
             get_corrected_scroll_position(
-                size.read().inner_sizes.width,
-                size.read().area.width(),
+                content_size.width,
+                viewport_size.width,
                 smooth_position.x,
             ),
             get_corrected_scroll_position(
-                size.read().inner_sizes.height,
-                size.read().area.height(),
+                content_size.height,
+                viewport_size.height,
                 smooth_position.y,
             ),
         );
 
-        let horizontal_scrollbar_is_visible = is_scrollbar_visible(
-            self.show_scrollbar,
-            size.read().inner_sizes.width,
-            size.read().area.width(),
-        );
+        let horizontal_scrollbar_is_visible =
+            is_scrollbar_visible(self.show_scrollbar, content_size.width, viewport_size.width);
         let vertical_scrollbar_is_visible = is_scrollbar_visible(
             self.show_scrollbar,
-            size.read().inner_sizes.height,
-            size.read().area.height(),
+            content_size.height,
+            viewport_size.height,
         );
 
         let (scrollbar_x, scrollbar_width) = get_scrollbar_pos_and_size(
-            size.read().inner_sizes.width,
-            size.read().area.width(),
+            content_size.width,
+            viewport_size.width,
             rendered_position.x,
         );
         let (scrollbar_y, scrollbar_height) = get_scrollbar_pos_and_size(
-            size.read().inner_sizes.height,
-            size.read().area.height(),
+            content_size.height,
+            viewport_size.height,
             rendered_position.y,
         );
 
@@ -290,47 +285,35 @@ impl Component for ScrollView {
         let on_capture_global_pointer_up = move |e: Event<PointerEventData>| {
             if clicking_scrollbar.read().is_some() {
                 e.prevent_default();
-                clicking_scrollbar.set(None);
+                clicking_scrollbar.set_if_modified(None);
             }
 
-            if drag_scrolling && (dragging_content().is_some() || drag_origin().is_some()) {
-                if dragging_content().is_some() {
-                    e.prevent_default();
-                    let content = size.read().inner_sizes;
-                    let viewport = size.read().area.size;
-                    scroll_controller.release_drag(rendered_position, content, viewport);
-                }
-                dragging_content.set(None);
-                drag_origin.set(None);
+            if let PointerEventData::Touch(touch) = e.data()
+                && touch_drag.release(touch.finger_id)
+                && drag_scrolling
+            {
+                e.prevent_default();
+                let content = size.read().inner_sizes.to_f64();
+                let viewport = size.read().area.size.to_f64();
+                scroll_controller.release_drag(rendered_position, content, viewport);
             }
         };
 
         let on_wheel = move |e: Event<WheelEventData>| {
-            // Only invert direction on deviced-sourced wheel events
-            let invert_direction = e.source.is_device()
-                && (*pressing_shift.read() || invert_scroll_wheel)
-                && (!*pressing_shift.read() || !invert_scroll_wheel);
-
-            let (x_movement, y_movement) = if invert_direction {
-                (e.delta_y as f32, e.delta_x as f32)
-            } else {
-                (e.delta_x as f32, e.delta_y as f32)
-            };
+            let (x_movement, y_movement) =
+                wheel_movement(e.data(), *pressing_shift.read(), invert_scroll_wheel);
 
             // TODO(marc2332): Enable and test touchpad smooth scrolling in mac and windows
             let scroll_gesture =
-                TargetPlatform::get() == TargetPlatform::Linux && e.source == WheelSource::Pixel;
+                TargetPlatform::get() == TargetPlatform::Linux && e.delta == WheelDelta::Pixel;
             if scroll_gesture
                 && scroll_controller.scroll_gesture_phase(e.phase, (x_movement, y_movement).into())
             {
                 return;
             }
 
-            let animate = e.source == WheelSource::Line || scroll_gesture;
-            if animate {
-                let position = scroll_controller.animated_position(scroll_controller.position());
-                scroll_controller.animate_from(position);
-            } else {
+            let animate = e.delta == WheelDelta::Line || scroll_gesture;
+            if !animate {
                 scroll_controller.stop();
             }
             let position = if animate || follows_scroll_controller {
@@ -338,13 +321,14 @@ impl Component for ScrollView {
             } else {
                 rendered_position
             };
+            let local_bounds = (
+                size.read().inner_sizes.to_f64(),
+                size.read().area.size.to_f64(),
+            );
             let (content, viewport) = if follows_scroll_controller {
-                scroll_controller
-                    .bounds
-                    .read()
-                    .unwrap_or((size.read().inner_sizes, size.read().area.size))
+                scroll_controller.bounds.read().unwrap_or(local_bounds)
             } else {
-                (size.read().inner_sizes, size.read().area.size)
+                local_bounds
             };
 
             // Vertical scroll
@@ -354,11 +338,6 @@ impl Component for ScrollView {
                 viewport.height,
                 position.y,
             );
-            if y_movement != 0. {
-                scroll_controller.scroll_to_y(scroll_position_y).then(|| {
-                    e.stop_propagation();
-                });
-            }
 
             // Horizontal scroll
             let scroll_position_x = get_scroll_position_from_wheel(
@@ -367,10 +346,17 @@ impl Component for ScrollView {
                 viewport.width,
                 position.x,
             );
-            if x_movement != 0. {
-                scroll_controller.scroll_to_x(scroll_position_x).then(|| {
-                    e.stop_propagation();
-                });
+            if animate
+                && ((x_movement != 0. && scroll_position_x != position.x)
+                    || (y_movement != 0. && scroll_position_y != position.y))
+            {
+                let position = scroll_controller.animated_position(scroll_controller.position());
+                scroll_controller.animate_from(position);
+            }
+            let changed_y = y_movement != 0. && scroll_controller.scroll_to_y(scroll_position_y);
+            let changed_x = x_movement != 0. && scroll_controller.scroll_to_x(scroll_position_x);
+            if changed_x || changed_y {
+                e.stop_propagation();
             }
             timeout.reset();
         };
@@ -380,44 +366,18 @@ impl Component for ScrollView {
         };
 
         let on_capture_global_pointer_move = move |e: Event<PointerEventData>| {
-            if drag_scrolling {
-                if let Some(prev) = dragging_content() {
-                    let coords = e.global_location();
-                    let delta = prev - coords;
+            if drag_scrolling
+                && let PointerEventData::Touch(touch) = e.data()
+                && let Some(delta) = touch_drag.movement(touch.finger_id, touch.global_location)
+            {
+                scroll_controller.drag(delta);
+                scroll_controller.scroll_to_y(rendered_position.y + delta.y);
+                scroll_controller.scroll_to_x(rendered_position.x + delta.x);
 
-                    scroll_controller.drag(delta.to_f32());
-                    scroll_controller.scroll_to_y((rendered_position.y - delta.y as f32) as i32);
-                    scroll_controller.scroll_to_x((rendered_position.x - delta.x as f32) as i32);
-
-                    dragging_content.set(Some(coords));
-                    e.prevent_default();
-                    timeout.reset();
-                    a11y_id.request_focus();
-                    return;
-                } else if let Some(origin) = drag_origin() {
-                    let coords = e.global_location();
-                    let distance = (origin - coords).abs();
-
-                    // Small threshold so taps can reach children (e.g. hover on buttons)
-                    // without being immediately consumed by drag scrolling.
-                    const DRAG_THRESHOLD: f64 = 2.0;
-
-                    if distance.x > DRAG_THRESHOLD || distance.y > DRAG_THRESHOLD {
-                        let delta = origin - coords;
-
-                        scroll_controller.drag(delta.to_f32());
-                        scroll_controller
-                            .scroll_to_y((rendered_position.y - delta.y as f32) as i32);
-                        scroll_controller
-                            .scroll_to_x((rendered_position.x - delta.x as f32) as i32);
-
-                        dragging_content.set(Some(coords));
-                        e.prevent_default();
-                        timeout.reset();
-                        a11y_id.request_focus();
-                    }
-                    return;
-                }
+                e.prevent_default();
+                timeout.reset();
+                a11y_id.request_focus();
+                return;
             }
 
             let clicking_scrollbar = clicking_scrollbar.peek();
@@ -431,9 +391,9 @@ impl Component for ScrollView {
                 let cursor_y = coordinates.y - y - size.read().area.min_y() as f64;
 
                 let scroll_position = get_scroll_position_from_cursor(
-                    cursor_y as f32,
-                    size.read().inner_sizes.height,
-                    size.read().area.height(),
+                    cursor_y,
+                    size.read().inner_sizes.height.into(),
+                    size.read().area.height().into(),
                 );
 
                 scroll_controller.scroll_to_y(scroll_position);
@@ -442,9 +402,9 @@ impl Component for ScrollView {
                 let cursor_x = coordinates.x - x - size.read().area.min_x() as f64;
 
                 let scroll_position = get_scroll_position_from_cursor(
-                    cursor_x as f32,
-                    size.read().inner_sizes.width,
-                    size.read().area.width(),
+                    cursor_x,
+                    size.read().inner_sizes.width.into(),
+                    size.read().area.width().into(),
                 );
 
                 scroll_controller.scroll_to_x(scroll_position);
@@ -458,32 +418,21 @@ impl Component for ScrollView {
         };
 
         let on_key_down = move |e: Event<KeyboardEventData>| {
-            if !scroll_with_arrows
-                && (e.key == Key::Named(NamedKey::ArrowUp)
-                    || e.key == Key::Named(NamedKey::ArrowRight)
-                    || e.key == Key::Named(NamedKey::ArrowDown)
-                    || e.key == Key::Named(NamedKey::ArrowLeft))
-            {
-                return;
-            }
-            let x = corrected_scrolled_x;
-            let y = corrected_scrolled_y;
-            let inner_height = size.read().inner_sizes.height;
-            let inner_width = size.read().inner_sizes.width;
-            let viewport_height = size.read().area.height();
-            let viewport_width = size.read().area.width();
-            if let Some((x, y)) = handle_key_event(
-                &e.key,
-                (x, y),
-                inner_height,
-                inner_width,
-                viewport_height,
-                viewport_width,
+            let position = ScrollPoint::new(corrected_scrolled_x, corrected_scrolled_y);
+            if let Some(target) = handle_key_event(
+                e.data(),
+                a11y_id,
+                position,
+                content_size,
+                viewport_size,
                 direction,
+                scroll_with_arrows,
             ) {
-                scroll_controller.animate_from(rendered_position);
-                scroll_controller.scroll_to_x(x as i32);
-                scroll_controller.scroll_to_y(y as i32);
+                if target != position {
+                    scroll_controller.animate_from(rendered_position);
+                }
+                scroll_controller.scroll_to_x(target.x);
+                scroll_controller.scroll_to_y(target.y);
                 e.stop_propagation();
                 timeout.reset();
             }
@@ -492,23 +441,33 @@ impl Component for ScrollView {
         let on_global_key_down = move |e: Event<KeyboardEventData>| {
             let data = e;
             if data.key == Key::Named(NamedKey::Shift) {
-                pressing_shift.set(true);
+                pressing_shift.set_if_modified(true);
             }
         };
 
         let on_global_key_up = move |e: Event<KeyboardEventData>| {
             let data = e;
             if data.key == Key::Named(NamedKey::Shift) {
-                pressing_shift.set(false);
+                pressing_shift.set_if_modified(false);
             }
         };
 
         let on_pointer_down = move |e: Event<PointerEventData>| {
-            if drag_scrolling && matches!(e.data(), PointerEventData::Touch(_)) {
+            if drag_scrolling
+                && let PointerEventData::Touch(touch) = e.data()
+                && touch_drag.press(
+                    touch.finger_id,
+                    touch.global_location,
+                    rendered_position,
+                    size.read().inner_sizes.to_f64(),
+                    size.read().area.size.to_f64(),
+                )
+            {
                 scroll_controller.begin_drag();
-                drag_origin.set(Some(e.global_location()));
             }
         };
+
+        let on_touch_cancel = move |e: Event<TouchEventData>| touch_drag.cancel(e.finger_id);
 
         rect()
             .width(layout.width.clone())
@@ -518,8 +477,8 @@ impl Component for ScrollView {
             .a11y_id(a11y_id)
             .a11y_role(AccessibilityRole::ScrollView)
             .a11y_builder(move |node| {
-                node.set_scroll_x(rendered_position.x as f64);
-                node.set_scroll_y(rendered_position.y as f64)
+                node.set_scroll_x(rendered_position.x);
+                node.set_scroll_y(rendered_position.y)
             })
             .scrollable(true)
             .map(self.on_sized.clone(), |el, on_sized| el.on_sized(on_sized))
@@ -531,6 +490,7 @@ impl Component for ScrollView {
             .on_global_key_up(on_global_key_up)
             .on_global_key_down(on_global_key_down)
             .on_pointer_down(on_pointer_down)
+            .on_touch_cancel(on_touch_cancel)
             .child(
                 rect()
                     .width(container_width)
@@ -543,24 +503,25 @@ impl Component for ScrollView {
                             .height(content_height)
                             .max_width(layout.maximum_width.clone())
                             .max_height(layout.maximum_height.clone())
-                            .offset_x(rendered_position.x)
-                            .offset_y(rendered_position.y)
+                            .offset_x(-rendered_position.x as f32)
+                            .offset_y(-rendered_position.y as f32)
                             .spacing(layout.spacing.get())
                             .overflow(Overflow::Clip)
                             .on_sized(move |e: Event<SizedEventData>| {
-                                size.set_if_modified(e.clone());
+                                size.set_if_modified(e.data().clone());
                                 if !follows_scroll_controller {
-                                    scroll_controller.apply_layout(e.inner_sizes, e.area.size);
+                                    scroll_controller
+                                        .apply_layout(e.inner_sizes.to_f64(), e.area.size.to_f64());
                                 }
                             })
-                            .children(self.children.clone()),
+                            .retained_children(self.children.clone()),
                     )
                     .maybe_child(vertical_scrollbar_is_visible.then_some({
                         rect().child(self.scrollbar.call(ScrollBarContext {
                             axis: Axis::Y,
                             scroll_position: rendered_position,
-                            viewport_size: size.read().area.size,
-                            content_size: size.read().inner_sizes,
+                            viewport_size,
+                            content_size,
                             scroll_controller,
                             timeout,
                             auto_hide_scrollbars: self.auto_hide_scrollbars,
@@ -576,8 +537,8 @@ impl Component for ScrollView {
                 rect().child(self.scrollbar.call(ScrollBarContext {
                     axis: Axis::X,
                     scroll_position: rendered_position,
-                    viewport_size: size.read().area.size,
-                    content_size: size.read().inner_sizes,
+                    viewport_size,
+                    content_size,
                     scroll_controller,
                     timeout,
                     auto_hide_scrollbars: self.auto_hide_scrollbars,

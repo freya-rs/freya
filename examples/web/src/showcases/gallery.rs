@@ -8,7 +8,7 @@ use crate::showcases::DemoGrid;
 
 const RUST_LOGO: &[u8] = include_bytes!("../rust_logo.png");
 const PREVIEW_URL: &str =
-    "https://raw.githubusercontent.com/marc2332/freya/main/website/public/preview.png";
+    "https://raw.githubusercontent.com/freya-rs/freya/main/website/public/preview.png";
 
 demos! {
     ButtonDemo => "Button" {
@@ -173,6 +173,15 @@ demos! {
                     .on_press(move |_| selected.set(index))
                     .child(*name)
             }))
+    }
+
+    ComboBoxDemo => "ComboBox" {
+        let language = use_state(String::new);
+        let languages = ["Rust", "Ruby", "Python", "TypeScript"].map(String::from).to_vec();
+
+        ComboBox::new(language, languages)
+            .placeholder("Choose or type a language")
+            .width(Size::px(220.))
     }
 
     MenuDemo => "Menu" {
@@ -440,8 +449,6 @@ demos! {
     }
 
     SvgViewerDemo => "SvgViewer" {
-        let color = use_theme().read().colors.text_primary;
-
         rect()
             .horizontal()
             .spacing(14.)
@@ -454,7 +461,7 @@ demos! {
                 ]
                 .map(|icon| {
                     SvgViewer::new(icon())
-                        .stroke(color)
+                        .theme_stroke()
                         .width(Size::px(28.))
                         .height(Size::px(28.))
                 }),
@@ -478,7 +485,7 @@ demos! {
     }
 
     LinkDemo => "Link" {
-        Link::new("https://github.com/marc2332/freya").child("github.com/marc2332/freya")
+        Link::new("https://github.com/freya-rs/freya").child("github.com/freya-rs/freya")
     }
 
     SelectableTextDemo => "SelectableText" {

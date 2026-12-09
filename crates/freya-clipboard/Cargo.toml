@@ -5,7 +5,8 @@ edition = "2024"
 description = "Clipboard integration for Freya."
 license = "MIT"
 authors = ["Marc Espín <mespinsanz@gmail.com>"]
-repository = "https://github.com/marc2332/freya"
+homepage = "https://github.com/freya-rs/freya"
+repository = "https://github.com/freya-rs/freya"
 keywords = ["freya"]
 categories = ["gui"]
 
@@ -13,8 +14,8 @@ categories = ["gui"]
 workspace = true
 
 [dependencies]
-copypasta = "0.10"
 freya-core = { workspace = true }
+futures-util = { workspace = true }
 
 [target.'cfg(target_os = "android")'.dependencies]
 jni = "0.22"

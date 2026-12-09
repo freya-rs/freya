@@ -37,7 +37,7 @@ use crate::{
         TextStyleState,
     },
     diff_key::DiffKey,
-    event_handler::EventHandler,
+    event_handler::EventHandlerEntry,
     events::{
         data::{
             AccessibilityActionEventData,
@@ -57,11 +57,14 @@ use crate::{
     node_id::NodeId,
     prelude::{
         Color,
-        FileEventData,
+        DragEventData,
         ImePreeditEventData,
         MaybeExt,
     },
-    style::fill::Fill,
+    style::{
+        fill::Fill,
+        font_size::TextScale,
+    },
     text_cache::TextCache,
     tree::DiffModifies,
 };
@@ -80,7 +83,7 @@ use crate::{
 /// callers set its properties. Freya stores elements as `Rc<dyn ElementExt>`, so they must be
 /// `'static` through the [`Any`].
 ///
-/// See [`feature_element.rs`](https://github.com/marc2332/freya/blob/main/examples/feature_element.rs)
+/// See [`feature_element.rs`](https://github.com/freya-rs/freya/blob/main/examples/feature_element.rs)
 /// for a full example.
 pub trait ElementExt: Any {
     /// Converts this value into an [`Element`] if it implements `Into<Element>`.
@@ -178,6 +181,11 @@ pub trait ElementExt: Any {
     /// Applies clipping for this element before it and its children are rendered.
     fn clip(&self, _context: ClipContext) {}
 
+    /// Whether this element paints content, excluding backdrop effects and descendants.
+    fn paints_content(&self) -> bool {
+        true
+    }
+
     /// Renders this element using the supplied canvas and layout context.
     fn render(&self, _context: RenderContext) {}
 
@@ -210,6 +218,7 @@ pub struct LayoutContext<'a> {
     pub text_style_state: &'a TextStyleState,
     pub fallback_fonts: &'a [Cow<'static, str>],
     pub scale_factor: f64,
+    pub(crate) text_scale: TextScale<'a>,
     pub text_cache: &'a mut TextCache,
 }
 
@@ -236,6 +245,7 @@ pub struct PostMeasureContext<'a> {
     pub text_style_state: &'a TextStyleState,
     pub fallback_fonts: &'a [Cow<'static, str>],
     pub scale_factor: f64,
+    pub(crate) text_scale: TextScale<'a>,
 }
 
 pub struct ClipContext<'a> {
@@ -256,6 +266,37 @@ pub trait ComponentProps: Any {
     fn changed(&self, other: &dyn ComponentProps) -> bool;
 }
 
+#[derive(Clone, Debug)]
+pub enum ElementChildren {
+    Owned(Vec<Element>),
+    Retained(Rc<Vec<Element>>),
+}
+
+impl Default for ElementChildren {
+    fn default() -> Self {
+        Self::Owned(Vec::new())
+    }
+}
+
+impl From<Vec<Element>> for ElementChildren {
+    fn from(children: Vec<Element>) -> Self {
+        Self::Owned(children)
+    }
+}
+
+impl PartialEq for ElementChildren {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Owned(children), Self::Owned(previous)) => children == previous,
+            (Self::Retained(children), Self::Retained(previous)) => {
+                Rc::ptr_eq(children, previous) || children == previous
+            }
+            (Self::Owned(owned), Self::Retained(retained))
+            | (Self::Retained(retained), Self::Owned(owned)) => owned == retained.as_ref(),
+        }
+    }
+}
+
 #[derive(Clone)]
 pub enum Element {
     Component {
@@ -266,7 +307,7 @@ pub enum Element {
     Element {
         key: DiffKey,
         element: Rc<dyn ElementExt>,
-        elements: Vec<Element>,
+        elements: ElementChildren,
     },
 }
 
@@ -384,6 +425,14 @@ pub trait Component: ComponentKey + PartialEq + 'static {
     }
 }
 
+/// Exposes the typed element returned by a component for use by extensions.
+pub trait ComponentContent: Component {
+    type Content: IntoElement;
+
+    /// Render the component's entire element.
+    fn render_content(&self) -> Self::Content;
+}
+
 pub trait ComponentOwned: ComponentKey + PartialEq + 'static {
     fn render(self) -> impl IntoElement;
 
@@ -482,15 +531,15 @@ pub type EventHandlers = FxHashMap<EventName, EventHandlerType>;
 
 #[derive(Clone, PartialEq)]
 pub enum EventHandlerType {
-    AccessibilityAction(EventHandler<Event<AccessibilityActionEventData>>),
-    Mouse(EventHandler<Event<MouseEventData>>),
-    Keyboard(EventHandler<Event<KeyboardEventData>>),
-    Sized(EventHandler<Event<SizedEventData>>),
-    Visible(EventHandler<Event<VisibleEventData>>),
-    Styled(EventHandler<Event<StyledEventData>>),
-    Wheel(EventHandler<Event<WheelEventData>>),
-    Touch(EventHandler<Event<TouchEventData>>),
-    Pointer(EventHandler<Event<PointerEventData>>),
-    ImePreedit(EventHandler<Event<ImePreeditEventData>>),
-    File(EventHandler<Event<FileEventData>>),
+    AccessibilityAction(EventHandlerEntry<Event<AccessibilityActionEventData>>),
+    Mouse(EventHandlerEntry<Event<MouseEventData>>),
+    Keyboard(EventHandlerEntry<Event<KeyboardEventData>>),
+    Sized(EventHandlerEntry<Event<SizedEventData>>),
+    Visible(EventHandlerEntry<Event<VisibleEventData>>),
+    Styled(EventHandlerEntry<Event<StyledEventData>>),
+    Wheel(EventHandlerEntry<Event<WheelEventData>>),
+    Touch(EventHandlerEntry<Event<TouchEventData>>),
+    Pointer(EventHandlerEntry<Event<PointerEventData>>),
+    ImePreedit(EventHandlerEntry<Event<ImePreeditEventData>>),
+    Drag(EventHandlerEntry<Event<DragEventData>>),
 }

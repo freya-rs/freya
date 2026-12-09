@@ -1,4 +1,7 @@
-use std::path::PathBuf;
+use std::{
+    path::PathBuf,
+    time::Duration,
+};
 
 use freya::helpers::*;
 use freya_core::{
@@ -110,6 +113,45 @@ fn event_propagate() {
             (7, vec![8, 9])
         ]))
     );
+}
+
+#[test]
+fn preventing_capture_pointer_up_preserves_other_capture_handlers() {
+    fn app() -> Element {
+        let mut events = use_consume::<State<Vec<&'static str>>>();
+        rect()
+            .expanded()
+            .on_capture_global_pointer_up(move |event: Event<PointerEventData>| {
+                events.write().push("outer capture");
+                event.prevent_default();
+            })
+            .on_global_pointer_up(move |_| events.write().push("global release"))
+            .child(
+                rect()
+                    .expanded()
+                    .on_capture_global_pointer_up(move |event: Event<PointerEventData>| {
+                        events.write().push("inner capture");
+                        event.prevent_default();
+                    })
+                    .on_touch_end(move |_| events.write().push("touch end"))
+                    .on_press(move |_| events.write().push("press")),
+            )
+            .into()
+    }
+
+    let (mut test, events) = TestingRunner::new(
+        app,
+        (500., 500.).into(),
+        |runner| runner.provide_root_context(|| State::create(Vec::<&str>::new())),
+        1.,
+    );
+    test.sync_and_update();
+    test.press_touch_at((15., 15.));
+    test.release_touch_at((15., 15.));
+
+    let mut recorded = events.peek().clone();
+    recorded.sort_unstable();
+    assert_eq!(recorded, ["inner capture", "outer capture"]);
 }
 
 #[test]
@@ -245,6 +287,153 @@ fn pointer_events() {
 }
 
 #[test]
+fn stacked_event_handlers() {
+    fn app() -> Element {
+        let mut calls = use_consume::<State<Vec<&'static str>>>();
+        rect()
+            .expanded()
+            .on_pointer_press(move |_| calls.write().push("parent"))
+            .child(
+                rect()
+                    .expanded()
+                    .on_pointer_press(
+                        EventHandler::new(move |_| calls.write().push("replaced")).stacked(),
+                    )
+                    .on_pointer_press(move |event: Event<PointerEventData>| {
+                        event.stop_propagation();
+                        calls.write().push("first");
+                    })
+                    .on_pointer_press(
+                        EventHandler::new(move |_| calls.write().push("second")).stacked(),
+                    )
+                    .on_press(EventHandler::new(move |_| calls.write().push("press")).stacked()),
+            )
+            .into()
+    }
+
+    let (mut test, calls) = TestingRunner::new(
+        app,
+        (500., 500.).into(),
+        |runner| runner.provide_root_context(|| State::create(Vec::<&'static str>::new())),
+        1.,
+    );
+    test.sync_and_update();
+    test.click_at((15., 15.));
+    assert_eq!(&*calls.peek(), &["first", "second", "press"]);
+}
+
+#[test]
+fn stacked_handler_clone_does_not_change_original() {
+    fn app() -> Element {
+        let mut calls = use_consume::<State<Vec<&'static str>>>();
+        let handler = EventHandler::new(move |_| calls.write().push("original"));
+        rect()
+            .expanded()
+            .on_press(move |_| calls.write().push("replaced"))
+            .on_press(handler.clone().stacked())
+            .on_press(handler)
+            .on_all_press(EventHandler::new(move |_| calls.write().push("stacked")).stacked())
+            .into()
+    }
+
+    let (mut test, calls) = TestingRunner::new(
+        app,
+        (500., 500.).into(),
+        |runner| runner.provide_root_context(|| State::create(Vec::<&'static str>::new())),
+        1.,
+    );
+    test.sync_and_update();
+    test.click_at((15., 15.));
+    assert_eq!(&*calls.peek(), &["original", "stacked"]);
+}
+
+#[test]
+fn stacked_handlers_share_default_prevention() {
+    fn app() -> Element {
+        let mut calls = use_consume::<State<Vec<&'static str>>>();
+        rect()
+            .expanded()
+            .on_mouse_up(|event: Event<MouseEventData>| event.prevent_default())
+            .on_mouse_up(
+                EventHandler::new(move |event: Event<MouseEventData>| {
+                    assert!(!*event.get_prevent_default().borrow());
+                    calls.write().push("stacked");
+                })
+                .stacked(),
+            )
+            .into()
+    }
+
+    let (mut test, calls) = TestingRunner::new(
+        app,
+        (500., 500.).into(),
+        |runner| runner.provide_root_context(|| State::create(Vec::<&'static str>::new())),
+        1.,
+    );
+    test.sync_and_update();
+    test.click_at((15., 15.));
+    assert_eq!(&*calls.peek(), &["stacked"]);
+}
+
+#[test]
+fn stop_stack_skips_remaining_handlers_but_preserves_bubbling() {
+    fn app() -> Element {
+        let mut calls = use_consume::<State<Vec<&'static str>>>();
+        rect()
+            .expanded()
+            .on_pointer_press(move |event: Event<PointerEventData>| {
+                assert!(*event.get_prevent_default().borrow());
+                calls.write().push("parent");
+            })
+            .on_pointer_press(
+                EventHandler::new(move |_| calls.write().push("parent_stacked")).stacked(),
+            )
+            .child(
+                rect()
+                    .expanded()
+                    .on_pointer_press(move |_| calls.write().push("first"))
+                    .on_press(
+                        EventHandler::new(move |event: Event<PressEventData>| {
+                            calls.write().push("stop");
+                            event.stop_stack();
+                        })
+                        .stacked(),
+                    )
+                    .on_pointer_press(
+                        EventHandler::new(move |_| calls.write().push("skipped")).stacked(),
+                    )
+                    .on_all_press(
+                        EventHandler::new(move |_| calls.write().push("also_skipped")).stacked(),
+                    ),
+            )
+            .into()
+    }
+
+    let (mut test, calls) = TestingRunner::new(
+        app,
+        (500., 500.).into(),
+        |runner| runner.provide_root_context(|| State::create(Vec::<&'static str>::new())),
+        1.,
+    );
+    test.sync_and_update();
+    test.click_at((15., 15.));
+    test.click_at((15., 15.));
+    assert_eq!(
+        &*calls.peek(),
+        &[
+            "first",
+            "stop",
+            "parent",
+            "parent_stacked",
+            "first",
+            "stop",
+            "parent",
+            "parent_stacked"
+        ],
+    );
+}
+
+#[test]
 fn pointer_enter_leave_at_large_coordinates() {
     fn app() -> Element {
         let mut state = use_consume::<State<i32>>();
@@ -276,23 +465,23 @@ fn pointer_enter_leave_at_large_coordinates() {
     );
     test.sync_and_update();
 
-    test.move_cursor((10., 10.));
+    test.move_cursor_to((10., 10.));
     test.sync_and_update();
     assert_eq!(*state.peek(), 0);
 
-    test.move_cursor((50., 3050.));
+    test.move_cursor_to((50., 3050.));
     test.sync_and_update();
     assert_eq!(*state.peek(), 1);
 
-    test.move_cursor((60., 3060.));
+    test.move_cursor_to((60., 3060.));
     test.sync_and_update();
     assert_eq!(*state.peek(), 1);
 
-    test.move_cursor((10., 10.));
+    test.move_cursor_to((10., 10.));
     test.sync_and_update();
     assert_eq!(*state.peek(), 11);
 
-    test.move_cursor((5_000., 3150.));
+    test.move_cursor_to((5_000., 3150.));
     test.sync_and_update();
     assert_eq!(*state.peek(), 111);
 }
@@ -333,27 +522,27 @@ fn large_coordinate_hover_does_not_trigger_other_elements() {
     );
     test.sync_and_update();
 
-    test.move_cursor((200., 200.));
+    test.move_cursor_to((200., 200.));
     test.sync_and_update();
     assert_eq!(*counters.0.peek(), (0, 0));
 
-    test.move_cursor((50., 50.));
+    test.move_cursor_to((50., 50.));
     test.sync_and_update();
     assert_eq!(*counters.0.peek(), (1, 0));
 
-    test.move_cursor((200., 200.));
+    test.move_cursor_to((200., 200.));
     test.sync_and_update();
     assert_eq!(*counters.0.peek(), (11, 0));
 
-    test.move_cursor((50., 3050.));
+    test.move_cursor_to((50., 3050.));
     test.sync_and_update();
     assert_eq!(*counters.0.peek(), (11, 1));
 
-    test.move_cursor((60., 3060.));
+    test.move_cursor_to((60., 3060.));
     test.sync_and_update();
     assert_eq!(*counters.0.peek(), (11, 1));
 
-    test.move_cursor((200., 200.));
+    test.move_cursor_to((200., 200.));
     test.sync_and_update();
     assert_eq!(*counters.0.peek(), (11, 11));
 }
@@ -395,22 +584,28 @@ fn text_blocks_events_to_lower_layers() {
     test.sync_and_update();
 
     // Clicking over the text only reaches the button, not the rect behind it
-    test.click_cursor((5., 5.));
+    test.click_at((5., 5.));
     assert_eq!(*counters.0.peek(), (1, 0));
 
     // Clicking away from the button reaches the rect behind it
-    test.click_cursor((200., 200.));
+    test.click_at((200., 200.));
     assert_eq!(*counters.0.peek(), (1, 1));
 }
 
 #[test]
-fn file_drop_with_multiple_files() {
+fn platform_drop_with_multiple_files() {
     fn app() -> Element {
         let mut state = use_consume::<State<Vec<PathBuf>>>();
         rect()
             .expanded()
             .background((255, 255, 255))
-            .on_file_drop(move |e: Event<FileEventData>| *state.write() = e.file_paths.clone())
+            .on_drag_over(|event: Event<DragEventData>| event.accept(DropAction::Copy))
+            .on_drop(move |event: Event<DragEventData>| {
+                let data = event.data.clone();
+                spawn(async move {
+                    state.set_if_modified(data.read_files().await.unwrap());
+                });
+            })
             .into()
     }
 
@@ -422,12 +617,38 @@ fn file_drop_with_multiple_files() {
     );
     test.sync_and_update();
 
-    test.send_event(PlatformEvent::File {
-        name: FileEventName::FileDrop,
+    let data = DragDataHandle::new(vec![DataFormat::Files]);
+    let decision = DragDecision::default();
+    test.send_event(PlatformEvent::Drag {
+        name: DragEventName::Over,
         cursor: (15., 15.).into(),
-        file_paths: vec![PathBuf::from("first.txt"), PathBuf::from("second.txt")],
+        data: data.clone(),
+        decision: Some(decision.clone()),
+        target: None,
     });
     test.sync_and_update();
+    test.send_event(PlatformEvent::Drag {
+        name: DragEventName::Drop,
+        cursor: (15., 15.).into(),
+        data: data.clone(),
+        decision: None,
+        target: Some(decision.accepted().unwrap().0),
+    });
+    test.sync_and_update();
+    test.poll_n(Duration::ZERO, 2);
+    let requests = data.take_read_requests().unwrap();
+    assert_eq!(requests.len(), 1);
+    for request in requests {
+        assert_eq!(request.format, DataFormat::Files);
+        request
+            .response
+            .send(Ok(DataValue::Files(vec![
+                PathBuf::from("first.txt"),
+                PathBuf::from("second.txt"),
+            ])))
+            .unwrap();
+    }
+    test.poll_n(Duration::ZERO, 2);
 
     assert_eq!(
         *state.peek(),
@@ -459,7 +680,7 @@ fn check_pointer_leave_without_exit(with_move: bool, with_enter: bool) {
     test.sync_and_update();
 
     for index in 0..8 {
-        test.move_cursor((100. + index as f64 * 15., 100.));
+        test.move_cursor_to((100. + index as f64 * 15., 100.));
         test.sync_and_update();
     }
 
@@ -488,7 +709,7 @@ fn check_pointer_leave_without_exit(with_move: bool, with_enter: bool) {
 
     let mut expected_events = events.peek().clone();
     expected_events.push("leave");
-    test.move_cursor((10., 10.));
+    test.move_cursor_to((10., 10.));
     test.sync_and_update();
     assert_eq!(*events.peek(), expected_events);
 }
@@ -537,7 +758,7 @@ fn cursor_visibility_property() {
         1.,
     );
     test.sync_and_update();
-    test.move_cursor((25., 25.));
+    test.move_cursor_to((25., 25.));
     test.sync_and_update();
     assert!(!test.cursor_visible());
     assert_eq!(test.cursor_icon(), CursorIcon::Pointer);
@@ -551,12 +772,12 @@ fn cursor_visibility_property() {
     test.sync_and_update();
     assert!(!test.cursor_visible());
 
-    test.move_cursor((150., 150.));
+    test.move_cursor_to((150., 150.));
     test.sync_and_update();
     assert!(test.cursor_visible());
     assert_eq!(test.cursor_icon(), CursorIcon::Default);
 
-    test.move_cursor((25., 25.));
+    test.move_cursor_to((25., 25.));
     test.sync_and_update();
     assert!(!test.cursor_visible());
 
@@ -595,17 +816,17 @@ fn cursor_property() {
     test.sync_and_update();
 
     // The inner child cursor wins over its parent's
-    test.move_cursor((25., 25.));
+    test.move_cursor_to((25., 25.));
     test.sync_and_update();
     assert_eq!(test.cursor_icon(), CursorIcon::Grab);
 
     // Outside the inner child the parent cursor applies
-    test.move_cursor((75., 75.));
+    test.move_cursor_to((75., 75.));
     test.sync_and_update();
     assert_eq!(test.cursor_icon(), CursorIcon::Text);
 
     // No hovered node defines a cursor
-    test.move_cursor((50., 150.));
+    test.move_cursor_to((50., 150.));
     test.sync_and_update();
     assert_eq!(test.cursor_icon(), CursorIcon::default());
 }

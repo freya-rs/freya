@@ -70,11 +70,11 @@ fn writable_read_subscribes_radio_slice_mut() {
 
     assert_eq!(READER_RENDER_COUNT.load(Ordering::Relaxed), 1);
 
-    test.click_cursor((50.0, 20.0));
+    test.click_at((50.0, 20.0));
 
     assert_eq!(READER_RENDER_COUNT.load(Ordering::Relaxed), 2);
 
-    test.click_cursor((50.0, 20.0));
+    test.click_at((50.0, 20.0));
 
     assert_eq!(READER_RENDER_COUNT.load(Ordering::Relaxed), 3);
 }
@@ -124,11 +124,11 @@ fn writable_peek_does_not_subscribe_radio_slice_mut() {
 
     assert_eq!(READER_RENDER_COUNT.load(Ordering::Relaxed), 1);
 
-    test.click_cursor((50.0, 20.0));
+    test.click_at((50.0, 20.0));
 
     assert_eq!(READER_RENDER_COUNT.load(Ordering::Relaxed), 1);
 
-    test.click_cursor((50.0, 20.0));
+    test.click_at((50.0, 20.0));
 
     assert_eq!(READER_RENDER_COUNT.load(Ordering::Relaxed), 1);
 }
@@ -201,7 +201,7 @@ fn writable_write_notifies_subscribers_radio() {
     assert_eq!(READER1_RENDER_COUNT.load(Ordering::Relaxed), 1);
     assert_eq!(READER2_RENDER_COUNT.load(Ordering::Relaxed), 1);
 
-    test.click_cursor((50.0, 20.0));
+    test.click_at((50.0, 20.0));
 
     assert_eq!(READER1_RENDER_COUNT.load(Ordering::Relaxed), 2);
     assert_eq!(READER2_RENDER_COUNT.load(Ordering::Relaxed), 2);
@@ -266,19 +266,19 @@ fn writable_write_if_conditional_notification_radio() {
 
     assert_eq!(READER_RENDER_COUNT.load(Ordering::Relaxed), 1);
 
-    test.click_cursor((50.0, 20.0));
+    test.click_at((50.0, 20.0));
 
     assert_eq!(READER_RENDER_COUNT.load(Ordering::Relaxed), 1);
 
-    test.click_cursor((50.0, 20.0));
+    test.click_at((50.0, 20.0));
 
     assert_eq!(READER_RENDER_COUNT.load(Ordering::Relaxed), 1);
 
-    test.click_cursor((50.0, 20.0));
+    test.click_at((50.0, 20.0));
 
     assert_eq!(READER_RENDER_COUNT.load(Ordering::Relaxed), 2);
 
-    test.click_cursor((50.0, 20.0));
+    test.click_at((50.0, 20.0));
 
     assert_eq!(READER_RENDER_COUNT.load(Ordering::Relaxed), 3);
 }
@@ -328,11 +328,11 @@ fn readable_read_subscribes_radio_slice() {
 
     assert_eq!(READER_RENDER_COUNT.load(Ordering::Relaxed), 1);
 
-    test.click_cursor((50.0, 20.0));
+    test.click_at((50.0, 20.0));
 
     assert_eq!(READER_RENDER_COUNT.load(Ordering::Relaxed), 2);
 
-    test.click_cursor((50.0, 20.0));
+    test.click_at((50.0, 20.0));
 
     assert_eq!(READER_RENDER_COUNT.load(Ordering::Relaxed), 3);
 }
@@ -382,11 +382,11 @@ fn readable_peek_does_not_subscribe_radio_slice() {
 
     assert_eq!(READER_RENDER_COUNT.load(Ordering::Relaxed), 1);
 
-    test.click_cursor((50.0, 20.0));
+    test.click_at((50.0, 20.0));
 
     assert_eq!(READER_RENDER_COUNT.load(Ordering::Relaxed), 1);
 
-    test.click_cursor((50.0, 20.0));
+    test.click_at((50.0, 20.0));
 
     assert_eq!(READER_RENDER_COUNT.load(Ordering::Relaxed), 1);
 }
@@ -436,11 +436,11 @@ fn readable_from_radio_slice_mut_subscribes() {
 
     assert_eq!(READER_RENDER_COUNT.load(Ordering::Relaxed), 1);
 
-    test.click_cursor((50.0, 20.0));
+    test.click_at((50.0, 20.0));
 
     assert_eq!(READER_RENDER_COUNT.load(Ordering::Relaxed), 2);
 
-    test.click_cursor((50.0, 20.0));
+    test.click_at((50.0, 20.0));
 
     assert_eq!(READER_RENDER_COUNT.load(Ordering::Relaxed), 3);
 }
@@ -509,12 +509,12 @@ fn mixed_read_peek_subscription_behavior_radio() {
     assert_eq!(SUBSCRIBED_RENDER_COUNT.load(Ordering::Relaxed), 1);
     assert_eq!(UNSUBSCRIBED_RENDER_COUNT.load(Ordering::Relaxed), 1);
 
-    test.click_cursor((50.0, 20.0));
+    test.click_at((50.0, 20.0));
 
     assert_eq!(SUBSCRIBED_RENDER_COUNT.load(Ordering::Relaxed), 2);
     assert_eq!(UNSUBSCRIBED_RENDER_COUNT.load(Ordering::Relaxed), 1);
 
-    test.click_cursor((50.0, 20.0));
+    test.click_at((50.0, 20.0));
 
     assert_eq!(SUBSCRIBED_RENDER_COUNT.load(Ordering::Relaxed), 3);
     assert_eq!(UNSUBSCRIBED_RENDER_COUNT.load(Ordering::Relaxed), 1);
@@ -583,11 +583,11 @@ fn channel_isolation_with_writable() {
 
     assert_eq!(COUNTER_RENDER_COUNT.load(Ordering::Relaxed), 1);
 
-    test.click_cursor((50.0, 20.0));
+    test.click_at((50.0, 20.0));
 
     assert_eq!(COUNTER_RENDER_COUNT.load(Ordering::Relaxed), 1);
 
-    test.click_cursor((50.0, 20.0));
+    test.click_at((50.0, 20.0));
 
     assert_eq!(COUNTER_RENDER_COUNT.load(Ordering::Relaxed), 1);
 }

@@ -1,6 +1,6 @@
 #![doc(
-    html_logo_url = "https://freyaui.dev/logo.svg",
-    html_favicon_url = "https://freyaui.dev/logo.svg"
+    html_logo_url = "https://cdn.jsdelivr.net/gh/freya-rs/freya@main/logo.svg",
+    html_favicon_url = "https://cdn.jsdelivr.net/gh/freya-rs/freya@main/logo.svg"
 )]
 #![cfg_attr(feature = "docs", feature(doc_cfg))]
 //! # Freya
@@ -45,12 +45,13 @@
 //! - [Global Contexts](self::_docs::global_context)
 //! - [Async](self::_docs::_async)
 //! - [Fonts](self::_docs::fonts)
+//! - [Theming](self::_docs::theming)
 //! - [Layers](freya_core::prelude::Layer)
 //! - [Optimizing](self::_docs::optimizing)
 //! - [Platform Integration](freya_core::platform::Platform)
 //! - [Platforms](self::_docs::platforms)
-//! - [Android](https://github.com/marc2332/freya/tree/main/examples/android)
-//! - [Web](https://github.com/marc2332/freya/tree/main/examples/web)
+//! - [Android](https://github.com/freya-rs/freya/tree/main/examples/android)
+//! - [Web](https://github.com/freya-rs/freya/tree/main/examples/web)
 //! - [Development Setup](self::_docs::development_setup)
 //! - [Extending Components](self::_docs::extending_components)
 //! - [Custom Elements](freya_core::element::ElementExt)
@@ -113,6 +114,7 @@
 //!
 //! ## Misc features
 //! - `devtools`: Enables devtools support.
+//! - `serde`: Enables Serde serialization and deserialization for several Freya types.
 //! - `metrics`: Reexports the metrics plugin. The plugin is auto-added in debug builds.
 //! - `hotpath`: Enables Freya's internal usage of hotpath.
 //! - `hotreload`: Enables hot reload support via the `dx` CLI from `dioxus-cli`. See [Hot Reload](self::_docs::hot_reload).
@@ -140,9 +142,9 @@ pub mod prelude {
             WindowConfig,
         },
         renderer::{
-            LaunchProxy,
-            NativeEvent,
+            LaunchHandle,
             RendererContext,
+            RendererMessage,
         },
     };
 
@@ -223,9 +225,12 @@ pub mod components {
         checkbox::*,
         chip::*,
         color_picker::*,
+        combobox::*,
         context_menu::*,
+        corner_radius::*,
         cursor_blink::*,
         define_theme,
+        density::*,
         docking::*,
         drag_drop::*,
         draggable_canvas::*,
@@ -244,6 +249,7 @@ pub mod components {
         loader::*,
         menu::*,
         overflowed_content::*,
+        platform_drag::*,
         popup::*,
         portal::*,
         progressbar::*,
@@ -261,7 +267,7 @@ pub mod components {
         table::*,
         theming::{
             component_themes::{
-                ColorsSheet,
+                AnyMap,
                 Theme,
             },
             extensions::*,

@@ -1,10 +1,162 @@
 use std::time::Duration;
 
-use freya::prelude::*;
+use freya::{
+    prelude::*,
+    text_edit::*,
+};
+use freya_core::elements::paragraph::ParagraphElement;
 use freya_testing::prelude::*;
 
 #[test]
-fn input_setter_reducer_test() {
+fn input_external_editor_control() {
+    fn app() -> impl IntoElement {
+        Input::new_with_editor(use_consume::<UseEditable>()).auto_focus(true)
+    }
+
+    let (mut test, mut editor) = TestingRunner::new(
+        app,
+        (300., 300.).into(),
+        |runner| {
+            runner.provide_root_context(|| {
+                UseEditable::create("abcdef".to_string(), EditableConfig::new())
+            })
+        },
+        1.,
+    );
+    test.sync_and_update();
+    editor.editor_mut().write().move_cursor_to(3);
+    test.sync_and_update();
+    test.write_text("X");
+    assert_eq!(editor.editor().peek().committed_text(), "abcXdef");
+
+    editor.editor_mut().write().set_selection((0, 7));
+    test.sync_and_update();
+    test.write_text("replacement");
+    assert_eq!(editor.editor().peek().committed_text(), "replacement");
+
+    {
+        let mut editor = editor.editor_mut().write();
+        editor.set_selection((11, 3));
+        editor.set("😀");
+        assert_eq!(editor.get_selection(), Some((2, 2)));
+        editor.set("external");
+    }
+    test.sync_and_update();
+    assert!(test.query(&find::text("external")).find().is_some());
+}
+
+#[test]
+fn input_preedit_caret_tracks_ime_cursor() {
+    fn app() -> impl IntoElement {
+        Input::new_with_editor(use_consume::<UseEditable>()).auto_focus(true)
+    }
+
+    let (mut test, mut editor) = TestingRunner::new(
+        app,
+        (300., 300.).into(),
+        |runner| {
+            runner.provide_root_context(|| UseEditable::create("ab".into(), EditableConfig::new()))
+        },
+        1.,
+    );
+    test.sync_and_update();
+    editor.editor_mut().write().move_cursor_to(1);
+    test.sync_and_update();
+
+    for (text, cursor, expected) in [
+        ("你😀好", Some((7, 7)), 4),
+        ("你😀好", Some((3, 3)), 2),
+        ("你😀好", Some((7, 7)), 4),
+        ("", None, 1),
+    ] {
+        test.send_event(PlatformEvent::ImePreedit {
+            name: ImeEventName::Preedit,
+            text: text.to_string(),
+            cursor,
+        });
+        test.sync_and_update();
+        assert_eq!(editor.editor().peek().committed_text(), "ab");
+        let paragraph = test
+            .query(&find::element_type::<ParagraphElement>())
+            .first()
+            .and_then(|node| node.downcast::<ParagraphElement>())
+            .expect("input paragraph");
+        assert_eq!(paragraph.cursor_index, Some(expected));
+    }
+}
+
+#[test]
+fn input_cancels_preedit_on_logical_focus_loss() {
+    fn app() -> impl IntoElement {
+        Input::new_with_editor(use_consume::<UseEditable>()).auto_focus(true)
+    }
+
+    let (mut test, mut editor) = TestingRunner::new(
+        app,
+        (300., 300.).into(),
+        |runner| {
+            runner.provide_root_context(|| UseEditable::create("ab".into(), EditableConfig::new()))
+        },
+        1.,
+    );
+    let input_id = test.sync_and_update().focus;
+    editor.editor_mut().write().move_cursor_to(1);
+    test.send_event(PlatformEvent::ImePreedit {
+        name: ImeEventName::Preedit,
+        text: "XY".into(),
+        cursor: Some((1, 1)),
+    });
+    test.sync_and_update();
+    assert!(editor.editor().peek().has_preedit());
+
+    test.press_key(Key::Named(NamedKey::Escape));
+    assert_ne!(test.sync_and_update().focus, input_id);
+    test.sync_and_update();
+    assert_eq!(editor.editor().peek().rope().to_string(), "ab");
+    assert_eq!(editor.editor().peek().cursor_pos(), 1);
+
+    test.run_in(|| input_id.request_focus());
+    assert_eq!(test.sync_and_update().focus, input_id);
+    test.write_text("x");
+    assert_eq!(editor.editor().peek().committed_text(), "axb");
+}
+
+#[test]
+fn input_scrolls_to_caret_when_only_preedit_cursor_changes() {
+    fn app() -> impl IntoElement {
+        let value = use_state(String::new);
+        Input::new(value).auto_focus(true).width(Size::px(100.))
+    }
+
+    let mut test = launch_test(app);
+    test.sync_and_update();
+    let text = "composition".repeat(10);
+
+    for cursor in [0, text.len(), 0] {
+        test.send_event(PlatformEvent::ImePreedit {
+            name: ImeEventName::Preedit,
+            text: text.clone(),
+            cursor: Some((cursor, cursor)),
+        });
+        test.sync_and_update();
+        test.sync_and_update();
+
+        let area = test
+            .query(&find::element_type::<ParagraphElement>())
+            .first()
+            .map(|node| node.layout().area)
+            .unwrap();
+        assert!(area.width() > 100.);
+        if cursor == 0 {
+            assert!(area.min_x().abs() < 2.);
+        } else {
+            assert!((area.max_x() - 100.).abs() < 2.);
+        }
+    }
+}
+
+#[test]
+fn input_setter_reducer() {
     use freya::radio::*;
 
     #[derive(Default)]
@@ -73,31 +225,15 @@ fn input_setter_reducer_test() {
     }
 
     let mut test = launch_test(app);
-    test.click_cursor((15., 15.));
+    test.click_at((15., 15.));
     test.write_text("123");
 
-    assert!(
-        test.find(|_, element| {
-            Label::try_downcast(element).filter(|label| label.text.as_ref() == "123:3:1")
-        })
-        .is_some()
-    );
+    assert!(test.query(&find::text("123:3:1")).find().is_some());
 
-    test.click_cursor((15., 60.));
+    test.click_at((15., 60.));
 
-    assert!(
-        test.find(|_, element| {
-            Paragraph::try_downcast(element)
-                .filter(|paragraph| paragraph.spans.iter().any(|span| span.text == "external"))
-        })
-        .is_some()
-    );
-    assert!(
-        test.find(|_, element| {
-            Label::try_downcast(element).filter(|label| label.text.as_ref() == "external:8:2")
-        })
-        .is_some()
-    );
+    assert!(test.query(&find::text("external")).find().is_some());
+    assert!(test.query(&find::text("external:8:2")).find().is_some());
 }
 
 #[test]
@@ -116,28 +252,16 @@ fn input_setter_transform_and_reject_test() {
     }
 
     let mut test = launch_test(app);
-    test.click_cursor((15., 15.));
+    test.click_at((15., 15.));
     test.write_text("a");
     test.write_text("1");
 
-    assert!(
-        test.find(|_, element| {
-            Paragraph::try_downcast(element)
-                .filter(|paragraph| paragraph.spans.iter().any(|span| span.text == "A"))
-        })
-        .is_some()
-    );
+    assert!(test.query(&find::text("A")).find().is_some());
 
     test.press_key(Key::Named(NamedKey::End));
     test.write_text("b");
 
-    assert!(
-        test.find(|_, element| {
-            Paragraph::try_downcast(element)
-                .filter(|paragraph| paragraph.spans.iter().any(|span| span.text == "AB"))
-        })
-        .is_some()
-    );
+    assert!(test.query(&find::text("AB")).find().is_some());
 }
 
 #[test]
@@ -166,15 +290,10 @@ fn input_mutable_radio_slice_test() {
     }
 
     let mut test = launch_test(app);
-    test.click_cursor((15., 15.));
+    test.click_at((15., 15.));
     test.write_text("radio");
 
-    assert!(
-        test.find(|_, element| {
-            Label::try_downcast(element).filter(|label| label.text.as_ref() == "text=radio")
-        })
-        .is_some()
-    );
+    assert!(test.query(&find::text("text=radio")).find().is_some());
 }
 
 #[test]
@@ -190,30 +309,20 @@ pub fn input_test() {
 
     let mut test = launch_test(input_app);
 
-    let placeholder = test.find(|_, element| {
-        Paragraph::try_downcast(element)
-            .filter(|paragraph| paragraph.spans.iter().any(|s| s.text == "Type your name"))
-    });
-    assert!(placeholder.is_some());
-    let label = test.find(|_, element| {
-        Label::try_downcast(element).filter(|label| label.text.as_ref() == "Your name is ")
-    });
-    assert!(label.is_some());
+    assert!(test.query(&find::text("Type your name")).find().is_some());
+    assert!(test.query(&find::text("Your name is ")).find().is_some());
 
     // Focus
-    test.click_cursor((15.0, 15.0));
+    test.click_at((15.0, 15.0));
     // Type
     test.write_text("Rust");
 
-    let text = test.find(|_, element| {
-        Paragraph::try_downcast(element)
-            .filter(|paragraph| paragraph.spans.iter().any(|s| s.text == "Rust"))
-    });
-    assert!(text.is_some());
-    let label = test.find(|_, element| {
-        Label::try_downcast(element).filter(|label| label.text.as_ref() == "Your name is Rust")
-    });
-    assert!(label.is_some());
+    assert!(test.query(&find::text("Rust")).find().is_some());
+    assert!(
+        test.query(&find::text("Your name is Rust"))
+            .find()
+            .is_some()
+    );
 }
 
 #[test]
@@ -229,21 +338,14 @@ pub fn input_password_mode_test() {
     let mut test = launch_test(password_app);
 
     // Focus and type
-    test.click_cursor((15.0, 15.0));
+    test.click_at((15.0, 15.0));
     test.write_text("secret");
 
     // The rendered paragraph should show masked characters
-    let masked = test.find(|_, element| {
-        Paragraph::try_downcast(element)
-            .filter(|paragraph| paragraph.spans.iter().any(|s| s.text == "******"))
-    });
-    assert!(masked.is_some());
+    assert!(test.query(&find::text("******")).find().is_some());
 
     // But the underlying state should hold the real value
-    let label = test.find(|_, element| {
-        Label::try_downcast(element).filter(|label| label.text.as_ref() == "value=secret")
-    });
-    assert!(label.is_some());
+    assert!(test.query(&find::text("value=secret")).find().is_some());
 }
 
 #[test]
@@ -266,23 +368,72 @@ pub fn input_validator_test() {
     let mut test = launch_test(validator_app);
 
     // Focus
-    test.click_cursor((15.0, 15.0));
+    test.click_at((15.0, 15.0));
 
     // Type invalid text (letters), should be rejected
     test.write_text("abc");
 
-    let label = test.find(|_, element| {
-        Label::try_downcast(element).filter(|label| label.text.as_ref() == "value=")
-    });
-    assert!(label.is_some());
+    assert!(test.query(&find::text("value=")).find().is_some());
 
     // Type valid text (digits), should be accepted
     test.write_text("123");
 
-    let label = test.find(|_, element| {
-        Label::try_downcast(element).filter(|label| label.text.as_ref() == "value=123")
-    });
-    assert!(label.is_some());
+    assert!(test.query(&find::text("value=123")).find().is_some());
+}
+
+#[test]
+fn input_clipboard_paste_updates_value_and_validates() {
+    use freya::clipboard::Clipboard;
+    use freya_core::events::modifiers::ModifiersExt;
+
+    fn app() -> impl IntoElement {
+        let value = use_state(String::new);
+        rect()
+            .child(
+                Input::new(value)
+                    .on_pre_key_down(move |event: Event<KeyboardEventData>| {
+                        if matches!(&event.key, Key::Character(character) if character == "v") {
+                            let contents = if value.peek().is_empty() {
+                                "123"
+                            } else {
+                                "invalid"
+                            };
+                            Clipboard::set_text_deferred(contents.to_string());
+                        }
+                        true
+                    })
+                    .on_validate(move |validator: InputValidator| {
+                        validator.set_valid(
+                            validator
+                                .text()
+                                .chars()
+                                .all(|character| character.is_ascii_digit()),
+                        );
+                    }),
+            )
+            .child(format!("value={}", value.read()))
+    }
+
+    let mut test = launch_test(app);
+    test.click_at((15., 15.));
+    let shortcut = |test: &mut TestingRunner, character: &str| {
+        test.send_event(PlatformEvent::Keyboard {
+            name: KeyboardEventName::KeyDown,
+            key: Key::Character(character.to_string()),
+            code: Code::Unidentified,
+            modifiers: Modifiers::ctrl_or_meta(),
+        });
+        test.sync_and_update();
+        test.handle_events_immediately();
+        test.sync_and_update();
+    };
+    shortcut(&mut test, "v");
+    assert!(test.query(&find::text("value=123")).find().is_some());
+
+    shortcut(&mut test, "a");
+    shortcut(&mut test, "v");
+    assert!(test.query(&find::text("value=123")).find().is_some());
+    assert!(test.query(&find::text("123")).find().is_some());
 }
 
 #[test]
@@ -301,22 +452,16 @@ pub fn input_submit_test() {
     let mut test = launch_test(submit_app);
 
     // Focus and type
-    test.click_cursor((15.0, 15.0));
+    test.click_at((15.0, 15.0));
     test.write_text("hello");
 
     // Not yet submitted
-    let label = test.find(|_, element| {
-        Label::try_downcast(element).filter(|label| label.text.as_ref() == "submitted=")
-    });
-    assert!(label.is_some());
+    assert!(test.query(&find::text("submitted=")).find().is_some());
 
     // Press Enter to submit
     test.press_key(Key::Named(NamedKey::Enter));
 
-    let label = test.find(|_, element| {
-        Label::try_downcast(element).filter(|label| label.text.as_ref() == "submitted=hello")
-    });
-    assert!(label.is_some());
+    assert!(test.query(&find::text("submitted=hello")).find().is_some());
 }
 
 #[test]
@@ -341,17 +486,60 @@ pub fn input_multiline_test() {
     let mut test = launch_test(multiline_app);
 
     // Focus and type two lines
-    test.click_cursor((15.0, 15.0));
+    test.click_at((15.0, 15.0));
     test.write_text("hello");
     test.press_key(Key::Named(NamedKey::Enter));
     test.write_text("world");
 
     // Enter inserted a line break instead of submitting
-    let label = test.find(|_, element| {
-        Label::try_downcast(element)
-            .filter(|label| label.text.as_ref() == "value=\"hello\\nworld\" submitted=false")
-    });
-    assert!(label.is_some());
+    assert!(
+        test.query(&find::text("value=\"hello\\nworld\" submitted=false"))
+            .find()
+            .is_some()
+    );
+}
+
+#[test]
+fn input_multiline_unicode_navigation() {
+    fn app() -> impl IntoElement {
+        Input::new_with_editor(use_consume::<UseEditable>())
+            .multiline(true)
+            .width(Size::px(500.))
+            .height(Size::px(400.))
+            .auto_focus(true)
+    }
+
+    for text in [
+        "Hello, world!\nThis is an editable multiline text box.\n\n한국어도 돼요\n\nok what\nis going on",
+        "Hello\n한국어도 돼요\n\n🦀🦀\n한글\nok\n",
+    ] {
+        let (mut test, editor) = TestingRunner::new(
+            app,
+            (500., 400.).into(),
+            |runner| {
+                runner.provide_root_context(|| {
+                    UseEditable::create(text.to_string(), EditableConfig::new())
+                })
+            },
+            1.,
+        );
+        test.sync_and_update();
+
+        let line_count = editor.editor().peek().len_lines();
+        for row in 1..line_count {
+            test.press_key(Key::Named(NamedKey::ArrowDown));
+            let editor = editor.editor().peek();
+            assert_eq!(editor.cursor_row(), row, "moving down in {text:?}");
+            assert_eq!(editor.cursor_col(), 0);
+        }
+
+        for row in (0..line_count - 1).rev() {
+            test.press_key(Key::Named(NamedKey::ArrowUp));
+            let editor = editor.editor().peek();
+            assert_eq!(editor.cursor_row(), row, "moving up in {text:?}");
+            assert_eq!(editor.cursor_col(), 0);
+        }
+    }
 }
 
 #[test]
@@ -368,7 +556,7 @@ pub fn input_multiline_fixed_height_follows_cursor_test() {
     }
 
     let mut test = launch_test(multiline_app);
-    test.click_cursor((15.0, 15.0));
+    test.click_at((15.0, 15.0));
 
     for line in 1..=6 {
         test.write_text("A line of text");
@@ -378,10 +566,9 @@ pub fn input_multiline_fixed_height_follows_cursor_test() {
 
         if line >= 5 {
             let (paragraph_y, paragraph_height) = test
-                .find(|node, element| {
-                    Paragraph::try_downcast(element)
-                        .map(|_| (node.layout().area.min_y(), node.layout().area.height()))
-                })
+                .query(&find::element_type::<ParagraphElement>())
+                .first()
+                .map(|node| (node.layout().area.min_y(), node.layout().area.height()))
                 .expect("input paragraph should be present");
             assert!(
                 paragraph_y < 0.0,
@@ -411,13 +598,16 @@ pub fn input_multiline_scrollbar_press_test() {
     let mut test = launch_test(scrollbar_app);
     test.sync_and_update();
 
-    test.click_cursor((100.0, 40.0));
-    test.press_cursor((292.0, 30.0));
-    test.move_cursor((100.0, 90.0));
+    test.click_at((100.0, 40.0));
+    test.press_at((292.0, 30.0));
+    test.move_cursor_to((100.0, 90.0));
     test.sync_and_update();
 
-    let highlights =
-        test.find(|_, element| Some(Paragraph::try_downcast(element)?.highlights.clone()));
+    let highlights = test
+        .query(&find::element_type::<ParagraphElement>())
+        .first()
+        .and_then(|node| node.downcast::<ParagraphElement>())
+        .map(|element| element.highlights.clone());
     assert_eq!(highlights, Some(vec![]));
 }
 
@@ -434,14 +624,11 @@ pub fn input_disabled_test() {
     let mut test = launch_test(disabled_app);
 
     // Try to focus and type
-    test.click_cursor((15.0, 15.0));
+    test.click_at((15.0, 15.0));
     test.write_text("hello");
 
     // Value should remain empty since input is disabled
-    let label = test.find(|_, element| {
-        Label::try_downcast(element).filter(|label| label.text.as_ref() == "value=")
-    });
-    assert!(label.is_some());
+    assert!(test.query(&find::text("value=")).find().is_some());
 }
 
 #[test]
@@ -457,13 +644,10 @@ pub fn input_escape_unfocus_test() {
     let mut test = launch_test(escape_app);
 
     // Focus and type
-    test.click_cursor((15.0, 15.0));
+    test.click_at((15.0, 15.0));
     test.write_text("hello");
 
-    let label = test.find(|_, element| {
-        Label::try_downcast(element).filter(|label| label.text.as_ref() == "value=hello")
-    });
-    assert!(label.is_some());
+    assert!(test.query(&find::text("value=hello")).find().is_some());
 
     // Press Escape to unfocus.
     test.press_key(Key::Named(NamedKey::Escape));
@@ -472,10 +656,7 @@ pub fn input_escape_unfocus_test() {
     // Type more text, should not be captured since the input lost focus
     test.write_text("world");
 
-    let label = test.find(|_, element| {
-        Label::try_downcast(element).filter(|label| label.text.as_ref() == "value=hello")
-    });
-    assert!(label.is_some());
+    assert!(test.query(&find::text("value=hello")).find().is_some());
 }
 
 #[test]
@@ -489,16 +670,16 @@ pub fn input_shift_wheel_scroll_test() {
     let mut test = launch_test(scroll_app);
 
     // Focus and fill with text wider than the input
-    test.click_cursor((15.0, 15.0));
+    test.click_at((15.0, 15.0));
     test.write_text("this is a very long text that overflows the input width");
     test.sync_and_update();
     test.sync_and_update();
 
     let paragraph_x = |test: &TestingRunner| {
-        test.find(|node, element| {
-            Paragraph::try_downcast(element).map(|_| node.layout().area.min_x())
-        })
-        .unwrap()
+        test.query(&find::element_type::<ParagraphElement>())
+            .first()
+            .map(|node| node.layout().area.min_x())
+            .unwrap()
     };
 
     // Move the cursor back to the start so the input is scrolled to the beginning
@@ -519,7 +700,8 @@ pub fn input_shift_wheel_scroll_test() {
         name: WheelEventName::Wheel,
         scroll: (0.0, -50.0).into(),
         cursor: (75.0, 15.0).into(),
-        source: WheelSource::Line,
+        delta: WheelDelta::Line,
+        source: WheelSource::Wheel,
         phase: TouchPhase::Moved,
     });
     test.sync_and_update();
@@ -543,16 +725,16 @@ pub fn input_drag_scrolls_to_cursor_test() {
     test.sync_and_update();
 
     let paragraph_x = |test: &TestingRunner| {
-        test.find(|node, element| {
-            Paragraph::try_downcast(element).map(|_| node.layout().area.min_x())
-        })
-        .unwrap()
+        test.query(&find::element_type::<ParagraphElement>())
+            .first()
+            .map(|node| node.layout().area.min_x())
+            .unwrap()
     };
     let initial_x = paragraph_x(&test);
 
-    test.press_cursor((100.0, 15.0));
+    test.press_at((100.0, 15.0));
     test.sync_and_update();
-    test.move_cursor((170.0, 15.0));
+    test.move_cursor_to((170.0, 15.0));
     test.sync_and_update();
 
     let dragged_x = paragraph_x(&test);
@@ -560,12 +742,12 @@ pub fn input_drag_scrolls_to_cursor_test() {
     assert!(initial_x - dragged_x < 100.0);
 
     // Dragging back past the left edge scrolls back to the beginning
-    test.move_cursor((-500.0, 15.0));
+    test.move_cursor_to((-500.0, 15.0));
     test.sync_and_update();
 
     assert_eq!(paragraph_x(&test), initial_x);
 
-    test.release_cursor((-500.0, 15.0));
+    test.release_at((-500.0, 15.0));
 }
 
 #[test]
@@ -585,10 +767,7 @@ pub fn input_auto_focus_test() {
     // Type without clicking, auto_focus should have focused the input
     test.write_text("typed");
 
-    let label = test.find(|_, element| {
-        Label::try_downcast(element).filter(|label| label.text.as_ref() == "value=typed")
-    });
-    assert!(label.is_some());
+    assert!(test.query(&find::text("value=typed")).find().is_some());
 }
 
 #[test]
@@ -602,14 +781,13 @@ pub fn input_long_typing_follows_cursor_test() {
     let mut test = launch_test(typing_app);
 
     let paragraph_metrics = |test: &TestingRunner| {
-        test.find(|node, element| {
-            Paragraph::try_downcast(element)
-                .map(|_| (node.layout().area.min_x(), node.layout().area.width()))
-        })
-        .unwrap()
+        test.query(&find::element_type::<ParagraphElement>())
+            .first()
+            .map(|node| (node.layout().area.min_x(), node.layout().area.width()))
+            .unwrap()
     };
 
-    test.click_cursor((15.0, 15.0));
+    test.click_at((15.0, 15.0));
     let (initial_x, _) = paragraph_metrics(&test);
 
     // Keep typing way beyond the input width, the scroll must follow the cursor every time

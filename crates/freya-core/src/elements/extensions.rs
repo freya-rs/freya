@@ -4,6 +4,7 @@ use std::{
         Hash,
         Hasher,
     },
+    rc::Rc,
 };
 
 use paste::paste;
@@ -48,7 +49,10 @@ use crate::{
         paragraph::Paragraph,
         rect::Rect,
     },
-    event_handler::EventHandler,
+    event_handler::{
+        EventHandler,
+        EventHandlerEntry,
+    },
     events::{
         data::{
             Event,
@@ -64,9 +68,12 @@ use crate::{
     layers::Layer,
     prelude::*,
     style::{
+        font_argument::FontArgument,
         font_feature::FontFeature,
+        font_palette::FontPalette,
         font_size::FontSize,
         font_slant::FontSlant,
+        font_variation::FontVariation,
         font_weight::FontWeight,
         font_width::FontWidth,
         letter_spacing::LetterSpacing,
@@ -129,6 +136,13 @@ pub trait ChildrenExt: Sized {
     }
 }
 
+/// Reuses unchanged children by Rc identity.
+/// It is an alternative to [ChildrenExt].
+pub trait RetainedChildrenExt: ChildrenExt {
+    /// Replaces existing children with retained children.
+    fn retained_children(self, children: Rc<Vec<Element>>) -> Self;
+}
+
 /// Trait for giving an element a stable identity across renders.
 pub trait KeyExt: Sized {
     /// Returns a mutable reference to the element's diff key.
@@ -174,8 +188,11 @@ macro_rules! event_handlers {
             $(
                 $(#[$attr])*
                 fn [<on_$name>](mut self, [<on_$name>]: impl Into<EventHandler<Event<$event_data>>>) -> Self {
-                    self.event_handlers_mut()
-                        .insert($event_variant, EventHandlerType::$handler_variant([<on_$name>].into()));
+                    self.insert_event_handler(
+                        $event_variant,
+                        [<on_$name>].into(),
+                        EventHandlerType::$handler_variant,
+                    );
                     self
                 }
             )*
@@ -193,6 +210,59 @@ macro_rules! event_handlers {
 pub trait EventHandlersExt: Sized {
     /// Returns a mutable reference to the element's event handler map.
     fn event_handlers_mut(&mut self) -> &mut EventHandlers;
+
+    /// Replaces existing handlers unless marked with [`EventHandler::stacked`].
+    fn insert_event_handler<D: Clone + 'static>(
+        &mut self,
+        name: EventName,
+        handler: EventHandler<Event<D>>,
+        handler_type: impl FnOnce(EventHandlerEntry<Event<D>>) -> EventHandlerType,
+    ) {
+        let stacked = handler.stacked;
+        let handler = handler_type(handler.entry);
+        let handlers = self.event_handlers_mut();
+        macro_rules! insert_handler {
+            ($($variant:ident => $event_data:ty),* $(,)?) => {
+                match handler {
+                    $(EventHandlerType::$variant(handler) => {
+                        let handler = if stacked {
+                            match handlers.get(&name) {
+                                Some(EventHandlerType::$variant(existing)) => {
+                                    let existing = existing.clone();
+                                    EventHandlerEntry::new(move |event: Event<$event_data>| {
+                                        existing.call(event.clone());
+                                        let stack_stopped = *event.stack_stopped.borrow();
+                                        if !stack_stopped {
+                                            handler.call(event);
+                                        }
+                                    })
+                                }
+                                Some(_) => unreachable!("event handler type does not match event name"),
+                                None => handler,
+                            }
+                        } else {
+                            handler
+                        };
+                        handlers.insert(name, EventHandlerType::$variant(handler));
+                    })*
+                }
+            };
+        }
+
+        insert_handler!(
+            AccessibilityAction => AccessibilityActionEventData,
+            Mouse => MouseEventData,
+            Keyboard => KeyboardEventData,
+            Sized => SizedEventData,
+            Visible => VisibleEventData,
+            Styled => StyledEventData,
+            Wheel => WheelEventData,
+            Touch => TouchEventData,
+            Pointer => PointerEventData,
+            ImePreedit => ImePreeditEventData,
+            Drag => DragEventData,
+        );
+    }
 
     /// Replace all of this element's event handlers with the given map.
     fn event_handlers(mut self, event_handlers: EventHandlers) -> Self {
@@ -236,6 +306,9 @@ pub trait EventHandlersExt: Sized {
         capture_global_pointer_move => EventName::CaptureGlobalPointerMove;
         /// Like [`on_global_pointer_up`](Self::on_global_pointer_up), but fires during the top-down capture phase.
         capture_global_pointer_up => EventName::CaptureGlobalPointerUp;
+
+        /// Fires on release when a primary mouse press or touch starts and ends outside this element's subtree.
+        pointer_press_outside => EventName::PointerPressOutside;
     }
 
     event_handlers! {
@@ -296,15 +369,17 @@ pub trait EventHandlersExt: Sized {
     }
 
     event_handlers! {
-        File,
-        FileEventData;
+        Drag,
+        DragEventData;
 
-        /// Fires when a file is dropped onto the element.
-        file_drop => EventName::FileDrop;
-        /// Fires when a dragged file hovers anywhere over the window.
-        global_file_hover => EventName::GlobalFileHover;
-        /// Fires when a dragged file stops hovering over the window.
-        global_file_hover_cancelled => EventName::GlobalFileHoverCancelled;
+        /// Fires when a platform drag enters the element's area.
+        drag_enter => EventName::DragEnter;
+        /// Fires on entry and movement over the element and bubbles to ancestors.
+        drag_over => EventName::DragOver;
+        /// Fires when a platform drag leaves the element's area.
+        drag_leave => EventName::DragLeave;
+        /// Fires when accepted drag data is dropped onto the element.
+        drop => EventName::Drop;
     }
 
     event_handlers! {
@@ -315,40 +390,40 @@ pub trait EventHandlersExt: Sized {
         ime_preedit => EventName::ImePreedit;
     }
 
+    event_handlers! {
+        Styled,
+        StyledEventData;
+
+        /// Fires when the element's inherited text style is resolved or changes.
+        styled => EventName::Styled;
+    }
+
     /// Fires when the element's measured size or position changes.
     fn on_sized(mut self, on_sized: impl Into<EventHandler<Event<SizedEventData>>>) -> Self
     where
         Self: LayoutExt,
     {
-        self.event_handlers_mut()
-            .insert(EventName::Sized, EventHandlerType::Sized(on_sized.into()));
+        self.insert_event_handler(EventName::Sized, on_sized.into(), EventHandlerType::Sized);
         self.layout_mut().layout.has_layout_references = true;
         self
     }
 
     /// Fires when the element becomes visible, even partially, inside the viewports of its clipping ancestors.
     fn on_visible(mut self, on_visible: impl Into<EventHandler<Event<VisibleEventData>>>) -> Self {
-        self.event_handlers_mut().insert(
+        self.insert_event_handler(
             EventName::Visible,
-            EventHandlerType::Visible(on_visible.into()),
+            on_visible.into(),
+            EventHandlerType::Visible,
         );
         self
     }
 
     /// Fires when the element stops being visible inside the viewports of its clipping ancestors.
     fn on_hidden(mut self, on_hidden: impl Into<EventHandler<Event<VisibleEventData>>>) -> Self {
-        self.event_handlers_mut().insert(
+        self.insert_event_handler(
             EventName::Hidden,
-            EventHandlerType::Visible(on_hidden.into()),
-        );
-        self
-    }
-
-    /// Fires when the element's inherited text style is resolved or changes.
-    fn on_styled(mut self, on_styled: impl Into<EventHandler<Event<StyledEventData>>>) -> Self {
-        self.event_handlers_mut().insert(
-            EventName::Styled,
-            EventHandlerType::Styled(on_styled.into()),
+            on_hidden.into(),
+            EventHandlerType::Visible,
         );
         self
     }
@@ -365,35 +440,48 @@ pub trait EventHandlersExt: Sized {
         Self: AccessibilityExt,
     {
         let on_press = on_press.into();
+        let stacked = on_press.stacked;
+        let on_press = on_press.entry;
         self.a11y_builder(|builder| builder.add_action(AccessibilityAction::Click))
-            .on_accessibility_action({
-                let on_press = on_press.clone();
-                move |event: Event<AccessibilityActionEventData>| {
-                    if event.action == AccessibilityAction::Click {
-                        on_press.call(event.map(PressEventData::Accessibility));
-                    }
-                }
-            })
-            .on_pointer_press({
-                let on_press = on_press.clone();
-                move |e: Event<PointerEventData>| {
-                    let event = e.try_map(|d| match d {
-                        PointerEventData::Mouse(m) if m.button == Some(MouseButton::Left) => {
-                            Some(PressEventData::Mouse(m))
+            .on_accessibility_action(
+                EventHandler::new({
+                    let on_press = on_press.clone();
+                    move |event: Event<AccessibilityActionEventData>| {
+                        if event.action == AccessibilityAction::Click {
+                            on_press.call(event.map(PressEventData::Accessibility));
                         }
-                        PointerEventData::Touch(t) => Some(PressEventData::Touch(t)),
-                        _ => None,
-                    });
-                    if let Some(event) = event {
-                        on_press.call(event);
                     }
-                }
-            })
-            .on_key_down(move |e: Event<KeyboardEventData>| {
-                if e.is_press_event() {
-                    on_press.call(e.map(PressEventData::Keyboard))
-                }
-            })
+                })
+                .with_stacked(stacked),
+            )
+            .on_pointer_press(
+                EventHandler::new({
+                    let on_press = on_press.clone();
+                    move |event: Event<PointerEventData>| {
+                        let event = event.try_map(|data| match data {
+                            PointerEventData::Mouse(mouse)
+                                if mouse.button == Some(MouseButton::Left) =>
+                            {
+                                Some(PressEventData::Mouse(mouse))
+                            }
+                            PointerEventData::Touch(touch) => Some(PressEventData::Touch(touch)),
+                            _ => None,
+                        });
+                        if let Some(event) = event {
+                            on_press.call(event);
+                        }
+                    }
+                })
+                .with_stacked(stacked),
+            )
+            .on_key_down(
+                EventHandler::new(move |event: Event<KeyboardEventData>| {
+                    if event.is_press_event() {
+                        on_press.call(event.map(PressEventData::Keyboard))
+                    }
+                })
+                .with_stacked(stacked),
+            )
     }
 
     /// Also called the context menu click in other platforms.
@@ -404,17 +492,22 @@ pub trait EventHandlersExt: Sized {
         on_secondary_down: impl Into<EventHandler<Event<PressEventData>>>,
     ) -> Self {
         let on_secondary_down = on_secondary_down.into();
-        self.on_pointer_down(move |e: Event<PointerEventData>| {
-            let event = e.try_map(|d| match d {
-                PointerEventData::Mouse(m) if m.button == Some(MouseButton::Right) => {
-                    Some(PressEventData::Mouse(m))
+        let stacked = on_secondary_down.stacked;
+        let on_secondary_down = on_secondary_down.entry;
+        self.on_pointer_down(
+            EventHandler::new(move |event: Event<PointerEventData>| {
+                let event = event.try_map(|data| match data {
+                    PointerEventData::Mouse(mouse) if mouse.button == Some(MouseButton::Right) => {
+                        Some(PressEventData::Mouse(mouse))
+                    }
+                    _ => None,
+                });
+                if let Some(event) = event {
+                    on_secondary_down.call(event);
                 }
-                _ => None,
-            });
-            if let Some(event) = event {
-                on_secondary_down.call(event);
-            }
-        })
+            })
+            .with_stacked(stacked),
+        )
     }
 
     /// Gets triggered when:
@@ -427,31 +520,42 @@ pub trait EventHandlersExt: Sized {
         Self: AccessibilityExt,
     {
         let on_press = on_press.into();
+        let stacked = on_press.stacked;
+        let on_press = on_press.entry;
         self.a11y_builder(|builder| builder.add_action(AccessibilityAction::Click))
-            .on_accessibility_action({
-                let on_press = on_press.clone();
-                move |event: Event<AccessibilityActionEventData>| {
-                    if event.action == AccessibilityAction::Click {
-                        on_press.call(event.map(PressEventData::Accessibility));
+            .on_accessibility_action(
+                EventHandler::new({
+                    let on_press = on_press.clone();
+                    move |event: Event<AccessibilityActionEventData>| {
+                        if event.action == AccessibilityAction::Click {
+                            on_press.call(event.map(PressEventData::Accessibility));
+                        }
                     }
-                }
-            })
-            .on_pointer_press({
-                let on_press = on_press.clone();
-                move |e: Event<PointerEventData>| {
-                    let event = e.map(|d| match d {
-                        PointerEventData::Mouse(m) => PressEventData::Mouse(m),
-                        PointerEventData::Touch(t) => PressEventData::Touch(t),
-                    });
-                    on_press.call(event);
-                }
-            })
-            .on_key_down(move |e: Event<KeyboardEventData>| {
-                if e.is_press_event() {
-                    on_press.call(e.map(PressEventData::Keyboard))
-                }
-            })
+                })
+                .with_stacked(stacked),
+            )
+            .on_pointer_press(
+                EventHandler::new({
+                    let on_press = on_press.clone();
+                    move |event: Event<PointerEventData>| {
+                        on_press.call(event.map(|data| match data {
+                            PointerEventData::Mouse(mouse) => PressEventData::Mouse(mouse),
+                            PointerEventData::Touch(touch) => PressEventData::Touch(touch),
+                        }));
+                    }
+                })
+                .with_stacked(stacked),
+            )
+            .on_key_down(
+                EventHandler::new(move |event: Event<KeyboardEventData>| {
+                    if event.is_press_event() {
+                        on_press.call(event.map(PressEventData::Keyboard))
+                    }
+                })
+                .with_stacked(stacked),
+            )
     }
+
     /// Gets triggered when:
     /// - **Started clicking**: There is a `MouseDown` event (Left button)
     /// - **Touched**: There is a `TouchEnd` event in the same element that there had been a `TouchStart` just before
@@ -462,32 +566,25 @@ pub trait EventHandlersExt: Sized {
         on_focus_press: impl Into<EventHandler<Event<FocusPressEventData>>>,
     ) -> Self {
         let on_focus_press = on_focus_press.into();
+        let stacked = on_focus_press.stacked;
+        let on_focus_press = on_focus_press.entry;
+        let handler = EventHandler::new(move |event: Event<PointerEventData>| {
+            let event = event.try_map(|data| match data {
+                PointerEventData::Mouse(mouse) if mouse.button == Some(MouseButton::Left) => {
+                    Some(FocusPressEventData::Mouse(mouse))
+                }
+                PointerEventData::Touch(touch) => Some(FocusPressEventData::Touch(touch)),
+                _ => None,
+            });
+            if let Some(event) = event {
+                on_focus_press.call(event);
+            }
+        })
+        .with_stacked(stacked);
         if cfg!(target_os = "android") {
-            self.on_pointer_press(move |e: Event<PointerEventData>| {
-                let event = e.try_map(|d| match d {
-                    PointerEventData::Mouse(m) if m.button == Some(MouseButton::Left) => {
-                        Some(FocusPressEventData::Mouse(m))
-                    }
-                    PointerEventData::Touch(t) => Some(FocusPressEventData::Touch(t)),
-                    _ => None,
-                });
-                if let Some(event) = event {
-                    on_focus_press.call(event);
-                }
-            })
+            self.on_pointer_press(handler)
         } else {
-            self.on_pointer_down(move |e: Event<PointerEventData>| {
-                let event = e.try_map(|d| match d {
-                    PointerEventData::Mouse(m) if m.button == Some(MouseButton::Left) => {
-                        Some(FocusPressEventData::Mouse(m))
-                    }
-                    PointerEventData::Touch(t) => Some(FocusPressEventData::Touch(t)),
-                    _ => None,
-                });
-                if let Some(event) = event {
-                    on_focus_press.call(event);
-                }
-            })
+            self.on_pointer_down(handler)
         }
     }
 }
@@ -531,16 +628,34 @@ pub enum PressEventData {
     Touch(TouchEventData),
 }
 
+/// Methods for setting the direction.
+pub trait DirectionExt: Sized {
+    /// Set the direction.
+    fn direction(self, direction: Direction) -> Self;
+
+    /// Set the direction to [`Direction::Vertical`].
+    fn vertical(self) -> Self {
+        self.direction(Direction::vertical())
+    }
+
+    /// Set the direction to [`Direction::Horizontal`].
+    fn horizontal(self) -> Self {
+        self.direction(Direction::horizontal())
+    }
+}
+
+impl<T: ContainerWithContentExt> DirectionExt for T {
+    fn direction(mut self, direction: Direction) -> Self {
+        self.layout_mut().layout.direction = direction;
+        self
+    }
+}
+
 /// Layout methods for containers that arrange children along a direction axis.
 pub trait ContainerWithContentExt
 where
     Self: LayoutExt,
 {
-    /// Set the axis children are stacked along. See [`Direction`].
-    fn direction(mut self, direction: Direction) -> Self {
-        self.layout_mut().layout.direction = direction;
-        self
-    }
     /// Set how children are aligned along the direction axis. See [`Alignment`].
     fn main_align(mut self, main_align: impl Into<Alignment>) -> Self {
         self.layout_mut().layout.main_alignment = main_align.into();
@@ -581,18 +696,6 @@ where
     /// Shift the element's children vertically by the given pixels.
     fn offset_y(mut self, offset_y: f32) -> Self {
         self.layout_mut().layout.offset_y = Length::new(offset_y);
-        self
-    }
-
-    /// Stack children vertically. Shorthand for [`direction`](Self::direction) set to [`Direction::Vertical`].
-    fn vertical(mut self) -> Self {
-        self.layout_mut().layout.direction = Direction::vertical();
-        self
-    }
-
-    /// Stack children horizontally. Shorthand for [`direction`](Self::direction) set to [`Direction::Horizontal`].
-    fn horizontal(mut self) -> Self {
-        self.layout_mut().layout.direction = Direction::horizontal();
         self
     }
 }
@@ -908,6 +1011,34 @@ where
         self
     }
 
+    /// Set a typeface argument. See [`FontArgument`].
+    fn font_argument(mut self, argument: FontArgument) -> Self {
+        self.text_style_data_mut().font_arguments.push(argument);
+        self
+    }
+
+    /// Set the palette of a color font. See [`FontPalette`].
+    fn font_palette(self, palette: impl Into<FontPalette>) -> Self {
+        self.font_argument(FontArgument::Palette(palette.into()))
+    }
+
+    /// Set a variable font axis. See [`FontVariation`].
+    ///
+    /// ```
+    /// # use freya_core::prelude::*;
+    /// label()
+    ///     .font_family("Inter")
+    ///     .font_variation(("wght", 650.))
+    ///     .font_variation(("opsz", 24.))
+    ///     .text("Hello");
+    /// ```
+    fn font_variation(self, variation: impl TryInto<FontVariation>) -> Self {
+        match variation.try_into() {
+            Ok(variation) => self.font_argument(FontArgument::Variation(variation)),
+            Err(_) => self,
+        }
+    }
+
     /// Set the slant (style) of the font. See [`FontSlant`].
     fn font_slant(mut self, font_slant: impl Into<FontSlant>) -> Self {
         self.text_style_data_mut().font_slant = Some(font_slant.into());
@@ -1199,6 +1330,12 @@ pub trait EffectExt: Sized {
     /// Rotate the element by the given angle in degrees.
     fn rotation(mut self, rotation: f32) -> Self {
         self.effect_mut().rotation = Some(rotation);
+        self
+    }
+
+    /// Mask this element and its children using the fill's opacity.
+    fn mask(mut self, mask: impl Into<Fill>) -> Self {
+        self.effect_mut().mask = Some(mask.into());
         self
     }
 
