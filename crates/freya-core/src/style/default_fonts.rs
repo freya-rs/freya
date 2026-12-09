@@ -1,35 +1,46 @@
 use std::borrow::Cow;
 
 pub fn default_fonts() -> Vec<Cow<'static, str>> {
-    let mut fonts = vec!["Noto Sans".into(), "Arial".into()];
-    if cfg!(target_os = "windows") {
-        fonts.insert(0, "Segoe UI".into());
-        fonts.insert(1, "Segoe UI Emoji".into());
-    } else if cfg!(target_os = "macos") {
-        fonts.insert(0, ".AppleSystemUIFont".into());
-    } else if cfg!(target_os = "linux") {
-        fonts.insert(0, "Ubuntu".into());
-        fonts.insert(1, "Adwaita Sans".into());
-    } else if cfg!(target_os = "android") {
-        fonts.insert(0, "Roboto".into());
-    }
-    fonts
+    system_ui_fonts()
+        .iter()
+        .copied()
+        .chain(["Noto Sans", "Arial"])
+        .map(Cow::Borrowed)
+        .collect()
 }
 
-/// OS-specific monospace fonts.
-pub fn default_monospace_fonts() -> Vec<Cow<'static, str>> {
-    let mut fonts = vec!["Noto Sans Mono".into(), "Courier New".into()];
+pub(crate) fn system_ui_fonts() -> &'static [&'static str] {
     if cfg!(target_os = "windows") {
-        fonts.insert(0, "Cascadia Mono".into());
-        fonts.insert(1, "Consolas".into());
+        &["Segoe UI", "Segoe UI Emoji"]
     } else if cfg!(target_os = "macos") {
-        fonts.insert(0, "Menlo".into());
+        &[".AppleSystemUIFont"]
     } else if cfg!(target_os = "linux") {
-        fonts.insert(0, "Ubuntu Mono".into());
-        fonts.insert(1, "Adwaita Mono".into());
-        fonts.insert(2, "DejaVu Sans Mono".into());
+        &["Ubuntu", "Adwaita Sans"]
     } else if cfg!(target_os = "android") {
-        fonts.insert(0, "monospace".into());
+        &["Roboto"]
+    } else {
+        &[]
     }
-    fonts
+}
+
+/// Returns the platform's monospace families in preference order.
+pub fn default_monospace_fonts() -> Vec<Cow<'static, str>> {
+    let platform_fonts: &[&str] = if cfg!(target_os = "windows") {
+        &["Cascadia Mono", "Consolas"]
+    } else if cfg!(target_os = "macos") {
+        &["Menlo"]
+    } else if cfg!(target_os = "linux") {
+        &["Ubuntu Mono", "Adwaita Mono", "DejaVu Sans Mono"]
+    } else if cfg!(target_os = "android") {
+        &["monospace"]
+    } else {
+        &[]
+    };
+
+    platform_fonts
+        .iter()
+        .copied()
+        .chain(["Noto Sans Mono", "Courier New"])
+        .map(Cow::Borrowed)
+        .collect()
 }

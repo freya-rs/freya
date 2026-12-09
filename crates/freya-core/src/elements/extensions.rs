@@ -68,6 +68,10 @@ use crate::{
     layers::Layer,
     prelude::*,
     style::{
+        default_fonts::{
+            default_monospace_fonts,
+            system_ui_fonts,
+        },
         font_argument::FontArgument,
         font_feature::FontFeature,
         font_palette::FontPalette,
@@ -1008,6 +1012,22 @@ where
         self.text_style_data_mut()
             .font_families
             .push(font_family.into());
+        self
+    }
+
+    /// Add Freya's UI font families for the current platform in preference order.
+    fn system_ui_font(mut self) -> Self {
+        self.text_style_data_mut()
+            .font_families
+            .extend(system_ui_fonts().iter().copied().map(Cow::Borrowed));
+        self
+    }
+
+    /// Add Freya's monospace font families for the current platform in preference order.
+    fn ui_monospace_font(mut self) -> Self {
+        self.text_style_data_mut()
+            .font_families
+            .extend(default_monospace_fonts());
         self
     }
 

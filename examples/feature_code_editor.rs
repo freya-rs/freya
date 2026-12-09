@@ -18,7 +18,8 @@ fn main() {
 fn app() -> impl IntoElement {
     use_init_theme(|| dark_theme().with_dark_code_editor());
     let a11y_id = use_a11y();
-    let editor = use_state(move || {
+    let font_family = Platform::monospace_fonts()[0].clone();
+    let editor = use_state(|| {
         let path = PathBuf::from("./crates/freya-code-editor/src/editor_ui.rs");
         let rope = Rope::from_str(&std::fs::read_to_string(&path).unwrap());
         let language = EditorLanguage::new(
@@ -31,9 +32,11 @@ fn app() -> impl IntoElement {
             ..EditorSyntaxTheme::dark()
         });
         editor.parse();
-        editor.measure(14., "Jetbrains Mono");
+        editor.measure(14., &font_family);
         editor
     });
 
-    CodeEditor::new(editor, a11y_id).background((20, 20, 20))
+    CodeEditor::new(editor, a11y_id)
+        .font_family(font_family)
+        .background((20, 20, 20))
 }

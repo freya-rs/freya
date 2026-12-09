@@ -27,6 +27,7 @@ use freya_components::{
 };
 use freya_core::{
     elements::rect::Rect,
+    integration::default_monospace_fonts,
     prelude::*,
 };
 use pulldown_cmark::{
@@ -139,7 +140,7 @@ impl MarkdownViewer {
             key: DiffKey::None,
             theme: None,
             inline_element: None,
-            code_editor_font_family: Cow::Borrowed("Jetbrains Mono"),
+            code_editor_font_family: default_monospace_fonts()[0].clone(),
             #[cfg(feature = "code-editor")]
             language_resolver: None,
         }
@@ -168,7 +169,7 @@ impl MarkdownViewer {
         self
     }
 
-    /// Sets the font family used for code blocks. Defaults to `"Jetbrains Mono"`.
+    /// Sets the font family used for code blocks. Defaults to Freya's first monospace family.
     pub fn code_editor_font_family(mut self, font_family: impl Into<Cow<'static, str>>) -> Self {
         self.code_editor_font_family = font_family.into();
         self
@@ -630,7 +631,7 @@ fn styled_span(span: &TextSpan, text_color: Color, code_color: Color) -> Span<'s
         styled = styled.font_slant(FontSlant::Italic);
     }
     if span.code {
-        styled.font_family("monospace").color(code_color)
+        styled.ui_monospace_font().color(code_color)
     } else {
         styled.color(text_color)
     }
