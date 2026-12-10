@@ -2,7 +2,12 @@ pub mod reexports {
     pub use winit;
 }
 
-use std::sync::Arc;
+use std::{
+    any::Any,
+    cell::RefCell,
+    rc::Rc,
+    sync::Arc,
+};
 
 use freya_core::{
     integration::GlobalContexts,
@@ -11,6 +16,7 @@ use freya_core::{
         Platform,
     },
 };
+use winit::error::EventLoopError;
 
 use crate::{
     config::LaunchConfig,
@@ -57,6 +63,22 @@ pub mod tray {
     pub use crate::tray_icon::*;
 }
 
+/// An error that stopped the application from launching or running.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum LaunchError {
+    #[error("Failed to create event loop: {0}")]
+    CreateEventLoop(#[source] EventLoopError),
+    #[error("Failed to run event loop: {0}")]
+    RunEventLoop(#[source] EventLoopError),
+    #[error("Failed to load font {0}")]
+    LoadFont(String),
+    #[error("Failed to initialize software renderer: {0}")]
+    SoftwareRenderer(#[source] Box<dyn std::error::Error>),
+    #[error("The application panicked")]
+    Panic(Box<dyn Any + Send>),
+}
+
 /// Launch the application.
 ///
 /// If a custom event loop was provided via [`LaunchConfig::with_event_loop`], it will be used.
@@ -69,12 +91,15 @@ pub fn launch(launch_config: LaunchConfig) {
         not(debug_assertions),
         any(target_os = "linux", target_os = "macos", target_os = "windows")
     ))]
-    if let Err(panic_payload) = &result {
-        let description = panic_payload
-            .downcast_ref::<&str>()
-            .copied()
-            .or_else(|| panic_payload.downcast_ref::<String>().map(String::as_str))
-            .unwrap_or("The application crashed");
+    if let Err(error) = &result {
+        let description = match error {
+            LaunchError::Panic(payload) => payload
+                .downcast_ref::<&str>()
+                .map(|message| (*message).to_owned())
+                .or_else(|| payload.downcast_ref::<String>().cloned())
+                .unwrap_or_else(|| error.to_string()),
+            _ => error.to_string(),
+        };
         rfd::MessageDialog::new()
             .set_title("Fatal Error")
             .set_description(description)
@@ -86,12 +111,13 @@ pub fn launch(launch_config: LaunchConfig) {
     result.expect("The application crashed");
 }
 
-/// Launch the application and return with the error if any.
-pub fn try_launch(launch_config: LaunchConfig) -> std::thread::Result<()> {
+/// Launch the application and return a [`LaunchError`] on failure.
+pub fn try_launch(launch_config: LaunchConfig) -> Result<(), LaunchError> {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| launch_inner(launch_config)))
+        .map_err(LaunchError::Panic)?
 }
 
-fn launch_inner(mut launch_config: LaunchConfig) {
+fn launch_inner(mut launch_config: LaunchConfig) -> Result<(), LaunchError> {
     use std::collections::HashMap;
 
     use freya_engine::prelude::{
@@ -103,11 +129,12 @@ fn launch_inner(mut launch_config: LaunchConfig) {
     };
     use winit::event_loop::EventLoop;
 
-    let event_loop = launch_config.event_loop.take().unwrap_or_else(|| {
-        EventLoop::builder()
+    let event_loop = match launch_config.event_loop.take() {
+        Some(event_loop) => event_loop,
+        None => EventLoop::builder()
             .build()
-            .expect("Failed to create event loop.")
-    });
+            .map_err(LaunchError::CreateEventLoop)?,
+    };
 
     let (sender, receiver) = std::sync::mpsc::channel();
     let proxy = RendererSender::new(event_loop.create_proxy(), sender);
@@ -119,7 +146,7 @@ fn launch_inner(mut launch_config: LaunchConfig) {
     for (font_name, font_data) in &launch_config.embedded_fonts {
         let typeface = font_mgr
             .new_from_data(SkData::new_copy(font_data), None)
-            .unwrap_or_else(|| panic!("Failed to load font {font_name}."));
+            .ok_or_else(|| LaunchError::LoadFont(font_name.to_string()))?;
         register_font_typeface(&mut provider, font_name.as_ref(), typeface);
     }
     let font_mgr: FontMgr = provider.clone().into();
@@ -159,7 +186,9 @@ fn launch_inner(mut launch_config: LaunchConfig) {
         global_tasks.spawn(task(LaunchHandle(proxy.clone())));
     }
 
+    let launch_error = Rc::new(RefCell::new(None));
     let renderer = WinitRenderer {
+        launch_error: launch_error.clone(),
         windows: HashMap::default(),
         global_contexts,
         #[cfg(feature = "tray")]
@@ -199,7 +228,9 @@ fn launch_inner(mut launch_config: LaunchConfig) {
         }));
     }
 
-    event_loop
-        .run_app(Box::new(renderer))
-        .expect("Failed to run event loop");
+    let result = event_loop.run_app(Box::new(renderer));
+    if let Some(error) = launch_error.borrow_mut().take() {
+        return Err(error);
+    }
+    result.map_err(LaunchError::RunEventLoop)
 }

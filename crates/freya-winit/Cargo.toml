@@ -18,6 +18,7 @@ workspace = true
 freya-core = { workspace = true }
 freya-components = { workspace = true }
 torin = { workspace = true }
+thiserror = { workspace = true }
 tracing = { workspace = true }
 
 # Rendering

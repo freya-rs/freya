@@ -131,6 +131,7 @@ pub mod prelude {
     #[cfg_attr(feature = "docs", doc(cfg(feature = "winit")))]
     #[cfg(feature = "winit")]
     pub use freya_winit::{
+        LaunchError,
         WindowDragExt,
         WinitPlatformExt,
         WinitPlatformWindowExt,
@@ -165,10 +166,10 @@ pub mod prelude {
         freya_winit::launch(with_launch_inner(launch_config))
     }
 
-    /// Launch the application and return with the error if any.
+    /// Launch the application and return a [`LaunchError`] on failure.
     #[cfg_attr(feature = "docs", doc(cfg(feature = "winit")))]
     #[cfg(feature = "winit")]
-    pub fn try_launch(launch_config: LaunchConfig) -> std::thread::Result<()> {
+    pub fn try_launch(launch_config: LaunchConfig) -> Result<(), LaunchError> {
         freya_winit::try_launch(with_launch_inner(launch_config))
     }
 
