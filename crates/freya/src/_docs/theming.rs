@@ -30,7 +30,8 @@
 //! ## 2. Use theme extension traits
 //!
 //! [`RectThemeExt`](crate::prelude::RectThemeExt) and
-//! [`LabelThemeExt`](crate::prelude::LabelThemeExt) add builders that read from the active theme.
+//! [`LabelThemeExt`](crate::prelude::LabelThemeExt) add builders for theme colors.
+//! [`TextRoleExt`](crate::prelude::TextRoleExt) adds builders for theme font sizes.
 //!
 //! ```rust,no_run
 //! # use freya::prelude::*;

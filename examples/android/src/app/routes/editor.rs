@@ -140,7 +140,8 @@ impl Component for EditorDemo {
     fn render(&self) -> impl IntoElement {
         let a11y_id = use_a11y();
 
-        let editor = use_state(move || {
+        let font_family = Platform::monospace_fonts()[0].clone();
+        let editor = use_state(|| {
             let rope = Rope::from_str(SAMPLE_CODE);
             let language = EditorLanguage::new(
                 tree_sitter_rust::LANGUAGE,
@@ -149,13 +150,14 @@ impl Component for EditorDemo {
             let mut editor = CodeEditorData::new(rope, language);
             editor.set_theme(EditorSyntaxTheme::default());
             editor.parse();
-            editor.measure(14., "Jetbrains Mono");
+            editor.measure(14., &font_family);
             editor
         });
 
-        rect()
-            .expanded()
-            .padding(8.)
-            .child(CodeEditor::new(editor, a11y_id).line_height(1.3))
+        rect().expanded().padding(8.).child(
+            CodeEditor::new(editor, a11y_id)
+                .font_family(font_family)
+                .line_height(1.3),
+        )
     }
 }
