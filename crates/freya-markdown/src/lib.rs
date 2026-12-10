@@ -16,6 +16,7 @@ use freya_components::{
     define_theme,
     density::PaddingRole,
     get_theme_or_default,
+    selectable_text::SelectableText,
     table::{
         Table,
         TableRow,
@@ -636,17 +637,15 @@ fn styled_span(span: &TextSpan, text_color: Color, code_color: Color) -> Span<'s
     }
 }
 
-/// Render text spans as a paragraph element.
 fn render_spans(
     spans: &[TextSpan],
     base_font_size: f32,
     text_color: Color,
     code_color: Color,
-) -> Paragraph {
-    paragraph().font_size(base_font_size).spans_iter(
-        spans
-            .iter()
-            .map(|span| styled_span(span, text_color, code_color)),
+) -> SelectableText {
+    spans.iter().fold(
+        SelectableText::new().font_size(base_font_size),
+        |text, span| text.span(styled_span(span, text_color, code_color)),
     )
 }
 
@@ -696,28 +695,47 @@ fn render_list(
         }))
 }
 
-/// Render a markdown image.
 #[cfg(feature = "remote-asset")]
-fn render_image(url: &str, alt: &str, text_color: Color) -> Element {
-    match url.parse::<Url>() {
-        Ok(uri) => ImageViewer::new(uri)
-            .a11y_alt(alt)
-            .aspect_ratio(AspectRatio::Fit)
-            .into(),
-        Err(_) => label()
-            .text(format!("[Invalid image URL: {}]", url))
-            .color(text_color)
-            .into(),
-    }
+fn render_image(url: &str, alt: &str) -> Result<Element, String> {
+    let uri = url
+        .parse::<Url>()
+        .map_err(|_| format!("[Invalid image URL: {url}]"))?;
+    Ok(ImageViewer::new(uri)
+        .a11y_alt(alt)
+        .aspect_ratio(AspectRatio::Fit)
+        .into())
 }
 
-/// Render a markdown image as its alt text when remote assets are disabled.
 #[cfg(not(feature = "remote-asset"))]
-fn render_image(_url: &str, alt: &str, text_color: Color) -> Element {
-    label()
-        .text(format!("[Image: {}]", alt))
-        .color(text_color)
-        .into()
+fn render_image(_url: &str, alt: &str) -> Result<Element, String> {
+    Err(format!("[Image: {alt}]"))
+}
+
+#[cfg(feature = "router")]
+fn render_link(
+    url: String,
+    title: Option<String>,
+    content: &[Inline],
+    font_size: f32,
+    link_color: Color,
+    code_color: Color,
+) -> Link {
+    let tooltip = title
+        .filter(|title| !title.is_empty())
+        .map_or(LinkTooltip::Default, LinkTooltip::Custom);
+    let content = content.iter().fold(
+        paragraph().font_size(font_size),
+        |paragraph, item| match item {
+            Inline::Span(span) => paragraph.span(styled_span(span, link_color, code_color)),
+            Inline::Image { url, alt } => match render_image(url, alt) {
+                Ok(image) => paragraph.child(image),
+                Err(fallback) => paragraph.span(Span::new(fallback).color(link_color)),
+            },
+            Inline::Link { .. } | Inline::Html(_) => paragraph,
+        },
+    );
+
+    Link::new(url).tooltip(tooltip).child(content)
 }
 
 /// Render a paragraph's content, flowing inline links (colored with `link_color`) and images
@@ -729,12 +747,15 @@ fn render_content(
     link_color: Color,
     code_color: Color,
     inline_element: Option<&Callback<String, Option<Element>>>,
-) -> Paragraph {
-    let mut result = paragraph().font_size(base_font_size);
+) -> SelectableText {
+    let mut result = SelectableText::new().font_size(base_font_size);
     for item in content {
         result = match item {
             Inline::Span(span) => result.span(styled_span(span, text_color, code_color)),
-            Inline::Image { url, alt } => result.child(render_image(url, alt, text_color)),
+            Inline::Image { url, alt } => match render_image(url, alt) {
+                Ok(image) => result.child(image),
+                Err(fallback) => result.span(Span::new(fallback).color(text_color)),
+            },
             Inline::Html(raw) => {
                 match inline_element.and_then(|handler| handler.call(raw.clone())) {
                     Some(element) => result.child(element),
@@ -746,36 +767,23 @@ fn render_content(
                 url,
                 title,
                 content,
-            } => {
-                let mut tooltip = LinkTooltip::Default;
-                if let Some(title) = title
-                    && !title.is_empty()
-                {
-                    tooltip = LinkTooltip::Custom(title.clone());
-                }
-                result.child(
-                    Link::new(url.clone())
-                        .tooltip(tooltip)
-                        .child(render_content(
-                            content,
-                            base_font_size,
-                            link_color,
-                            link_color,
-                            code_color,
-                            inline_element,
-                        )),
-                )
-            }
+            } => result.child(render_link(
+                url.clone(),
+                title.clone(),
+                content,
+                base_font_size,
+                link_color,
+                code_color,
+            )),
             #[cfg(not(feature = "router"))]
-            Inline::Link { content, .. } => {
-                content.iter().fold(result, |paragraph, item| match item {
-                    Inline::Span(span) => paragraph.span(styled_span(span, link_color, code_color)),
-                    Inline::Image { url, alt } => {
-                        paragraph.child(render_image(url, alt, text_color))
-                    }
-                    _ => paragraph,
-                })
-            }
+            Inline::Link { content, .. } => content.iter().fold(result, |text, item| match item {
+                Inline::Span(span) => text.span(styled_span(span, link_color, code_color)),
+                Inline::Image { url, alt } => match render_image(url, alt) {
+                    Ok(image) => text.child(image),
+                    Err(fallback) => text.span(Span::new(fallback).color(text_color)),
+                },
+                _ => text,
+            }),
         };
     }
     result
@@ -866,8 +874,8 @@ impl Component for MarkdownViewer {
                         .corner_radius(6.)
                         .padding(theme.code_block_padding)
                         .child(
-                            label()
-                                .text(code)
+                            SelectableText::new()
+                                .span(code)
                                 .font_family(self.code_editor_font_family.clone())
                                 .font_size(code_font_size)
                                 .color(color_code),
@@ -883,34 +891,19 @@ impl Component for MarkdownViewer {
                 }
                 MarkdownElement::Image { url, alt } => rect()
                     .key(idx)
-                    .child(render_image(&url, &alt, color))
+                    .child(match render_image(&url, &alt) {
+                        Ok(image) => image,
+                        Err(fallback) => SelectableText::new().color(color).span(fallback).into(),
+                    })
                     .into(),
                 #[cfg(feature = "router")]
                 MarkdownElement::Link {
                     url,
                     title,
                     content,
-                } => {
-                    let mut tooltip = LinkTooltip::Default;
-                    if let Some(title) = title
-                        && !title.is_empty()
-                    {
-                        tooltip = LinkTooltip::Custom(title);
-                    }
-
-                    Link::new(url)
-                        .tooltip(tooltip)
-                        .child(render_content(
-                            &content,
-                            paragraph_size,
-                            color_link,
-                            color_link,
-                            color_code,
-                            self.inline_element.as_ref(),
-                        ))
-                        .key(idx)
-                        .into()
-                }
+                } => render_link(url, title, &content, paragraph_size, color_link, color_code)
+                    .key(idx)
+                    .into(),
                 #[cfg(not(feature = "router"))]
                 MarkdownElement::Link { content, .. } => render_content(
                     &content,
