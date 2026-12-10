@@ -19,7 +19,13 @@ features = ["all-publish"]
 no-default-features = true
 
 [features]
-default = ["winit", "gpu", "accessibility", "platform-text-gamma"]
+default = [
+  "winit",
+  "gpu",
+  "accessibility",
+  "platform-text-gamma",
+  "crash-dialog",
+]
 # Shortcuts
 all = ["all-crossplatform", "tray", "html", "camera", "video"]
 all-crossplatform = ["all-crossplatform-cpu", "gpu"]
