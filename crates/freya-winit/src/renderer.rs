@@ -646,7 +646,9 @@ impl WinitRenderer {
                                 &mut self.graphics_context,
                             ) {
                                 Ok(app_window) => app_window,
-                                Err(error) => return self.exit_with_error(active_event_loop, error),
+                                Err(error) => {
+                                    return self.exit_with_error(active_event_loop, error);
+                                }
                             };
                             let window_id = app_window.window.id();
                             let _ = self.proxy.send_message(RendererMessage::Window(
