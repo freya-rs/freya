@@ -195,6 +195,6 @@ fn launch_inner(mut launch_config: LaunchConfig) {
     }
 
     event_loop
-        .run_app(renderer)
+        .run_app(Box::new(renderer))
         .expect("Failed to run event loop");
 }
