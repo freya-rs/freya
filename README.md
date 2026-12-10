@@ -111,7 +111,7 @@ fn app() -> impl IntoElement {
 
 Freya comes with a set of components out of the box, from simple like `Button`, `Switch`, `Slider` to more complex like `VirtualScrollView`, `Calendar`, `ColorPicker`, etc.
 
-You can check all the examples that start with `component_` in the [examples folder](https://github.com/freya-rs/freya/blob/main/examples/).
+You can browse every example in the [examples folder](./examples/README.md); the ones starting with `component_` cover the built-in components.
 
 Example of [`component_input.rs`](https://github.com/freya-rs/freya/blob/main/examples/component_input.rs):
 <div align="center">
