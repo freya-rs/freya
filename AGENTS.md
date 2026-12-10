@@ -18,11 +18,28 @@ Rust examples are located in the `./examples` folder.
 The `./website` folder contains the Astro website.
 Documentation is located in `./crates/freya/src/_docs`.
 
+## Comments
+
+- Skip comments when the code or name already explains the behavior.
+- State the rule directly in plain words. Use one line when possible and never more than two for an implementation comment.
+- Avoid comma-heavy sentences. Do not use colons, semicolons or em dashes in implementation comments.
+- Leave out design reasoning and justification. Explain why only when it is needed to understand the code.
+- Use `///` doc comments for API behavior that callers need to know.
+
+**Before**
+
+> When an item is moved to another position in the list, use its key to track keyboard focus: keeping focus at the old position would focus a different item.
+
+**After**
+
+```rust
+// Preserve focus by item key rather than position.
+```
+
 ## Rust
 
 - Avoid unwrap() in library / examples code unless it is completely necessary, prefer to handle errors explicitly. Its fine in tests though.
 - Don't use `super::` for imports, prefer `crate::`
-- Don't put unnecessary comments, if you are adding/refactoring a feature prefer to write doc comments `///` with a proper but not big explanation.
 - Always implement the `KeyExt` trait for components to enable key-based reconciliation.
 - Use `#[derive(PartialEq)]` for component structs to enable proper diffing and updates.
 - Use `use freya_core::prelude::*;` to import common types and traits in component files.
