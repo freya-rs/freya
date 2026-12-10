@@ -44,23 +44,21 @@
 //!     });
 //!
 //!     rect()
-//!         .theme_font_size(TextRole::Content)
+//!         .body()
 //!         .child(label().title().text("Settings"))
-//!         .child("This text inherits the content size")
+//!         .child("This text inherits the body size")
 //!         .child(Button::new().child("Save"))
-//!         .child(
-//!             label()
-//!                 .theme_font_size(TextRole::Caption)
-//!                 .text("Supporting text"),
-//!         )
+//!         .child(rect().caption().child("Supporting text"))
 //! }
 //! ```
 //!
 //! Use `Preference::Reference(TextRole::Control.key())` in a component theme's `font_size` field.
 //! A per-instance override such as `Button::new().font_size(18.)` uses a fixed size.
 //!
-//! The `title`, `subtitle`, `body`, `caption` and `overline` label helpers use the same scale.
-//! Set `font_size` after `theme_font_size` or on a child element to override the role's size.
+//! [`TextRoleExt`](crate::prelude::TextRoleExt) provides `title`, `subtitle`, `body`, `caption`, and
+//! `overline` on text elements and containers that support inherited text styling.
+//! Use `theme_font_size(role)` to pass a [`TextRole`](crate::prelude::TextRole) directly.
+//! Set `font_size` after the role helper or on a child element to override the role's size.
 //!
 //! With `AndroidPlugin`, both themed and explicit font sizes follow Android's Font size setting.
 //!
