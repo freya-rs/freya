@@ -161,11 +161,11 @@ freya-skia-safe = { version = "0.105.0-beta.5", features = [
   "webp",
 ] }
 bytes = "1.10.1"
-rfd = "0.17"
 
 # Desktop renderer
 raw-window-handle = "0.6.0"
 winit = "=0.31.0-beta.5"
+rfd = "0.18"
 
 # Tray
 tray-icon = { version = "0.26.1", default-features = false, features = [
