@@ -159,7 +159,7 @@ fn app() -> impl IntoElement {
   <img src="https://github.com/user-attachments/assets/ab0c4637-7c04-4dd3-8c6f-c841d4e163d7">
 </div>
 
-[Portal example](https://github.com/freya-rs/freya/blob/main/examples/animation_portal.rs)
+[Portal example](https://github.com/freya-rs/freya/blob/main/examples/component_portal.rs)
 
 [Component Portal](https://github.com/user-attachments/assets/720dd8ec-2a76-4f80-8787-25b3ebb06611)
 
