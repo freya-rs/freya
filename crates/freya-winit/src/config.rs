@@ -100,7 +100,7 @@ pub struct WindowConfig {
     /// Enable Window decorations.
     pub(crate) decorations: bool,
     /// Title for the Window.
-    pub(crate) title: &'static str,
+    pub(crate) title: Cow<'static, str>,
     /// Make the Window transparent or not.
     pub(crate) transparent: bool,
     /// Background color of the Window.
@@ -161,7 +161,7 @@ impl WindowConfig {
             min_size: None,
             max_size: None,
             decorations: true,
-            title: "Freya",
+            title: Cow::Borrowed("Freya"),
             transparent: false,
             background: Color::WHITE,
             resizable: true,
@@ -208,8 +208,8 @@ impl WindowConfig {
     }
 
     /// Specify the Window title.
-    pub fn with_title(mut self, title: &'static str) -> Self {
-        self.title = title;
+    pub fn with_title(mut self, title: impl Into<Cow<'static, str>>) -> Self {
+        self.title = title.into();
         self
     }
 

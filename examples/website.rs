@@ -48,7 +48,8 @@ struct Home;
 impl Component for Home {
     fn render(&self) -> impl IntoElement {
         let editor_a11y_id = use_a11y();
-        let editor = use_state(move || {
+        let font_family = Platform::monospace_fonts()[0].clone();
+        let editor = use_state(|| {
             let rope = Rope::from_str(CODE);
             let language = EditorLanguage::new(
                 tree_sitter_rust::LANGUAGE,
@@ -60,7 +61,7 @@ impl Component for Home {
                 ..EditorSyntaxTheme::dark()
             });
             editor.parse();
-            editor.measure(14., "Jetbrains Mono");
+            editor.measure(14., &font_family);
             editor
         });
 
@@ -140,6 +141,7 @@ impl Component for Home {
                                     .cross_align(Alignment::Center)
                                     .child(
                                         CodeEditor::new(editor, editor_a11y_id)
+                                            .font_family(font_family)
                                             .background(Color::TRANSPARENT)
                                             .line_selected_background(Color::TRANSPARENT)
                                             .read_only(true)
