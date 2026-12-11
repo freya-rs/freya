@@ -46,6 +46,7 @@ allow-build-scripts = [
   { name = "core-foundation-sys" },
   { name = "coreaudio-sys" },
   { name = "cpal" },
+  { name = "cpufeatures" },
   { name = "crc32fast" },
   { name = "crossbeam-deque" },
   { name = "crossbeam-epoch" },

@@ -9,7 +9,10 @@ use freya_components::{
         use_scroll_controller,
     },
 };
-use freya_core::prelude::*;
+use freya_core::{
+    integration::default_monospace_fonts,
+    prelude::*,
+};
 use freya_edit::{
     EditableConfig,
     EditableEvent,
@@ -58,7 +61,7 @@ impl CodeEditor {
             read_only: false,
             gutter: true,
             show_whitespace: true,
-            font_family: Cow::Borrowed("Jetbrains Mono"),
+            font_family: default_monospace_fonts()[0].clone(),
             a11y_id,
             a11y_auto_focus: false,
             cursor_mode: CursorMode::Expanded,
@@ -103,7 +106,7 @@ impl CodeEditor {
         self
     }
 
-    /// Sets the font family used in the editor. Defaults to `"Jetbrains Mono"`.
+    /// Sets the font family used in the editor. Defaults to Freya's first monospace family.
     pub fn font_family(mut self, font_family: impl Into<Cow<'static, str>>) -> Self {
         self.font_family = font_family.into();
         self

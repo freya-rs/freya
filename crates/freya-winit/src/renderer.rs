@@ -1,5 +1,6 @@
 use std::{
     borrow::Cow,
+    cell::RefCell,
     fmt,
     io,
     rc::Rc,
@@ -61,6 +62,7 @@ use winit::{
 #[cfg(feature = "accessibility")]
 use crate::integration::is_ime_role;
 use crate::{
+    LaunchError,
     accessibility::AccessibilityTask,
     clipboard::PendingClipboardRead,
     config::{
@@ -118,6 +120,7 @@ impl RendererSender {
 }
 
 pub struct WinitRenderer {
+    pub(crate) launch_error: Rc<RefCell<Option<LaunchError>>>,
     pub windows_configs: Vec<WindowConfig>,
     #[cfg(feature = "tray")]
     pub(crate) tray: (
@@ -170,7 +173,8 @@ pub struct RendererContext<'a> {
 }
 
 impl RendererContext<'_> {
-    pub fn launch_window(&mut self, window_config: WindowConfig) -> WindowId {
+    /// Open a window and return an error if its renderer cannot be initialized.
+    pub fn launch_window(&mut self, window_config: WindowConfig) -> Result<WindowId, LaunchError> {
         let app_window = AppWindow::new(
             window_config,
             self.active_event_loop,
@@ -181,7 +185,7 @@ impl RendererContext<'_> {
             self.fallback_fonts,
             self.gpu_resource_cache_limit,
             self.graphics_context,
-        );
+        )?;
 
         let window_id = app_window.window.id();
 
@@ -194,7 +198,7 @@ impl RendererContext<'_> {
 
         self.windows.insert(window_id, app_window);
 
-        window_id
+        Ok(window_id)
     }
 
     pub fn windows(&self) -> &FxHashMap<WindowId, AppWindow> {
@@ -350,8 +354,8 @@ impl ApplicationHandler for WinitRenderer {
                 }
             }
 
-            for window_config in self.windows_configs.drain(..) {
-                let app_window = AppWindow::new(
+            for window_config in std::mem::take(&mut self.windows_configs) {
+                let app_window = match AppWindow::new(
                     window_config,
                     active_event_loop,
                     &self.proxy,
@@ -361,7 +365,10 @@ impl ApplicationHandler for WinitRenderer {
                     &self.fallback_fonts,
                     self.gpu_resource_cache_limit,
                     &mut self.graphics_context,
-                );
+                ) {
+                    Ok(app_window) => app_window,
+                    Err(error) => return self.exit_with_error(active_event_loop, error),
+                };
 
                 self.proxy
                     .send_message(RendererMessage::Window(RendererWindowMessage {
@@ -380,21 +387,30 @@ impl ApplicationHandler for WinitRenderer {
                 .proxy
                 .send_message(RendererMessage::App(RendererAppMessage::PollFutures));
         } else {
-            let old_windows: Vec<_> = self.windows.drain().collect();
-            for (old_id, mut app_window) in old_windows {
+            let old_ids: Vec<_> = self.windows.keys().copied().collect();
+            for old_id in old_ids {
+                let Some(mut app_window) = self.windows.remove(&old_id) else {
+                    continue;
+                };
                 #[cfg(target_os = "android")]
                 if app_window.driver.is_some() {
                     self.windows.insert(old_id, app_window);
                     continue;
                 }
 
-                let (new_driver, new_window) = GraphicsDriver::new(
+                let (new_driver, new_window) = match GraphicsDriver::new(
                     active_event_loop,
                     app_window.window_attributes.clone(),
                     self.gpu_resource_cache_limit,
                     app_window.renderer,
                     &mut self.graphics_context,
-                );
+                ) {
+                    Ok(window) => window,
+                    Err(error) => {
+                        self.windows.insert(old_id, app_window);
+                        return self.exit_with_error(active_event_loop, error);
+                    }
+                };
 
                 let new_id = new_window.id();
                 Platform::get().unregister_window(old_id.into_raw() as u64);
@@ -437,7 +453,10 @@ impl ApplicationHandler for WinitRenderer {
     }
 
     fn proxy_wake_up(&mut self, active_event_loop: &dyn ActiveEventLoop) {
-        while let Ok(message) = self.messages.try_recv() {
+        while self.launch_error.borrow().is_none() {
+            let Ok(message) = self.messages.try_recv() else {
+                break;
+            };
             self.dispatch_message(active_event_loop, message);
         }
     }
@@ -457,6 +476,11 @@ impl ApplicationHandler for WinitRenderer {
 }
 
 impl WinitRenderer {
+    fn exit_with_error(&mut self, event_loop: &dyn ActiveEventLoop, error: LaunchError) {
+        self.launch_error.borrow_mut().get_or_insert(error);
+        event_loop.exit();
+    }
+
     /// Processes buffered input when due.
     fn process_pending_events(&mut self) {
         let now = Instant::now();
@@ -610,7 +634,7 @@ impl WinitRenderer {
                             let _ = response.send(result);
                         }
                         WinitCommand::LaunchWindow { window_config, ack } => {
-                            let app_window = AppWindow::new(
+                            let app_window = match AppWindow::new(
                                 *window_config,
                                 active_event_loop,
                                 &self.proxy,
@@ -620,7 +644,12 @@ impl WinitRenderer {
                                 &self.fallback_fonts,
                                 self.gpu_resource_cache_limit,
                                 &mut self.graphics_context,
-                            );
+                            ) {
+                                Ok(app_window) => app_window,
+                                Err(error) => {
+                                    return self.exit_with_error(active_event_loop, error);
+                                }
+                            };
                             let window_id = app_window.window.id();
                             let _ = self.proxy.send_message(RendererMessage::Window(
                                 RendererWindowMessage {
