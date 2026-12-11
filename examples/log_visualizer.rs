@@ -32,6 +32,7 @@ fn app() -> impl IntoElement {
         while ticks.next().await.is_some() {
             let message = MESSAGES[rand::rng().random_range(0..MESSAGES.len())];
             lines.write().push(message);
+            scroll_controller.stop();
             scroll_controller.scroll_to(ScrollPosition::End, Direction::Vertical);
         }
     });
