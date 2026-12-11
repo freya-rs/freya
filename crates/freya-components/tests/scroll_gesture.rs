@@ -234,6 +234,53 @@ fn touch_drag_ends_when_its_view_is_removed() {
     assert!(position(&test, page).1 > 0.);
 }
 
+/// A finger held still for a while before lifting leaves nothing to fling with, as with a touchpad.
+#[test]
+fn android_touch_lift_after_a_pause_does_not_fling() {
+    for virtualized in [false, true] {
+        let (mut test, mut controller) = setup(virtualized, TargetPlatform::Android);
+        controller.scroll_to_y(2250.);
+        test.sync_and_update();
+
+        test.press_touch_at((100., 250.));
+        for step in 1..=3 {
+            test.move_touch_to((100., 250. + step as f64 * 10.));
+        }
+        test.poll(Duration::from_millis(8), Duration::from_millis(150));
+        let before_release = position(&test, controller);
+        test.release_touch_at((100., 280.));
+        assert_eq!(position(&test, controller), before_release);
+    }
+}
+
+/// A flick that reverses a running fling throws the page the way the finger went, even when the reversal is one movement
+/// long: the momentum caught from the fling counts only toward the same direction.
+#[test]
+fn android_reversed_flick_flings_with_the_finger() {
+    for virtualized in [false, true] {
+        let (mut test, mut controller) = setup(virtualized, TargetPlatform::Android);
+        controller.scroll_to_y(2250.);
+        test.sync_and_update();
+
+        // Finger up: a fling toward the end, still running when the finger comes back.
+        test.press_touch_at((100., 250.));
+        for step in 1..=3 {
+            test.move_touch_to((100., 250. - step as f64 * 30.));
+        }
+        test.release_touch_at((100., 160.));
+        test.poll_n(Duration::from_millis(8), 2);
+
+        // Finger down, once: the page goes toward the start, with the finger, not back the way the fling went.
+        test.press_touch_at((100., 250.));
+        test.move_touch_to((100., 270.));
+        let before_release = position(&test, controller).0;
+        test.release_touch_at((100., 270.));
+        let (rendered, target) = position(&test, controller);
+        assert_eq!(rendered, before_release);
+        assert!(target < rendered, "flung to {target} from {rendered}");
+    }
+}
+
 fn setup_buttons(virtualized: bool) -> (TestingRunner, State<usize>, ScrollController) {
     let (mut test, (presses, controller)) = TestingRunner::new(
         move || {

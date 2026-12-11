@@ -370,8 +370,20 @@ impl Drag {
             .as_secs_f64()
             .max(DRAG_MIN_SAMPLE_TIME);
 
-        let velocity = (delta / elapsed_seconds).with_max_length(FLING_MAX_SPEED);
-        self.velocity = self.velocity.lerp(velocity, 0.5);
+        let sample = (delta / elapsed_seconds).with_max_length(FLING_MAX_SPEED);
+        // Momentum carries over only along the finger: on an axis the finger reversed, the old velocity is dropped
+        // instead of averaged in, so a short flick against a running fling does not throw the page back the way it was going.
+        let blend = |old: f64, new: f64| {
+            if old * new < 0.0 {
+                new
+            } else {
+                old + (new - old) * 0.5
+            }
+        };
+        self.velocity = ScrollVector::new(
+            blend(self.velocity.x, sample.x),
+            blend(self.velocity.y, sample.y),
+        );
         self.last_move = now;
     }
 }
@@ -451,9 +463,7 @@ impl ScrollController {
             TouchPhase::Moved => self.drag.write().track(-delta),
             TouchPhase::Ended => {
                 let bounds = *self.bounds.peek();
-                if self.drag.peek().last_move.elapsed() < FLING_RELEASE_TIMEOUT
-                    && let Some((content, viewport)) = bounds
-                {
+                if let Some((content, viewport)) = bounds {
                     self.release_drag(self.animated_position(self.position()), content, viewport);
                 }
                 self.drag.set(Drag::default());
@@ -485,6 +495,11 @@ impl ScrollController {
 
     /// Ends a drag, flinging when it was fast enough to be a flick.
     pub fn release_drag(&mut self, from: ScrollPoint, content: ScrollSize, viewport: ScrollSize) {
+        // A finger held still before lifting leaves nothing to fling with, whatever speed the drag had before the pause.
+        if self.drag.peek().last_move.elapsed() >= FLING_RELEASE_TIMEOUT {
+            return;
+        }
+
         let velocity = self.drag.peek().velocity;
         if velocity.length() < FLING_MIN_SPEED {
             return;
