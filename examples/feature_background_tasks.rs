@@ -20,7 +20,8 @@ fn main() {
                     }))
                 })
                 .await
-                .ok();
+                .ok()
+                .and_then(Result::ok);
 
             // Close the Window
             Timer::after(Duration::from_secs(1)).await;

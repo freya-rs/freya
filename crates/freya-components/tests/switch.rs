@@ -12,23 +12,13 @@ fn switch_writable_setter_test() {
     }
 
     let mut test = launch_test(app);
-    test.click_cursor((15., 15.));
+    test.click_at((15., 15.));
 
-    assert!(
-        test.find(|_, element| {
-            Label::try_downcast(element).filter(|label| label.text.as_ref() == "toggled=true")
-        })
-        .is_some()
-    );
+    assert!(test.query(&find::text("toggled=true")).find().is_some());
 
-    test.click_cursor((15., 15.));
+    test.click_at((15., 15.));
 
-    assert!(
-        test.find(|_, element| {
-            Label::try_downcast(element).filter(|label| label.text.as_ref() == "toggled=false")
-        })
-        .is_some()
-    );
+    assert!(test.query(&find::text("toggled=false")).find().is_some());
 }
 
 #[test]
@@ -49,21 +39,11 @@ fn switch_callback_setter_test() {
     }
 
     let mut test = launch_test(app);
-    test.click_cursor((15., 15.));
+    test.click_at((15., 15.));
 
-    assert!(
-        test.find(|_, element| {
-            Label::try_downcast(element).filter(|label| label.text.as_ref() == "false:1")
-        })
-        .is_some()
-    );
+    assert!(test.query(&find::text("false:1")).find().is_some());
 
-    test.click_cursor((15., 15.));
+    test.click_at((15., 15.));
 
-    assert!(
-        test.find(|_, element| {
-            Label::try_downcast(element).filter(|label| label.text.as_ref() == "true:2")
-        })
-        .is_some()
-    );
+    assert!(test.query(&find::text("true:2")).find().is_some());
 }

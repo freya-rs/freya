@@ -230,9 +230,12 @@ use winit::{
     },
 };
 
-use crate::config::{
-    GpuPreference,
-    RendererPreference,
+use crate::{
+    LaunchError,
+    config::{
+        GpuPreference,
+        RendererPreference,
+    },
 };
 
 #[cfg(any(target_os = "linux", target_os = "windows"))]
@@ -316,7 +319,7 @@ impl GraphicsDriver {
         gpu_resource_cache_limit: usize,
         preference: RendererPreference,
         graphics_context: &mut GraphicsContext,
-    ) -> (Self, Box<dyn Window>) {
+    ) -> Result<(Self, Box<dyn Window>), LaunchError> {
         let renderer = if preference == RendererPreference::Auto {
             match std::env::var("FREYA_RENDERER")
                 .unwrap_or_default()
@@ -339,7 +342,7 @@ impl GraphicsDriver {
             match software::SoftwareDriver::new(event_loop, window_attributes.clone()) {
                 Ok((driver, window)) => {
                     tracing::info!("Selected software renderer");
-                    return (Self::Software(driver), window);
+                    return Ok((Self::Software(driver), window));
                 }
                 Err(err) => {
                     tracing::warn!(
@@ -354,7 +357,7 @@ impl GraphicsDriver {
             let (driver, window) =
                 metal::MetalDriver::new(event_loop, window_attributes, gpu_resource_cache_limit);
 
-            return (Self::Metal(driver), window);
+            return Ok((Self::Metal(driver), window));
         }
 
         #[cfg(all(target_os = "android", feature = "gpu"))]
@@ -364,7 +367,7 @@ impl GraphicsDriver {
                 window_attributes.clone(),
                 gpu_resource_cache_limit,
             ) {
-                Ok((driver, window)) => return (Self::OpenGl(driver), window),
+                Ok((driver, window)) => return Ok((Self::OpenGl(driver), window)),
                 Err(err) => {
                     tracing::warn!("OpenGL initialization failed, falling back to software: {err}");
                 }
@@ -385,7 +388,7 @@ impl GraphicsDriver {
                 ) {
                     Ok((driver, window)) => {
                         tracing::info!(gpu = %driver.gpu_name(), "Selected Vulkan renderer");
-                        return (Self::Vulkan(driver), window);
+                        return Ok((Self::Vulkan(driver), window));
                     }
                     Err(err) => {
                         tracing::warn!("Vulkan initialization failed, falling back: {err}");
@@ -405,7 +408,7 @@ impl GraphicsDriver {
                         || !gpu_name.contains("Microsoft Basic Render Driver")
                     {
                         tracing::info!(gpu = %gpu_name, "Selected OpenGL renderer");
-                        return (Self::OpenGl(driver), window);
+                        return Ok((Self::OpenGl(driver), window));
                     }
 
                     tracing::warn!(
@@ -419,9 +422,9 @@ impl GraphicsDriver {
         }
 
         let (driver, window) = software::SoftwareDriver::new(event_loop, window_attributes)
-            .expect("Failed to initialize software renderer");
+            .map_err(LaunchError::SoftwareRenderer)?;
         tracing::info!("Selected software renderer fallback");
-        (Self::Software(driver), window)
+        Ok((Self::Software(driver), window))
     }
 
     /// Rebuild the driver on the existing window, skipping Vulkan.
@@ -546,7 +549,10 @@ impl GraphicsDriver {
                 Ok(())
             }
             #[cfg(all(any(target_os = "linux", target_os = "windows"), feature = "gpu"))]
-            Self::Vulkan(vk) => vk.resize(size),
+            Self::Vulkan(vk) => {
+                vk.resize();
+                Ok(())
+            }
             Self::Software(sw) => {
                 sw.resize(size);
                 Ok(())

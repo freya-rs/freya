@@ -7,6 +7,7 @@ pub enum EventName {
 
     // Platform Mouse or Touch
     PointerPress,
+    PointerPressOutside,
     PointerDown,
     PointerMove,
     PointerEnter,
@@ -84,8 +85,8 @@ impl EventName {
             event if event.is_left() => 2,
             // Over events have priority over enter events.
             event if event.is_non_exclusive_enter() => 3,
-            // Non-capture globals fire last.
             event if event.is_global() => 5,
+            event if event.is_pointer_press_outside() => 6,
             _ => 4,
         }
     }
@@ -136,6 +137,10 @@ impl EventName {
     pub fn is_press(&self) -> bool {
         matches!(self, Self::PointerPress)
     }
+
+    pub fn is_pointer_press_outside(&self) -> bool {
+        matches!(self, Self::PointerPressOutside)
+    }
 }
 
 impl ragnarok::NameOfEvent for EventName {
@@ -184,7 +189,9 @@ impl ragnarok::NameOfEvent for EventName {
             Self::PointerOut => {
                 events.insert(Self::PointerLeave);
             }
-            Self::DragOver => events.extend(Self::new_drag_enter()),
+            Self::DragOver => {
+                events.insert(Self::new_drag_enter());
+            }
             _ => {}
         }
 
@@ -203,10 +210,16 @@ impl ragnarok::NameOfEvent for EventName {
             Self::KeyUp => {
                 events.insert(Self::GlobalKeyUp);
             }
-            Self::MouseUp | Self::TouchEnd => {
-                events.extend([Self::PointerPress, Self::GlobalPointerUp])
-            }
-            Self::PointerPress => events.extend([Self::MouseUp, Self::GlobalPointerUp]),
+            Self::MouseUp | Self::TouchEnd => events.extend([
+                Self::PointerPress,
+                Self::GlobalPointerUp,
+                Self::PointerPressOutside,
+            ]),
+            Self::PointerPress => events.extend([
+                Self::MouseUp,
+                Self::GlobalPointerUp,
+                Self::PointerPressOutside,
+            ]),
             Self::MouseDown | Self::TouchStart => {
                 events.extend([Self::PointerDown, Self::GlobalPointerDown])
             }
@@ -228,6 +241,7 @@ impl ragnarok::NameOfEvent for EventName {
                     Self::TouchEnd,
                     Self::PointerPress,
                     Self::GlobalPointerUp,
+                    Self::PointerPressOutside,
                 ]);
             }
 
@@ -260,7 +274,8 @@ impl ragnarok::NameOfEvent for EventName {
     }
 
     fn does_bubble(&self) -> bool {
-        !self.is_moved()
+        !self.is_pointer_press_outside()
+            && !self.is_moved()
             && !self.is_enter()
             && !self.is_left()
             && !self.is_global()
@@ -324,11 +339,15 @@ impl ragnarok::NameOfEvent for EventName {
         matches!(self, Self::Drop)
     }
 
-    fn new_drag_enter() -> Option<Self> {
-        Some(Self::DragEnter)
+    fn new_drag_enter() -> Self {
+        Self::DragEnter
     }
 
-    fn new_drag_leave() -> Option<Self> {
-        Some(Self::DragLeave)
+    fn new_drag_leave() -> Self {
+        Self::DragLeave
+    }
+
+    fn new_press_outside() -> Self {
+        Self::PointerPressOutside
     }
 }

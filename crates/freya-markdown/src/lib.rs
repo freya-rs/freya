@@ -14,15 +14,21 @@ use freya_components::link::{
 };
 use freya_components::{
     define_theme,
+    density::PaddingRole,
     get_theme_or_default,
+    selectable_text::SelectableText,
     table::{
         Table,
         TableRow,
     },
-    theming::macros::Preference,
+    theming::{
+        macros::Preference,
+        themes::ColorRole,
+    },
 };
 use freya_core::{
     elements::rect::Rect,
+    integration::default_monospace_fonts,
     prelude::*,
 };
 use pulldown_cmark::{
@@ -60,18 +66,20 @@ define_theme! {
         paragraph_size: f32,
         code_font_size: f32,
         table_font_size: f32,
+        code_block_padding: Gaps,
+        blockquote_padding: Gaps,
     }
 }
 
 fn markdown_theme_preference() -> MarkdownViewerThemePreference {
     MarkdownViewerThemePreference {
-        color: Preference::Reference("text_primary"),
-        color_link: Preference::Reference("text_highlight"),
-        background_code: Preference::Reference("surface_tertiary"),
-        color_code: Preference::Reference("text_primary"),
-        background_blockquote: Preference::Reference("surface_tertiary"),
-        border_blockquote: Preference::Reference("surface_primary"),
-        background_divider: Preference::Reference("border"),
+        color: Preference::Reference(ColorRole::TextPrimary.key()),
+        color_link: Preference::Reference(ColorRole::TextHighlight.key()),
+        background_code: Preference::Reference(ColorRole::SurfaceTertiary.key()),
+        color_code: Preference::Reference(ColorRole::TextPrimary.key()),
+        background_blockquote: Preference::Reference(ColorRole::SurfaceTertiary.key()),
+        border_blockquote: Preference::Reference(ColorRole::SurfacePrimary.key()),
+        background_divider: Preference::Reference(ColorRole::Border.key()),
         heading_h1: Preference::Specific(32.0),
         heading_h2: Preference::Specific(28.0),
         heading_h3: Preference::Specific(24.0),
@@ -81,6 +89,8 @@ fn markdown_theme_preference() -> MarkdownViewerThemePreference {
         paragraph_size: Preference::Specific(16.0),
         code_font_size: Preference::Specific(14.0),
         table_font_size: Preference::Specific(14.0),
+        code_block_padding: PaddingRole::RELAXED.into(),
+        blockquote_padding: PaddingRole::RELAXED.into(),
     }
 }
 
@@ -131,7 +141,7 @@ impl MarkdownViewer {
             key: DiffKey::None,
             theme: None,
             inline_element: None,
-            code_editor_font_family: Cow::Borrowed("Jetbrains Mono"),
+            code_editor_font_family: default_monospace_fonts()[0].clone(),
             #[cfg(feature = "code-editor")]
             language_resolver: None,
         }
@@ -160,7 +170,7 @@ impl MarkdownViewer {
         self
     }
 
-    /// Sets the font family used for code blocks. Defaults to `"Jetbrains Mono"`.
+    /// Sets the font family used for code blocks. Defaults to Freya's first monospace family.
     pub fn code_editor_font_family(mut self, font_family: impl Into<Cow<'static, str>>) -> Self {
         self.code_editor_font_family = font_family.into();
         self
@@ -622,33 +632,28 @@ fn styled_span(span: &TextSpan, text_color: Color, code_color: Color) -> Span<'s
         styled = styled.font_slant(FontSlant::Italic);
     }
     if span.code {
-        styled.font_family("monospace").color(code_color)
+        styled.ui_monospace_font().color(code_color)
     } else {
         styled.color(text_color)
     }
 }
 
-/// Render text spans as a paragraph element.
 fn render_spans(
     spans: &[TextSpan],
     base_font_size: f32,
     text_color: Color,
     code_color: Color,
-) -> Paragraph {
-    paragraph().font_size(base_font_size).spans_iter(
-        spans
-            .iter()
-            .map(|span| styled_span(span, text_color, code_color)),
+) -> SelectableText {
+    spans.iter().fold(
+        SelectableText::new().font_size(base_font_size),
+        |text, span| text.span(styled_span(span, text_color, code_color)),
     )
 }
 
 /// Render a list and, recursively, the lists nested under its items.
 fn render_list(
     list: &List,
-    paragraph_size: f32,
-    color: Color,
-    color_link: Color,
-    color_code: Color,
+    theme: &MarkdownViewerTheme,
     inline_element: Option<&Callback<String, Option<Element>>>,
 ) -> Rect {
     rect()
@@ -667,8 +672,8 @@ fn render_list(
                             Some(start) => format!("{}.", start + item_idx as u64),
                             None => "•".to_string(),
                         })
-                        .font_size(paragraph_size)
-                        .color(color),
+                        .font_size(theme.paragraph_size)
+                        .color(theme.color),
                 )
                 .child(
                     rect()
@@ -676,48 +681,62 @@ fn render_list(
                         .spacing(4.)
                         .child(render_content(
                             &item.content,
-                            paragraph_size,
-                            color,
-                            color_link,
-                            color_code,
+                            theme.paragraph_size,
+                            theme.color,
+                            theme.color_link,
+                            theme.color_code,
                             inline_element,
                         ))
-                        .children(item.nested_lists.iter().map(|nested_list| {
-                            render_list(
-                                nested_list,
-                                paragraph_size,
-                                color,
-                                color_link,
-                                color_code,
-                                inline_element,
-                            )
-                        })),
+                        .children(
+                            item.nested_lists
+                                .iter()
+                                .map(|nested_list| render_list(nested_list, theme, inline_element)),
+                        ),
                 )
         }))
 }
 
-/// Render a markdown image.
 #[cfg(feature = "remote-asset")]
-fn render_image(url: &str, alt: &str, text_color: Color) -> Element {
-    match url.parse::<Url>() {
-        Ok(uri) => ImageViewer::new(uri)
-            .a11y_alt(alt)
-            .aspect_ratio(AspectRatio::Fit)
-            .into(),
-        Err(_) => label()
-            .text(format!("[Invalid image URL: {}]", url))
-            .color(text_color)
-            .into(),
-    }
+fn render_image(url: &str, alt: &str) -> Result<Element, String> {
+    let uri = url
+        .parse::<Url>()
+        .map_err(|_| format!("[Invalid image URL: {url}]"))?;
+    Ok(ImageViewer::new(uri)
+        .a11y_alt(alt)
+        .aspect_ratio(AspectRatio::Fit)
+        .into())
 }
 
-/// Render a markdown image as its alt text when remote assets are disabled.
 #[cfg(not(feature = "remote-asset"))]
-fn render_image(_url: &str, alt: &str, text_color: Color) -> Element {
-    label()
-        .text(format!("[Image: {}]", alt))
-        .color(text_color)
-        .into()
+fn render_image(_url: &str, alt: &str) -> Result<Element, String> {
+    Err(format!("[Image: {alt}]"))
+}
+
+#[cfg(feature = "router")]
+fn render_link(
+    url: String,
+    title: Option<String>,
+    content: &[Inline],
+    font_size: f32,
+    link_color: Color,
+    code_color: Color,
+) -> Link {
+    let tooltip = title
+        .filter(|title| !title.is_empty())
+        .map_or(LinkTooltip::Default, LinkTooltip::Custom);
+    let content = content.iter().fold(
+        paragraph().font_size(font_size),
+        |paragraph, item| match item {
+            Inline::Span(span) => paragraph.span(styled_span(span, link_color, code_color)),
+            Inline::Image { url, alt } => match render_image(url, alt) {
+                Ok(image) => paragraph.child(image),
+                Err(fallback) => paragraph.span(Span::new(fallback).color(link_color)),
+            },
+            Inline::Link { .. } | Inline::Html(_) => paragraph,
+        },
+    );
+
+    Link::new(url).tooltip(tooltip).child(content)
 }
 
 /// Render a paragraph's content, flowing inline links (colored with `link_color`) and images
@@ -729,12 +748,15 @@ fn render_content(
     link_color: Color,
     code_color: Color,
     inline_element: Option<&Callback<String, Option<Element>>>,
-) -> Paragraph {
-    let mut result = paragraph().font_size(base_font_size);
+) -> SelectableText {
+    let mut result = SelectableText::new().font_size(base_font_size);
     for item in content {
         result = match item {
             Inline::Span(span) => result.span(styled_span(span, text_color, code_color)),
-            Inline::Image { url, alt } => result.child(render_image(url, alt, text_color)),
+            Inline::Image { url, alt } => match render_image(url, alt) {
+                Ok(image) => result.child(image),
+                Err(fallback) => result.span(Span::new(fallback).color(text_color)),
+            },
             Inline::Html(raw) => {
                 match inline_element.and_then(|handler| handler.call(raw.clone())) {
                     Some(element) => result.child(element),
@@ -746,36 +768,23 @@ fn render_content(
                 url,
                 title,
                 content,
-            } => {
-                let mut tooltip = LinkTooltip::Default;
-                if let Some(title) = title
-                    && !title.is_empty()
-                {
-                    tooltip = LinkTooltip::Custom(title.clone());
-                }
-                result.child(
-                    Link::new(url.clone())
-                        .tooltip(tooltip)
-                        .child(render_content(
-                            content,
-                            base_font_size,
-                            link_color,
-                            link_color,
-                            code_color,
-                            inline_element,
-                        )),
-                )
-            }
+            } => result.child(render_link(
+                url.clone(),
+                title.clone(),
+                content,
+                base_font_size,
+                link_color,
+                code_color,
+            )),
             #[cfg(not(feature = "router"))]
-            Inline::Link { content, .. } => {
-                content.iter().fold(result, |paragraph, item| match item {
-                    Inline::Span(span) => paragraph.span(styled_span(span, link_color, code_color)),
-                    Inline::Image { url, alt } => {
-                        paragraph.child(render_image(url, alt, text_color))
-                    }
-                    _ => paragraph,
-                })
-            }
+            Inline::Link { content, .. } => content.iter().fold(result, |text, item| match item {
+                Inline::Span(span) => text.span(styled_span(span, link_color, code_color)),
+                Inline::Image { url, alt } => match render_image(url, alt) {
+                    Ok(image) => text.child(image),
+                    Err(fallback) => text.span(Span::new(fallback).color(text_color)),
+                },
+                _ => text,
+            }),
         };
     }
     result
@@ -785,13 +794,17 @@ impl Component for MarkdownViewer {
     fn render(&self) -> impl IntoElement {
         let elements = parse_markdown(&self.content);
 
+        let theme = get_theme_or_default!(
+            &self.theme,
+            MarkdownViewerThemePreference,
+            "markdown_viewer",
+            markdown_theme_preference
+        );
         let MarkdownViewerTheme {
             color,
             color_link,
             #[cfg(not(feature = "code-editor"))]
             background_code,
-            #[cfg(feature = "code-editor")]
-                background_code: _,
             color_code,
             background_blockquote,
             border_blockquote,
@@ -805,12 +818,8 @@ impl Component for MarkdownViewer {
             paragraph_size,
             code_font_size,
             table_font_size,
-        } = get_theme_or_default!(
-            &self.theme,
-            MarkdownViewerThemePreference,
-            "markdown_viewer",
-            markdown_theme_preference
-        );
+            ..
+        } = theme;
 
         let mut container = rect().vertical().layout(self.layout.clone()).spacing(12.);
 
@@ -864,10 +873,10 @@ impl Component for MarkdownViewer {
                         .width(Size::fill())
                         .background(background_code)
                         .corner_radius(6.)
-                        .padding(Gaps::new_all(12.))
+                        .padding(theme.code_block_padding)
                         .child(
-                            label()
-                                .text(code)
+                            SelectableText::new()
+                                .span(code)
                                 .font_family(self.code_editor_font_family.clone())
                                 .font_size(code_font_size)
                                 .color(color_code),
@@ -876,46 +885,26 @@ impl Component for MarkdownViewer {
 
                     element
                 }
-                MarkdownElement::List(list) => render_list(
-                    &list,
-                    paragraph_size,
-                    color,
-                    color_link,
-                    color_code,
-                    self.inline_element.as_ref(),
-                )
-                .key(idx)
-                .into(),
+                MarkdownElement::List(list) => {
+                    render_list(&list, &theme, self.inline_element.as_ref())
+                        .key(idx)
+                        .into()
+                }
                 MarkdownElement::Image { url, alt } => rect()
                     .key(idx)
-                    .child(render_image(&url, &alt, color))
+                    .child(match render_image(&url, &alt) {
+                        Ok(image) => image,
+                        Err(fallback) => SelectableText::new().color(color).span(fallback).into(),
+                    })
                     .into(),
                 #[cfg(feature = "router")]
                 MarkdownElement::Link {
                     url,
                     title,
                     content,
-                } => {
-                    let mut tooltip = LinkTooltip::Default;
-                    if let Some(title) = title
-                        && !title.is_empty()
-                    {
-                        tooltip = LinkTooltip::Custom(title);
-                    }
-
-                    Link::new(url)
-                        .tooltip(tooltip)
-                        .child(render_content(
-                            &content,
-                            paragraph_size,
-                            color_link,
-                            color_link,
-                            color_code,
-                            self.inline_element.as_ref(),
-                        ))
-                        .key(idx)
-                        .into()
-                }
+                } => render_link(url, title, &content, paragraph_size, color_link, color_code)
+                    .key(idx)
+                    .into(),
                 #[cfg(not(feature = "router"))]
                 MarkdownElement::Link { content, .. } => render_content(
                     &content,
@@ -930,7 +919,7 @@ impl Component for MarkdownViewer {
                 MarkdownElement::Blockquote { content } => rect()
                     .key(idx)
                     .width(Size::fill())
-                    .padding(Gaps::new(12., 12., 12., 16.))
+                    .padding(theme.blockquote_padding)
                     .border(
                         Border::new()
                             .width(4.)

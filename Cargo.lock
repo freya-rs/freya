@@ -2627,7 +2627,7 @@ dependencies = [
 
 [[package]]
 name = "freya"
-version = "0.6.0-alpha.2"
+version = "0.6.0-alpha.4"
 dependencies = [
  "cfg-if 1.0.4",
  "freya-android",
@@ -2665,7 +2665,7 @@ dependencies = [
 
 [[package]]
 name = "freya-android"
-version = "0.6.0-alpha.2"
+version = "0.6.0-alpha.4"
 dependencies = [
  "freya-components",
  "freya-core",
@@ -2678,7 +2678,7 @@ dependencies = [
 
 [[package]]
 name = "freya-animation"
-version = "0.6.0-alpha.2"
+version = "0.6.0-alpha.4"
 dependencies = [
  "easer",
  "freya",
@@ -2688,7 +2688,7 @@ dependencies = [
 
 [[package]]
 name = "freya-borderless-plugin"
-version = "0.6.0-alpha.2"
+version = "0.6.0-alpha.4"
 dependencies = [
  "freya-core",
  "freya-engine",
@@ -2698,7 +2698,7 @@ dependencies = [
 
 [[package]]
 name = "freya-camera"
-version = "0.6.0-alpha.2"
+version = "0.6.0-alpha.4"
 dependencies = [
  "blocking",
  "bytes",
@@ -2712,7 +2712,7 @@ dependencies = [
 
 [[package]]
 name = "freya-clipboard"
-version = "0.6.0-alpha.2"
+version = "0.6.0-alpha.4"
 dependencies = [
  "freya",
  "freya-core",
@@ -2723,7 +2723,7 @@ dependencies = [
 
 [[package]]
 name = "freya-code-editor"
-version = "0.6.0-alpha.2"
+version = "0.6.0-alpha.4"
 dependencies = [
  "freya-components",
  "freya-core",
@@ -2740,7 +2740,7 @@ dependencies = [
 
 [[package]]
 name = "freya-components"
-version = "0.6.0-alpha.2"
+version = "0.6.0-alpha.4"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -2768,7 +2768,7 @@ dependencies = [
 
 [[package]]
 name = "freya-core"
-version = "0.6.0-alpha.2"
+version = "0.6.0-alpha.4"
 dependencies = [
  "accesskit",
  "async-io",
@@ -2807,7 +2807,7 @@ dependencies = [
 
 [[package]]
 name = "freya-devtools"
-version = "0.6.0-alpha.2"
+version = "0.6.0-alpha.4"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -2826,7 +2826,7 @@ dependencies = [
 
 [[package]]
 name = "freya-devtools-app"
-version = "0.6.0-alpha.2"
+version = "0.6.0-alpha.4"
 dependencies = [
  "async-lock",
  "async-tungstenite",
@@ -2844,7 +2844,7 @@ dependencies = [
 
 [[package]]
 name = "freya-edit"
-version = "0.6.0-alpha.2"
+version = "0.6.0-alpha.4"
 dependencies = [
  "bitflags 2.13.1",
  "freya",
@@ -2859,14 +2859,14 @@ dependencies = [
 
 [[package]]
 name = "freya-engine"
-version = "0.6.0-alpha.2"
+version = "0.6.0-alpha.4"
 dependencies = [
  "freya-skia-safe",
 ]
 
 [[package]]
 name = "freya-html"
-version = "0.6.0-alpha.2"
+version = "0.6.0-alpha.4"
 dependencies = [
  "anyrender",
  "async-channel",
@@ -2897,7 +2897,7 @@ dependencies = [
 
 [[package]]
 name = "freya-i18n"
-version = "0.6.0-alpha.2"
+version = "0.6.0-alpha.4"
 dependencies = [
  "fluent",
  "freya",
@@ -2911,7 +2911,7 @@ dependencies = [
 
 [[package]]
 name = "freya-icons"
-version = "0.6.0-alpha.2"
+version = "0.6.0-alpha.4"
 dependencies = [
  "bytes",
  "freya",
@@ -2919,7 +2919,7 @@ dependencies = [
 
 [[package]]
 name = "freya-markdown"
-version = "0.6.0-alpha.2"
+version = "0.6.0-alpha.4"
 dependencies = [
  "freya",
  "freya-code-editor",
@@ -2931,18 +2931,20 @@ dependencies = [
 
 [[package]]
 name = "freya-material-design"
-version = "0.6.0-alpha.2"
+version = "0.6.0-alpha.4"
 dependencies = [
  "freya",
  "freya-animation",
  "freya-components",
  "freya-core",
+ "freya-engine",
+ "freya-testing",
  "torin",
 ]
 
 [[package]]
 name = "freya-metrics-plugin"
-version = "0.6.0-alpha.2"
+version = "0.6.0-alpha.4"
 dependencies = [
  "freya-core",
  "freya-engine",
@@ -2952,7 +2954,7 @@ dependencies = [
 
 [[package]]
 name = "freya-platform-simulator-plugin"
-version = "0.6.0-alpha.2"
+version = "0.6.0-alpha.4"
 dependencies = [
  "freya-core",
  "freya-winit",
@@ -2964,7 +2966,7 @@ dependencies = [
 
 [[package]]
 name = "freya-plotters-backend"
-version = "0.6.0-alpha.2"
+version = "0.6.0-alpha.4"
 dependencies = [
  "freya-engine",
  "plotters-backend",
@@ -2972,7 +2974,7 @@ dependencies = [
 
 [[package]]
 name = "freya-query"
-version = "0.6.0-alpha.2"
+version = "0.6.0-alpha.4"
 dependencies = [
  "freya",
  "freya-core",
@@ -2982,7 +2984,7 @@ dependencies = [
 
 [[package]]
 name = "freya-radio"
-version = "0.6.0-alpha.2"
+version = "0.6.0-alpha.4"
 dependencies = [
  "freya",
  "freya-core",
@@ -2993,7 +2995,7 @@ dependencies = [
 
 [[package]]
 name = "freya-router"
-version = "0.6.0-alpha.2"
+version = "0.6.0-alpha.4"
 dependencies = [
  "freya",
  "freya-core",
@@ -3005,7 +3007,7 @@ dependencies = [
 
 [[package]]
 name = "freya-router-macro"
-version = "0.6.0-alpha.2"
+version = "0.6.0-alpha.4"
 dependencies = [
  "freya",
  "freya-router",
@@ -3017,7 +3019,7 @@ dependencies = [
 
 [[package]]
 name = "freya-sdk"
-version = "0.6.0-alpha.2"
+version = "0.6.0-alpha.4"
 dependencies = [
  "freya-core",
  "tokio",
@@ -3066,7 +3068,7 @@ dependencies = [
 
 [[package]]
 name = "freya-terminal"
-version = "0.6.0-alpha.2"
+version = "0.6.0-alpha.4"
 dependencies = [
  "freya",
  "freya-core",
@@ -3087,7 +3089,7 @@ dependencies = [
 
 [[package]]
 name = "freya-testing"
-version = "0.6.0-alpha.2"
+version = "0.6.0-alpha.4"
 dependencies = [
  "accesskit",
  "freya",
@@ -3102,7 +3104,7 @@ dependencies = [
 
 [[package]]
 name = "freya-video"
-version = "0.6.0-alpha.2"
+version = "0.6.0-alpha.4"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -3123,7 +3125,7 @@ dependencies = [
 
 [[package]]
 name = "freya-web"
-version = "0.6.0-alpha.2"
+version = "0.6.0-alpha.4"
 dependencies = [
  "accesskit",
  "euclid",
@@ -3142,7 +3144,7 @@ dependencies = [
 
 [[package]]
 name = "freya-winit"
-version = "0.6.0-alpha.2"
+version = "0.6.0-alpha.4"
 dependencies = [
  "accesskit",
  "accesskit_xplat",
@@ -3174,6 +3176,7 @@ dependencies = [
  "rfd",
  "rustc-hash 2.1.3",
  "softbuffer",
+ "thiserror 2.0.19",
  "torin",
  "tracing",
  "tray-icon",
@@ -5112,6 +5115,7 @@ dependencies = [
  "objc2-core-video",
  "objc2-foundation 0.3.2",
  "objc2-quartz-core 0.3.2",
+ "objc2-uniform-type-identifiers",
 ]
 
 [[package]]
@@ -5327,8 +5331,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d87d638e33c06f577498cbcc50491496a3ed4246998a7fbba7ccb98b1e7eab22"
 dependencies = [
  "bitflags 2.13.1",
+ "block2 0.6.2",
  "objc2 0.6.5",
  "objc2-core-foundation",
+ "objc2-foundation 0.3.2",
+]
+
+[[package]]
+name = "objc2-uniform-type-identifiers"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7902ac02859fc1f7045f8b598c63f1ae0cc7efeaa06a9bc9f3d9a3c955974fa4"
+dependencies = [
+ "objc2 0.6.5",
  "objc2-foundation 0.3.2",
 ]
 
@@ -5554,7 +5569,7 @@ checksum = "2ee67f1008b1ba2321834326597b8e186293b049a023cdef258527550b9935b4"
 
 [[package]]
 name = "pathgraph"
-version = "0.6.0-alpha.2"
+version = "0.6.0-alpha.4"
 
 [[package]]
 name = "peeking_take_while"
@@ -5779,9 +5794,9 @@ dependencies = [
 
 [[package]]
 name = "pollster"
-version = "0.4.0"
+version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2f3a9f18d041e6d0e102a0a46750538147e5e8992d3b4873aaafee2520b00ce3"
+checksum = "7e9b9cf600136f5b976fbc5727d58c26e1ecab8ee23088d44ef1c7af793550ab"
 
 [[package]]
 name = "polycool"
@@ -6080,7 +6095,7 @@ checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
 
 [[package]]
 name = "ragnarok"
-version = "0.6.0-alpha.2"
+version = "0.6.0-alpha.4"
 dependencies = [
  "euclid",
  "hashbrown 0.16.1",
@@ -6462,9 +6477,9 @@ dependencies = [
 
 [[package]]
 name = "rfd"
-version = "0.17.2"
+version = "0.18.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "20dafead71c16a34e1ff357ddefc8afc11e7d51d6d2b9fbd07eaa48e3e540220"
+checksum = "c4b9d4857b10297ffb0f64cae711e983a7aeaee561848d56d429d3858bd8ed93"
 dependencies = [
  "block2 0.6.2",
  "dispatch2",
@@ -6475,6 +6490,7 @@ dependencies = [
  "objc2-app-kit 0.3.2",
  "objc2-core-foundation",
  "objc2-foundation 0.3.2",
+ "objc2-uniform-type-identifiers",
  "percent-encoding",
  "pollster",
  "raw-window-handle",
@@ -6957,10 +6973,11 @@ dependencies = [
 
 [[package]]
 name = "serde_json"
-version = "1.0.151"
+version = "1.0.157"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c841b55ecdae098c80dcae9cf767f6f8a0c2cdb3416bbef72181df4d0fe73f14"
+checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
+ "foldhash",
  "indexmap",
  "itoa",
  "memchr",
@@ -7796,7 +7813,7 @@ dependencies = [
 
 [[package]]
 name = "tiny-cache"
-version = "0.6.0-alpha.2"
+version = "0.6.0-alpha.4"
 dependencies = [
  "rustc-hash 2.1.3",
  "smallvec",
@@ -7804,7 +7821,7 @@ dependencies = [
 
 [[package]]
 name = "tiny-diff"
-version = "0.6.0-alpha.2"
+version = "0.6.0-alpha.4"
 dependencies = [
  "hashbrown 0.16.1",
  "hotpath",
@@ -7813,7 +7830,7 @@ dependencies = [
 
 [[package]]
 name = "tiny-notify"
-version = "0.6.0-alpha.2"
+version = "0.6.0-alpha.4"
 dependencies = [
  "futures-lite",
 ]
@@ -8023,7 +8040,7 @@ checksum = "7d56353a2a665ad0f41a421187180aab746c8c325620617ad883a99a1cbe66d2"
 
 [[package]]
 name = "torin"
-version = "0.6.0-alpha.2"
+version = "0.6.0-alpha.4"
 dependencies = [
  "criterion",
  "euclid",
@@ -9312,9 +9329,9 @@ checksum = "d6bbff5f0aada427a1e5a6da5f1f98158182f26556f345ac9e04d36d0ebed650"
 
 [[package]]
 name = "winit"
-version = "0.31.0-beta.4"
+version = "0.31.0-beta.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "453408a9f608e14c92c6c1b5ef0193e1699aee3bfb17b48cc5423c6ec2ae1806"
+checksum = "c4938ff06c0263c48c176c3fae59b423eec860e4b69909748d6edca118208118"
 dependencies = [
  "bitflags 2.13.1",
  "cfg_aliases 0.2.2",
@@ -9339,9 +9356,9 @@ dependencies = [
 
 [[package]]
 name = "winit-android"
-version = "0.31.0-beta.4"
+version = "0.31.0-beta.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d356e863a4adda4a0309e34a0cafbb9dd57be61cca7c7ae3de95a285938959cd"
+checksum = "f92811aba99b276b4ee7a6c72d22f6ee8b5de205eb4b8d2609c54c3b67f5ea24"
 dependencies = [
  "android-activity",
  "bitflags 2.13.1",
@@ -9355,9 +9372,9 @@ dependencies = [
 
 [[package]]
 name = "winit-appkit"
-version = "0.31.0-beta.4"
+version = "0.31.0-beta.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dd77d5b64db1abaf4ba11d08c1da69695f9c4fdc3ee19a543479872ef79e05c0"
+checksum = "18e314ba9c98d8cea057d594fc207fe3cfd8690e62a12e47882933b4d6de86ff"
 dependencies = [
  "bitflags 2.13.1",
  "block2 0.6.2",
@@ -9378,9 +9395,9 @@ dependencies = [
 
 [[package]]
 name = "winit-common"
-version = "0.31.0-beta.4"
+version = "0.31.0-beta.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "93ef82b1146fc93e6f60755e851152d708ede1f845eb73e8fdefc3192458ccf5"
+checksum = "b41025a5bc0e9ccfbf5914007803522cd5a1d058c64861ef1837d31a406e61ed"
 dependencies = [
  "block2 0.6.2",
  "dpi",
@@ -9397,9 +9414,9 @@ dependencies = [
 
 [[package]]
 name = "winit-core"
-version = "0.31.0-beta.4"
+version = "0.31.0-beta.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "74158ad0526ab0f1e850b89f63a4513f4fee9178ef72b408bfb37f30a429d62e"
+checksum = "e7b3c1dacf3fe98d1f23dee37818240febd024fb2b4e1f25317f5319ed9630bd"
 dependencies = [
  "bitflags 2.13.1",
  "cursor-icon",
@@ -9412,9 +9429,9 @@ dependencies = [
 
 [[package]]
 name = "winit-orbital"
-version = "0.31.0-beta.4"
+version = "0.31.0-beta.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "321adbc811d8b15f34f6d6ec49afaff4cbc06c3e807e56de8eda6ec9d3466151"
+checksum = "6379f50261b52ac039577455f9438d1499650af09c9d1f3f8aee51b73a61008a"
 dependencies = [
  "bitflags 2.13.1",
  "dpi",
@@ -9429,9 +9446,9 @@ dependencies = [
 
 [[package]]
 name = "winit-uikit"
-version = "0.31.0-beta.4"
+version = "0.31.0-beta.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ed4addb22374bc174e41143c22608ed125590962157bdcb02415377b41ef1b5a"
+checksum = "1554fea33c5d684b4006d2648510e0e28b84fd9ca2bc3f98532d7270f337c88d"
 dependencies = [
  "bitflags 2.13.1",
  "block2 0.6.2",
@@ -9450,9 +9467,9 @@ dependencies = [
 
 [[package]]
 name = "winit-wayland"
-version = "0.31.0-beta.4"
+version = "0.31.0-beta.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8352b11bc0d223a37bbbdb55d2250949917c313f3ee07a34da7d614d74fce69e"
+checksum = "f83fab1cac59c6d77f7bcbe5f5ec97d89f5bd9fcf3ad6fea1a05edc161a9328d"
 dependencies = [
  "bitflags 2.13.1",
  "calloop",
@@ -9478,9 +9495,9 @@ dependencies = [
 
 [[package]]
 name = "winit-web"
-version = "0.31.0-beta.4"
+version = "0.31.0-beta.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1c38d83a15b854abe625a3db8144ad9a5094899d9a0bc976b4edc4c233197563"
+checksum = "6e4b899cd77c58dcb7045030b88b37f0c6bbae028f85a535a214b7778249d01f"
 dependencies = [
  "atomic-waker",
  "bitflags 2.13.1",
@@ -9501,9 +9518,9 @@ dependencies = [
 
 [[package]]
 name = "winit-win32"
-version = "0.31.0-beta.4"
+version = "0.31.0-beta.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cf3b2326760dad4a8fe721a8c8a40fd4f7efb338ef468f340794ea1efcd5261e"
+checksum = "7c8924ba3b0511fd806238a77b92f01e634f35639f0a60d2077eb3cf588996da"
 dependencies = [
  "bitflags 2.13.1",
  "cursor-icon",
@@ -9520,9 +9537,9 @@ dependencies = [
 
 [[package]]
 name = "winit-x11"
-version = "0.31.0-beta.4"
+version = "0.31.0-beta.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "eee2be0a6dce77b889b6f9040a349e8c2cea6c0c4257f0b61591d7e0d9a6dfaf"
+checksum = "5c013e4f7f2bea71dac0a2267f0540135fd14311dded46c42d72b14a7d784049"
 dependencies = [
  "bitflags 2.13.1",
  "bytemuck",

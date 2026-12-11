@@ -37,10 +37,13 @@ fn app() -> impl IntoElement {
         .background((15, 163, 242))
         .font_weight(FontWeight::BOLD)
         .font_size(75.)
+        .shadow((0., 4., 20., 4., (0, 0, 0, 80)))
         .child(count.read().to_string());
 
     let actions = rect()
         .horizontal()
+        .width(Size::fill())
+        .height(Size::percent(50.))
         .center()
         .spacing(8.0)
         .child(
@@ -200,9 +203,9 @@ const capabilities = [
     title: "Theming",
     icon: "palette",
     description:
-      "Share colors and typography across components, create custom themes, and switch them at runtime.",
-    href: "https://github.com/freya-rs/freya/blob/main/examples/theme_definition.rs",
-    label: "Custom theme example",
+      "Share colors, typography, and other values across components, create custom themes, and switch them at runtime.",
+    href: "https://github.com/freya-rs/freya/blob/main/crates/freya/src/_docs/theming.rs",
+    label: "Theming guide",
   },
   {
     title: "Shaders & custom drawing",

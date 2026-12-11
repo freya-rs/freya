@@ -28,20 +28,20 @@ pub fn on_visible_with_scrollview() {
     assert_eq!(*count.peek(), 0);
 
     // Scrolling it into view fires the event
-    test.scroll((250., 250.), (0., -300.));
+    test.scroll_at((250., 250.), (0., -300.));
     test.sync_and_update();
     assert_eq!(*count.peek(), 1);
 
     // Scrolling further while it stays visible does not fire again
-    test.scroll((250., 250.), (0., -50.));
+    test.scroll_at((250., 250.), (0., -50.));
     test.sync_and_update();
     assert_eq!(*count.peek(), 1);
 
     // Scrolling it fully out and back in fires again
-    test.scroll((250., 250.), (0., 350.));
+    test.scroll_at((250., 250.), (0., 350.));
     test.sync_and_update();
     assert_eq!(*count.peek(), 1);
-    test.scroll((250., 250.), (0., -300.));
+    test.scroll_at((250., 250.), (0., -300.));
     test.sync_and_update();
     assert_eq!(*count.peek(), 2);
 }

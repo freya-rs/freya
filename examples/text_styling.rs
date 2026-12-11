@@ -10,11 +10,22 @@ use futures_lite::stream::StreamExt;
 
 fn main() {
     launch(
-        LaunchConfig::new().with_window(
-            WindowConfig::new(app)
-                .with_size(720., 900.)
-                .with_title("Text styling"),
-        ),
+        LaunchConfig::new()
+            .with_font(
+                "Noto Sans",
+                Bytes::from_static(include_bytes!(
+                    "../crates/freya-edit/tests/NotoSans-Regular.ttf"
+                )),
+            )
+            .with_font(
+                "Variable",
+                Bytes::from_static(include_bytes!("fonts/Variable.ttf")),
+            )
+            .with_window(
+                WindowConfig::new(app)
+                    .with_size(720., 900.)
+                    .with_title("Text styling"),
+            ),
     )
 }
 
@@ -142,7 +153,41 @@ fn app() -> impl IntoElement {
                             .letter_spacing(10.),
                     ),
             ))
-            .child(section("Font features", Counter))
+            .child(section(
+                "Font features",
+                rect()
+                    .spacing(8.)
+                    .child(
+                        paragraph().font_size(24.).span("Ligatures on: ").span(
+                            Span::new("office")
+                                .font_family("Noto Sans")
+                                .font_feature("liga"),
+                        ),
+                    )
+                    .child(
+                        paragraph().font_size(24.).span("Ligatures off: ").span(
+                            Span::new("office")
+                                .font_family("Noto Sans")
+                                .font_feature(("liga", 0)),
+                        ),
+                    )
+                    .child(Counter),
+            ))
+            .child(section(
+                "Font variations",
+                rect()
+                    .spacing(8.)
+                    .children([50., 100., 160.].into_iter().map(|width| {
+                        paragraph()
+                            .font_size(24.)
+                            .span(format!("wdth {width}: "))
+                            .span(
+                                Span::new("abcabc")
+                                    .font_family("Variable")
+                                    .font_variation(("wdth", width)),
+                            )
+                    })),
+            ))
             .child(section(
                 "Text decoration",
                 rect()

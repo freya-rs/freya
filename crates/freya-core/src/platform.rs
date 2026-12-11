@@ -25,6 +25,10 @@ use crate::{
         WritableUtils,
         try_consume_root_context,
     },
+    style::default_fonts::{
+        default_fonts,
+        default_monospace_fonts,
+    },
 };
 
 /// How the user is navigating the application.
@@ -179,6 +183,16 @@ impl Platform {
     /// Request application exit.
     pub fn exit(&self) {
         self.send(AppCommand::Exit);
+    }
+
+    /// Returns Freya's default UI font families and fallbacks in preference order.
+    pub fn system_ui_fonts() -> Vec<Cow<'static, str>> {
+        default_fonts()
+    }
+
+    /// Returns Freya's default monospace font families in preference order.
+    pub fn monospace_fonts() -> Vec<Cow<'static, str>> {
+        default_monospace_fonts()
     }
 
     /// Load a font at runtime in every window.

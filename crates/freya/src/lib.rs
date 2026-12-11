@@ -45,6 +45,7 @@
 //! - [Global Contexts](self::_docs::global_context)
 //! - [Async](self::_docs::_async)
 //! - [Fonts](self::_docs::fonts)
+//! - [Theming](self::_docs::theming)
 //! - [Layers](freya_core::prelude::Layer)
 //! - [Optimizing](self::_docs::optimizing)
 //! - [Platform Integration](freya_core::platform::Platform)
@@ -116,7 +117,9 @@
 //! - `platform-text-gamma`: Applies platform-specific text contrast and gamma on Linux and macOS. Enabled by default.
 //!
 //! ## Misc features
+//! - `crash-dialog`: Shows a dialog when `launch()` fails in desktop release builds. Enabled by default.
 //! - `devtools`: Enables devtools support.
+//! - `serde`: Enables Serde serialization and deserialization for several Freya types.
 //! - `metrics`: Reexports the metrics plugin. The plugin is auto-added in debug builds.
 //! - `hotpath`: Enables Freya's internal usage of hotpath.
 //! - `hotreload`: Enables hot reload support via the `dx` CLI from `dioxus-cli`. See [Hot Reload](self::_docs::hot_reload).
@@ -132,6 +135,7 @@ pub mod prelude {
     #[cfg_attr(feature = "docs", doc(cfg(feature = "winit")))]
     #[cfg(feature = "winit")]
     pub use freya_winit::{
+        LaunchError,
         WindowDragExt,
         WinitPlatformExt,
         WinitPlatformWindowExt,
@@ -155,15 +159,32 @@ pub mod prelude {
     #[cfg(feature = "markdown")]
     pub use crate::markdown::*;
 
+    /// Launch the application.
+    ///
+    /// Will panic if the app exits with an error. In desktop release builds, the default
+    /// `crash-dialog` feature shows a dialog and exits instead. Use [`try_launch`] to handle
+    /// the error yourself.
     #[cfg_attr(feature = "docs", doc(cfg(feature = "winit")))]
     #[cfg(feature = "winit")]
     pub fn launch(launch_config: LaunchConfig) {
+        freya_winit::launch(with_launch_inner(launch_config))
+    }
+
+    /// Launch the application and return a [`LaunchError`] on failure.
+    #[cfg_attr(feature = "docs", doc(cfg(feature = "winit")))]
+    #[cfg(feature = "winit")]
+    pub fn try_launch(launch_config: LaunchConfig) -> Result<(), LaunchError> {
+        freya_winit::try_launch(with_launch_inner(launch_config))
+    }
+
+    #[cfg(feature = "winit")]
+    fn with_launch_inner(launch_config: LaunchConfig) -> LaunchConfig {
         #[cfg(feature = "devtools")]
         let launch_config = launch_config.with_plugin(freya_devtools::DevtoolsPlugin::default());
         #[cfg(debug_assertions)]
         let launch_config =
             launch_config.with_plugin(freya_metrics_plugin::MetricsPlugin::default());
-        freya_winit::launch(launch_config)
+        launch_config
     }
 
     #[cfg_attr(feature = "docs", doc(cfg(feature = "router")))]
@@ -227,9 +248,12 @@ pub mod components {
         checkbox::*,
         chip::*,
         color_picker::*,
+        combobox::*,
         context_menu::*,
+        corner_radius::*,
         cursor_blink::*,
         define_theme,
+        density::*,
         docking::*,
         drag_drop::*,
         draggable_canvas::*,
@@ -266,7 +290,7 @@ pub mod components {
         table::*,
         theming::{
             component_themes::{
-                ColorsSheet,
+                AnyMap,
                 Theme,
             },
             extensions::*,

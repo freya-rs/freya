@@ -27,14 +27,9 @@ fn writable_setter_skips_unchanged_values() {
     }
 
     let mut test = launch_test(app);
-    test.click_cursor((15., 15.));
+    test.click_at((15., 15.));
 
-    assert!(
-        test.find(|_, element| {
-            Label::try_downcast(element).filter(|label| label.text.as_ref() == "1:1")
-        })
-        .is_some()
-    );
+    assert!(test.query(&find::text("1:1")).find().is_some());
 }
 
 #[test]
@@ -83,11 +78,11 @@ fn writable_read_subscribes_state() {
 
     assert_eq!(READER_RENDER_COUNT.load(Ordering::Relaxed), 1);
 
-    test.click_cursor((50.0, 20.0));
+    test.click_at((50.0, 20.0));
 
     assert_eq!(READER_RENDER_COUNT.load(Ordering::Relaxed), 2);
 
-    test.click_cursor((50.0, 20.0));
+    test.click_at((50.0, 20.0));
 
     assert_eq!(READER_RENDER_COUNT.load(Ordering::Relaxed), 3);
 }
@@ -138,11 +133,11 @@ fn writable_peek_does_not_subscribe_state() {
 
     assert_eq!(READER_RENDER_COUNT.load(Ordering::Relaxed), 1);
 
-    test.click_cursor((50.0, 20.0));
+    test.click_at((50.0, 20.0));
 
     assert_eq!(READER_RENDER_COUNT.load(Ordering::Relaxed), 1);
 
-    test.click_cursor((50.0, 20.0));
+    test.click_at((50.0, 20.0));
 
     assert_eq!(READER_RENDER_COUNT.load(Ordering::Relaxed), 1);
 }
@@ -213,7 +208,7 @@ fn writable_write_notifies_subscribers_state() {
     assert_eq!(READER1_RENDER_COUNT.load(Ordering::Relaxed), 1);
     assert_eq!(READER2_RENDER_COUNT.load(Ordering::Relaxed), 1);
 
-    test.click_cursor((50.0, 20.0));
+    test.click_at((50.0, 20.0));
 
     assert_eq!(READER1_RENDER_COUNT.load(Ordering::Relaxed), 2);
     assert_eq!(READER2_RENDER_COUNT.load(Ordering::Relaxed), 2);
@@ -276,19 +271,19 @@ fn writable_write_if_conditional_notification_state() {
 
     assert_eq!(READER_RENDER_COUNT.load(Ordering::Relaxed), 1);
 
-    test.click_cursor((50.0, 20.0));
+    test.click_at((50.0, 20.0));
 
     assert_eq!(READER_RENDER_COUNT.load(Ordering::Relaxed), 1);
 
-    test.click_cursor((50.0, 20.0));
+    test.click_at((50.0, 20.0));
 
     assert_eq!(READER_RENDER_COUNT.load(Ordering::Relaxed), 1);
 
-    test.click_cursor((50.0, 20.0));
+    test.click_at((50.0, 20.0));
 
     assert_eq!(READER_RENDER_COUNT.load(Ordering::Relaxed), 2);
 
-    test.click_cursor((50.0, 20.0));
+    test.click_at((50.0, 20.0));
 
     assert_eq!(READER_RENDER_COUNT.load(Ordering::Relaxed), 3);
 }
@@ -339,11 +334,11 @@ fn readable_read_subscribes_state() {
 
     assert_eq!(READER_RENDER_COUNT.load(Ordering::Relaxed), 1);
 
-    test.click_cursor((50.0, 20.0));
+    test.click_at((50.0, 20.0));
 
     assert_eq!(READER_RENDER_COUNT.load(Ordering::Relaxed), 2);
 
-    test.click_cursor((50.0, 20.0));
+    test.click_at((50.0, 20.0));
 
     assert_eq!(READER_RENDER_COUNT.load(Ordering::Relaxed), 3);
 }
@@ -394,11 +389,11 @@ fn readable_peek_does_not_subscribe_state() {
 
     assert_eq!(READER_RENDER_COUNT.load(Ordering::Relaxed), 1);
 
-    test.click_cursor((50.0, 20.0));
+    test.click_at((50.0, 20.0));
 
     assert_eq!(READER_RENDER_COUNT.load(Ordering::Relaxed), 1);
 
-    test.click_cursor((50.0, 20.0));
+    test.click_at((50.0, 20.0));
 
     assert_eq!(READER_RENDER_COUNT.load(Ordering::Relaxed), 1);
 }
@@ -449,11 +444,11 @@ fn readable_from_writable_subscribes() {
 
     assert_eq!(READER_RENDER_COUNT.load(Ordering::Relaxed), 1);
 
-    test.click_cursor((50.0, 20.0));
+    test.click_at((50.0, 20.0));
 
     assert_eq!(READER_RENDER_COUNT.load(Ordering::Relaxed), 2);
 
-    test.click_cursor((50.0, 20.0));
+    test.click_at((50.0, 20.0));
 
     assert_eq!(READER_RENDER_COUNT.load(Ordering::Relaxed), 3);
 }
@@ -522,12 +517,12 @@ fn mixed_read_peek_subscription_behavior() {
     assert_eq!(SUBSCRIBED_RENDER_COUNT.load(Ordering::Relaxed), 1);
     assert_eq!(UNSUBSCRIBED_RENDER_COUNT.load(Ordering::Relaxed), 1);
 
-    test.click_cursor((50.0, 20.0));
+    test.click_at((50.0, 20.0));
 
     assert_eq!(SUBSCRIBED_RENDER_COUNT.load(Ordering::Relaxed), 2);
     assert_eq!(UNSUBSCRIBED_RENDER_COUNT.load(Ordering::Relaxed), 1);
 
-    test.click_cursor((50.0, 20.0));
+    test.click_at((50.0, 20.0));
 
     assert_eq!(SUBSCRIBED_RENDER_COUNT.load(Ordering::Relaxed), 3);
     assert_eq!(UNSUBSCRIBED_RENDER_COUNT.load(Ordering::Relaxed), 1);

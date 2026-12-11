@@ -24,7 +24,7 @@ Important notes:
 - **Icons**: Easily add icons to your app using `freya-icons`, currently only supports Lucide.
 - **Devtools**: Inspect your app UI tree to to debug, or see performance state.
 - **Routing**: Manage your app UI in separate routes using `freya-router`.
-- **WebView**: Integrate WebViews into your application using `freya-webview`.
+- **HTML Rendering**: Render inline or remote HTML and CSS using `freya-html`.
 - **Terminal**: Integrate terminal emulators into your application using `freya-terminal`.
 - **Video**: Play videos with audio using `freya-video`.
 - **Camera**: Capture webcam frames in your application using `freya-camera`.
@@ -75,6 +75,7 @@ fn app() -> impl IntoElement {
 
 - [Stable Documentation](https://docs.rs/freya/latest/freya/): Official Rust API documentation
 - [Development Setup](https://docs.rs/freya/latest/freya/_docs/development_setup/index.html): Getting started guide
+- [Theming guide (main branch)](https://github.com/marc2332/freya/blob/main/crates/freya/src/_docs/theming.rs): Built-in themes, shared variables, and custom component themes
 
 ## Release Candidate docs
 - [UI and Components](https://docs.rs/freya/0.4.0/freya/_docs/ui_and_components/index.html): UI patterns and components guide

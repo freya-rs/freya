@@ -1,13 +1,14 @@
 use std::collections::HashMap;
 
 use freya::prelude::*;
+use freya_core::elements::label::LabelElement;
 use freya_edit::*;
 use freya_testing::prelude::*;
 
 /// Clicking past the end of a wrapped line must not land on the next line.
 #[test]
 fn click_past_a_wrapped_line_end() {
-    let mut utils = launch_test(|| {
+    let mut test = launch_test(|| {
         let mut editable = use_editable(
             || "dddddddddddddd asdad dddddddddddddd asdad dddddddddddddd".to_string(),
             EditableConfig::new,
@@ -44,18 +45,24 @@ fn click_past_a_wrapped_line_end() {
                 editor.cursor_col()
             )))
     });
-    utils.set_fonts(HashMap::from_iter([(
+    test.set_fonts(HashMap::from_iter([(
         "NotoSans",
         include_bytes!("./NotoSans-Regular.ttf").as_slice(),
     )]));
-    utils.set_default_fonts(&["NotoSans".into()]);
-    utils.sync_and_update();
+    test.set_default_fonts(&["NotoSans".into()]);
+    test.sync_and_update();
 
-    utils.click_cursor((199., 8.));
-    let end_of_first_line = utils.find(|_, e| Some(Label::try_downcast(e)?.text.to_string()));
+    test.click_at((199., 8.));
+    let end_of_first_line = test
+        .query(&find::element_type::<LabelElement>())
+        .first()
+        .and_then(|node| node.text());
     assert_eq!(end_of_first_line.as_deref(), Some("0:20"));
 
-    utils.click_cursor((2., 25.));
-    let start_of_second_line = utils.find(|_, e| Some(Label::try_downcast(e)?.text.to_string()));
+    test.click_at((2., 25.));
+    let start_of_second_line = test
+        .query(&find::element_type::<LabelElement>())
+        .first()
+        .and_then(|node| node.text());
     assert_eq!(start_of_second_line.as_deref(), Some("0:21"));
 }

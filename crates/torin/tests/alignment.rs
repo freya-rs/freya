@@ -5,6 +5,66 @@ use torin::{
 };
 
 #[test]
+fn fill_minimum_aligns_children_to_end() {
+    let (mut layout, mut measurer) = test_utils();
+    let mut mocked_tree = TestingTree::default();
+    mocked_tree.add(
+        0,
+        None,
+        vec![1, 2],
+        Node {
+            direction: Direction::Horizontal,
+            content: Content::Fit,
+            ..Node::default()
+        },
+    );
+    mocked_tree.add(
+        1,
+        Some(0),
+        vec![],
+        Node::from_size_and_direction(Size::px(128.), Size::px(128.), Direction::Vertical),
+    );
+    mocked_tree.add(
+        2,
+        Some(0),
+        vec![3, 4],
+        Node {
+            height: Size::FillMinimum,
+            main_alignment: Alignment::End,
+            content: Content::Fit,
+            ..Node::default()
+        },
+    );
+    mocked_tree.add(
+        3,
+        Some(2),
+        vec![],
+        Node::from_size_and_direction(Size::px(96.), Size::px(28.), Direction::Vertical),
+    );
+    mocked_tree.add(
+        4,
+        Some(2),
+        vec![],
+        Node::from_size_and_direction(Size::px(80.), Size::px(16.), Direction::Vertical),
+    );
+
+    layout.measure(
+        0,
+        Rect::new(Point2D::new(0., 0.), Size2D::new(500., 450.)),
+        &mut measurer,
+        &mocked_tree,
+    );
+
+    let container = layout.get(&2).unwrap().visible_area();
+    let first_child = layout.get(&3).unwrap().visible_area();
+    let last_child = layout.get(&4).unwrap().visible_area();
+    assert_eq!(container.height(), 128.);
+    assert_eq!(first_child.min_y(), 84.);
+    assert_eq!(first_child.max_y(), last_child.min_y());
+    assert_eq!(last_child.max_y(), container.max_y());
+}
+
+#[test]
 fn space_between_preserves_cached_parent_bounds() {
     let (mut layout, mut measurer) = test_utils();
     let mut mocked_tree = TestingTree::default();

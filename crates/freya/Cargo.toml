@@ -19,7 +19,13 @@ features = ["all-publish"]
 no-default-features = true
 
 [features]
-default = ["winit", "gpu", "accessibility", "platform-text-gamma"]
+default = [
+  "winit",
+  "gpu",
+  "accessibility",
+  "platform-text-gamma",
+  "crash-dialog",
+]
 # Shortcuts
 all = ["all-crossplatform", "tray", "html", "camera", "video"]
 all-crossplatform = ["all-crossplatform-cpu", "gpu"]
@@ -92,6 +98,7 @@ winit = ["dep:freya-winit", "dep:freya-metrics-plugin"]
 gpu = ["freya-winit?/gpu"]
 platform-text-gamma = ["freya-winit?/platform-text-gamma"]
 accessibility = ["freya-winit?/accessibility"]
+crash-dialog = ["freya-winit?/crash-dialog"]
 router = [
   "dep:freya-router",
   "freya-components/router",
@@ -101,6 +108,7 @@ remote-asset = ["freya-components/remote-asset", "freya-markdown?/remote-asset"]
 i18n = ["dep:freya-i18n"]
 engine = []
 devtools = ["dep:freya-devtools", "freya-core/devtools"]
+serde = ["freya-core/serde"]
 metrics = ["winit"]
 plot = ["dep:plotters", "dep:freya-plotters-backend"]
 hotreload = ["winit", "freya-core/hotreload", "freya-winit/hotreload"]

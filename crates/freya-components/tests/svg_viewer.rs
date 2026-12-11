@@ -1,5 +1,5 @@
 use freya::{
-    elements::image::Image,
+    elements::image::ImageElement,
     prelude::*,
 };
 use freya_testing::prelude::*;
@@ -22,7 +22,8 @@ pub fn svg_viewer_rasterizes_and_renders() {
     test.sync_and_update();
 
     assert!(
-        test.find(|node, element| Image::try_downcast(element).map(|_| node))
+        test.query(&find::element_type::<ImageElement>())
+            .first()
             .is_some(),
         "SVG should be rasterized into an image element"
     );
@@ -40,7 +41,8 @@ pub fn svg_viewer_rasterizes_synchronously_by_default() {
     test.sync_and_update();
 
     assert!(
-        test.find(|_, element| Image::try_downcast(element))
+        test.query(&find::element_type::<ImageElement>())
+            .first()
             .is_some(),
         "SVG without an explicit color should rasterize on the first pass"
     );
@@ -61,7 +63,8 @@ pub fn svg_viewer_pixel_size_and_color_cache_on_first_render() {
     // With a known pixel size and an explicit color there is nothing to wait for,
     // so the asset must be Cached and rendered as an image in the very first pass.
     assert!(
-        test.find(|_, element| Image::try_downcast(element))
+        test.query(&find::element_type::<ImageElement>())
+            .first()
             .is_some(),
         "SVG should go straight into the cached state, without polling or a second update"
     );
@@ -80,9 +83,11 @@ pub fn svg_viewer_rasterizes_at_visible_size() {
     test.sync_and_update();
     test.sync_and_update();
 
-    let dimensions = test.find(|_, element| {
-        Image::try_downcast(element).map(|image| image.image_handle.image.dimensions())
-    });
+    let dimensions = test
+        .query(&find::element_type::<ImageElement>())
+        .first()
+        .and_then(|node| node.downcast::<ImageElement>())
+        .map(|element| element.image_handle.image.dimensions());
     // The raster must match the element's visible size, margins excluded.
     assert_eq!(dimensions.map(|d| (d.width, d.height)), Some((100, 100)));
 }
@@ -100,11 +105,9 @@ pub fn svg_viewer_custom_error_renderer() {
     test.sync_and_update();
     test.sync_and_update();
 
-    let error_label = test.find(|node, element| {
-        Label::try_downcast(element)
-            .filter(|label| label.text.as_ref().starts_with("svg-error:"))
-            .map(|_| node)
-    });
+    let error_label = test
+        .query(&find::text_matching(|text| text.starts_with("svg-error:")))
+        .find();
     assert!(
         error_label.is_some(),
         "custom error renderer should run when the SVG fails to load"

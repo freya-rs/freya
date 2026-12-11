@@ -28,6 +28,7 @@ use crate::scrollviews::{
         get_scrollbar_pos_and_size,
         handle_key_event,
         is_scrollbar_visible,
+        wheel_movement,
     },
     touch_drag::use_touch_drag,
     use_scroll_controller,
@@ -476,31 +477,45 @@ impl<D: PartialEq + 'static, B: Fn(VirtualItem, &D) -> Element + 'static> Compon
         let mut timeout = use_timeout(|| Duration::from_millis(800));
         let mut pressing_shift = use_state(|| false);
         let mut clicking_scrollbar = use_state::<Option<(Axis, f64)>>(|| None);
-        let mut size = use_state(SizedEventData::default);
+        let mut size = use_state(|| None::<SizedEventData>);
         let mut scroll_controller = self
             .scroll_controller
             .unwrap_or_else(|| use_scroll_controller(ScrollConfig::default));
         let mut touch_drag = use_touch_drag(a11y_id);
-        let (scrolled_x, scrolled_y) = scroll_controller.into();
+        let follows_scroll_controller = self.follows_scroll_controller;
+        let (scrolled_x, scrolled_y) = if follows_scroll_controller {
+            scroll_controller.into()
+        } else {
+            scroll_controller.target()
+        };
         let layout = &self.layout.layout;
         let direction = layout.direction;
         let drag_scrolling = self.drag_scrolling;
 
-        let viewport_width = size.read().area.width().into();
-        let viewport_height = size.read().area.height().into();
+        let measured_size = size.read().clone();
+        let has_layout = measured_size.is_some();
+        let measured_size = measured_size.unwrap_or_default();
+        let viewport_size = measured_size.area.size.to_f64();
+        let viewport_width = viewport_size.width;
+        let viewport_height = viewport_size.height;
 
         let (inner_width, inner_height) = match direction {
             Direction::Vertical => (
-                size.read().inner_sizes.width.into(),
+                measured_size.inner_sizes.width.into(),
                 self.item_size
                     .total_size(viewport_height, scrolled_y, self.length),
             ),
             Direction::Horizontal => (
                 self.item_size
                     .total_size(viewport_width, scrolled_x, self.length),
-                size.read().inner_sizes.height.into(),
+                measured_size.inner_sizes.height.into(),
             ),
         };
+        let content_size = ScrollSize::new(inner_width, inner_height);
+
+        if has_layout && !follows_scroll_controller {
+            scroll_controller.apply_layout(content_size, viewport_size);
+        }
 
         let corrected_scrolled_x =
             get_corrected_scroll_position(inner_width, viewport_width, scrolled_x);
@@ -530,7 +545,6 @@ impl<D: PartialEq + 'static, B: Fn(VirtualItem, &D) -> Element + 'static> Compon
 
         let scroll_with_arrows = self.scroll_with_arrows;
         let invert_scroll_wheel = self.invert_scroll_wheel;
-        let follows_scroll_controller = self.follows_scroll_controller;
 
         let on_capture_global_pointer_up = move |e: Event<PointerEventData>| {
             if clicking_scrollbar.read().is_some() {
@@ -538,39 +552,29 @@ impl<D: PartialEq + 'static, B: Fn(VirtualItem, &D) -> Element + 'static> Compon
                 clicking_scrollbar.set_if_modified(None);
             }
 
-            if touch_drag.release() && drag_scrolling {
+            if let PointerEventData::Touch(touch) = e.data()
+                && touch_drag.release(touch.finger_id)
+                && drag_scrolling
+            {
                 e.prevent_default();
-                let content = ScrollSize::new(inner_width, inner_height);
-                scroll_controller.release_drag(
-                    rendered_position,
-                    content,
-                    size.read().area.size.to_f64(),
-                );
+                scroll_controller.release_drag(rendered_position, content_size, viewport_size);
             }
         };
 
         let on_wheel = move |e: Event<WheelEventData>| {
-            // Only invert direction on deviced-sourced wheel events
-            let invert_direction = e.source.is_device()
-                && (*pressing_shift.read() || invert_scroll_wheel)
-                && (!*pressing_shift.read() || !invert_scroll_wheel);
-
-            let (x_movement, y_movement) = if invert_direction {
-                (e.delta_y, e.delta_x)
-            } else {
-                (e.delta_x, e.delta_y)
-            };
+            let (x_movement, y_movement) =
+                wheel_movement(e.data(), *pressing_shift.read(), invert_scroll_wheel);
 
             // TODO(marc2332): Enable and test touchpad smooth scrolling in mac and windows
             let scroll_gesture =
-                TargetPlatform::get() == TargetPlatform::Linux && e.source == WheelSource::Pixel;
+                TargetPlatform::get() == TargetPlatform::Linux && e.delta == WheelDelta::Pixel;
             if scroll_gesture
                 && scroll_controller.scroll_gesture_phase(e.phase, (x_movement, y_movement).into())
             {
                 return;
             }
 
-            let animate = e.source == WheelSource::Line || scroll_gesture;
+            let animate = e.delta == WheelDelta::Line || scroll_gesture;
             if !animate {
                 scroll_controller.stop();
             }
@@ -579,10 +583,7 @@ impl<D: PartialEq + 'static, B: Fn(VirtualItem, &D) -> Element + 'static> Compon
             } else {
                 rendered_position
             };
-            let local_bounds = (
-                ScrollSize::new(inner_width, inner_height),
-                ScrollSize::new(viewport_width, viewport_height),
-            );
+            let local_bounds = (content_size, viewport_size);
             let (content, viewport) = if follows_scroll_controller {
                 scroll_controller.bounds.read().unwrap_or(local_bounds)
             } else {
@@ -623,8 +624,12 @@ impl<D: PartialEq + 'static, B: Fn(VirtualItem, &D) -> Element + 'static> Compon
             timeout.reset();
         };
 
+        let viewport_area = measured_size.area;
         let on_capture_global_pointer_move = move |e: Event<PointerEventData>| {
-            if drag_scrolling && let Some(delta) = touch_drag.movement(e.global_location()) {
+            if drag_scrolling
+                && let PointerEventData::Touch(touch) = e.data()
+                && let Some(delta) = touch_drag.movement(touch.finger_id, touch.global_location)
+            {
                 scroll_controller.drag(delta);
                 scroll_controller.scroll_to_y(rendered_position.y + delta.y);
                 scroll_controller.scroll_to_x(rendered_position.x + delta.x);
@@ -643,7 +648,7 @@ impl<D: PartialEq + 'static, B: Fn(VirtualItem, &D) -> Element + 'static> Compon
 
             if let Some((Axis::Y, y)) = *clicking_scrollbar {
                 let coordinates = e.element_location();
-                let cursor_y = coordinates.y - y - size.read().area.min_y() as f64;
+                let cursor_y = coordinates.y - y - viewport_area.min_y() as f64;
 
                 let scroll_position =
                     get_scroll_position_from_cursor(cursor_y, inner_height, viewport_height);
@@ -651,7 +656,7 @@ impl<D: PartialEq + 'static, B: Fn(VirtualItem, &D) -> Element + 'static> Compon
                 scroll_controller.scroll_to_y(scroll_position);
             } else if let Some((Axis::X, x)) = *clicking_scrollbar {
                 let coordinates = e.element_location();
-                let cursor_x = coordinates.x - x - size.read().area.min_x() as f64;
+                let cursor_x = coordinates.x - x - viewport_area.min_x() as f64;
 
                 let scroll_position =
                     get_scroll_position_from_cursor(cursor_x, inner_width, viewport_width);
@@ -672,8 +677,8 @@ impl<D: PartialEq + 'static, B: Fn(VirtualItem, &D) -> Element + 'static> Compon
                 e.data(),
                 a11y_id,
                 position,
-                ScrollSize::new(inner_width, inner_height),
-                ScrollSize::new(viewport_width, viewport_height),
+                content_size,
+                viewport_size,
                 direction,
                 scroll_with_arrows,
             ) {
@@ -701,7 +706,7 @@ impl<D: PartialEq + 'static, B: Fn(VirtualItem, &D) -> Element + 'static> Compon
             }
         };
 
-        let (viewport_size, scroll_position) = if direction == Direction::vertical() {
+        let (viewport_extent, scroll_position) = if direction == Direction::vertical() {
             (viewport_height, rendered_position.y)
         } else {
             (viewport_width, rendered_position.x)
@@ -709,7 +714,7 @@ impl<D: PartialEq + 'static, B: Fn(VirtualItem, &D) -> Element + 'static> Compon
 
         let (render_range, item_offset) =
             self.item_size
-                .visible_range(viewport_size, scroll_position, self.length);
+                .visible_range(viewport_extent, scroll_position, self.length);
 
         let children = render_range
             .map(|index| {
@@ -730,14 +735,29 @@ impl<D: PartialEq + 'static, B: Fn(VirtualItem, &D) -> Element + 'static> Compon
         };
 
         let on_pointer_down = move |e: Event<PointerEventData>| {
-            if drag_scrolling && matches!(e.data(), PointerEventData::Touch(_)) {
-                scroll_controller.begin_drag();
-                touch_drag.press(
-                    e.global_location(),
+            if drag_scrolling
+                && let PointerEventData::Touch(touch) = e.data()
+                && touch_drag.press(
+                    touch.finger_id,
+                    touch.global_location,
                     rendered_position,
                     (inner_width, inner_height).into(),
                     (viewport_width, viewport_height).into(),
-                );
+                )
+            {
+                scroll_controller.begin_drag();
+            }
+        };
+
+        let on_touch_cancel = move |e: Event<TouchEventData>| touch_drag.cancel(e.finger_id);
+
+        let on_sized = {
+            let callback = self.on_sized.clone();
+            move |e: Event<SizedEventData>| {
+                size.set_if_modified(Some(e.data().clone()));
+                if let Some(callback) = &callback {
+                    callback.call(e);
+                }
             }
         };
 
@@ -763,6 +783,7 @@ impl<D: PartialEq + 'static, B: Fn(VirtualItem, &D) -> Element + 'static> Compon
             .on_global_key_up(on_global_key_up)
             .on_global_key_down(on_global_key_down)
             .on_pointer_down(on_pointer_down)
+            .on_touch_cancel(on_touch_cancel)
             .child(
                 rect()
                     .width(container_width)
@@ -776,56 +797,22 @@ impl<D: PartialEq + 'static, B: Fn(VirtualItem, &D) -> Element + 'static> Compon
                             .offset_x(offset_x)
                             .offset_y(offset_y)
                             .overflow(Overflow::Clip)
-                            .on_sized({
-                                let item_size = self.item_size.clone();
-                                let length = self.length;
-                                let on_sized = self.on_sized.clone();
-                                let follows_scroll_controller = self.follows_scroll_controller;
-                                move |e: Event<SizedEventData>| {
-                                    size.set_if_modified(e.clone());
-                                    if !follows_scroll_controller {
-                                        let content_size = match direction {
-                                            Direction::Vertical => ScrollSize::new(
-                                                e.inner_sizes.width.into(),
-                                                item_size.total_size(
-                                                    e.area.height().into(),
-                                                    scrolled_y,
-                                                    length,
-                                                ),
-                                            ),
-                                            Direction::Horizontal => ScrollSize::new(
-                                                item_size.total_size(
-                                                    e.area.width().into(),
-                                                    scrolled_x,
-                                                    length,
-                                                ),
-                                                e.inner_sizes.height.into(),
-                                            ),
-                                        };
-
-                                        scroll_controller
-                                            .apply_layout(content_size, e.area.size.to_f64());
-                                    }
-                                    if let Some(on_sized) = &on_sized {
-                                        on_sized.call(e);
-                                    }
-                                }
-                            })
+                            .on_sized(on_sized)
                             .children(children),
                     )
                     .maybe_child(vertical_scrollbar_is_visible.then_some({
                         rect().child(self.scrollbar.call(ScrollBarContext {
                             axis: Axis::Y,
                             scroll_position: rendered_position,
-                            viewport_size: size.read().area.size.to_f64(),
-                            content_size: ScrollSize::new(inner_width, inner_height),
+                            viewport_size,
+                            content_size,
                             scroll_controller,
                             timeout,
                             auto_hide_scrollbars: self.auto_hide_scrollbars,
                             clicking_scrollbar,
                             thumb_events: ScrollBarThumbEvents::new(Axis::Y, clicking_scrollbar),
                             thumb_offset: scrollbar_y,
-                            track_size: Size::px(size.read().area.height()),
+                            track_size: Size::px(viewport_area.height()),
                             thumb_length: scrollbar_height,
                         }))
                     })),
@@ -834,15 +821,15 @@ impl<D: PartialEq + 'static, B: Fn(VirtualItem, &D) -> Element + 'static> Compon
                 rect().child(self.scrollbar.call(ScrollBarContext {
                     axis: Axis::X,
                     scroll_position: rendered_position,
-                    viewport_size: size.read().area.size.to_f64(),
-                    content_size: ScrollSize::new(inner_width, inner_height),
+                    viewport_size,
+                    content_size,
                     scroll_controller,
                     timeout,
                     auto_hide_scrollbars: self.auto_hide_scrollbars,
                     clicking_scrollbar,
                     thumb_events: ScrollBarThumbEvents::new(Axis::X, clicking_scrollbar),
                     thumb_offset: scrollbar_x,
-                    track_size: Size::px(size.read().area.width()),
+                    track_size: Size::px(viewport_area.width()),
                     thumb_length: scrollbar_width,
                 }))
             }))

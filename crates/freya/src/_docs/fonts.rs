@@ -3,6 +3,42 @@
 //! Freya makes the fonts installed in your system available to your app, but you can also embed
 //! fonts in your application, or load them while the application is running.
 //!
+//! ## System fonts
+//!
+//! Native apps try the default UI families in the order listed.
+//! Access these lists with [`Platform::system_ui_fonts`](freya_core::platform::Platform::system_ui_fonts)
+//! and [`Platform::monospace_fonts`](freya_core::platform::Platform::monospace_fonts).
+//!
+//! | Platform | Default UI families | UI monospace families |
+//! | --- | --- | --- |
+//! | Windows | `Segoe UI`, `Segoe UI Emoji`, `Noto Sans`, `Arial` | `Cascadia Mono`, `Consolas`, `Noto Sans Mono`, `Courier New` |
+//! | macOS | `.AppleSystemUIFont`, `Noto Sans`, `Arial` | `Menlo`, `Noto Sans Mono`, `Courier New` |
+//! | Linux | `Ubuntu`, `Adwaita Sans`, `Noto Sans`, `Arial` | `Ubuntu Mono`, `Adwaita Mono`, `DejaVu Sans Mono`, `Noto Sans Mono`, `Courier New` |
+//! | Android | `Roboto`, `Noto Sans`, `Arial` | `monospace`, `Noto Sans Mono`, `Courier New` |
+//! | Other platforms | `Noto Sans`, `Arial` | `Noto Sans Mono`, `Courier New` |
+//!
+//! Use [`system_ui_font`](freya_core::elements::extensions::TextStyleExt::system_ui_font) to
+//! prefer the platform-specific families even if the app has a custom default. The app's fallback
+//! fonts still apply when a family or glyph is missing.
+//!
+//! ```rust,no_run
+//! # use freya::prelude::*;
+//! fn app() -> impl IntoElement {
+//!     label().system_ui_font().text("System UI text")
+//! }
+//! ```
+//!
+//! Use [`ui_monospace_font`](freya_core::elements::extensions::TextStyleExt::ui_monospace_font) to
+//! try the UI monospace families in order. Code editors and Markdown code blocks default to the
+//! first monospace family.
+//!
+//! ```rust,no_run
+//! # use freya::prelude::*;
+//! fn app() -> impl IntoElement {
+//!     label().ui_monospace_font().text("0123456789")
+//! }
+//! ```
+//!
 //! ## Choosing a font
 //!
 //! Set the font family on an element with [`font_family`](freya_core::elements::extensions::TextStyleExt::font_family).
@@ -20,6 +56,47 @@
 //!
 //! A font family applies to the element and its descendants unless a descendant chooses another
 //! family. This makes it possible to set an application-wide family on the root element.
+//!
+//! ## Semantic font sizes
+//!
+//! The default scale uses a 16px base. Relative sizes follow the base size and fixed sizes do not.
+//!
+//! Buttons, inputs, menu items, selects, chips, sidebar items, button segments and floating tabs
+//! use `TextRole::Control`.
+//! Apply `TextRole::Content` to a container to set the body size for its descendants.
+//!
+//! ```rust,no_run
+//! # use freya::prelude::*;
+//! fn app() -> impl IntoElement {
+//!     use_init_theme(|| {
+//!         let mut theme = light_theme();
+//!         TypographyScale {
+//!             base_size: 18.,
+//!             title: TypographySize::Fixed(28.),
+//!             ..TypographyScale::default()
+//!         }
+//!         .apply_to(&mut theme.variables);
+//!         theme
+//!     });
+//!
+//!     rect()
+//!         .body()
+//!         .child(label().title().text("Settings"))
+//!         .child("This text inherits the body size")
+//!         .child(Button::new().child("Save"))
+//!         .child(rect().caption().child("Supporting text"))
+//! }
+//! ```
+//!
+//! Use `Preference::Reference(TextRole::Control.key())` in a component theme's `font_size` field.
+//! A per-instance override such as `Button::new().font_size(18.)` uses a fixed size.
+//!
+//! [`TextRoleExt`](crate::prelude::TextRoleExt) provides `title`, `subtitle`, `body`, `caption`, and
+//! `overline` on text elements and containers that support inherited text styling.
+//! Use `theme_font_size(role)` to pass a [`TextRole`](crate::prelude::TextRole) directly.
+//! Set `font_size` after the role helper or on a child element to override the role's size.
+//!
+//! With `AndroidPlugin`, both themed and explicit font sizes follow Android's Font size setting.
 //!
 //! ## Embedding a font
 //!
@@ -46,7 +123,7 @@
 //! fonts when the selected family does not contain a required glyph.
 //!
 //! You can register multiple font files under the same family name when the files represent
-//! different styles or weights. Freya will use the matching face when text styling requests it.
+//! different styles or weights.
 //!
 //! ## Loading a font dynamically
 //!
@@ -85,9 +162,6 @@
 //!         .text("This uses the dynamically loaded font")
 //! }
 //! ```
-//!
-//! A font loaded at runtime is not persisted by Freya. Load it again each time the application
-//! starts if it is needed on every launch.
 //!
 //! ## Web applications
 //!

@@ -21,107 +21,126 @@ fn two_selects_app() -> impl IntoElement {
         )
 }
 
-fn label_center(test: &TestingRunner, text: &str) -> (f64, f64) {
-    let node = test
-        .find(|node, element| {
-            Label::try_downcast(element)
-                .filter(|label| label.text == text)
-                .map(|_| node)
-        })
-        .unwrap_or_else(|| panic!("label `{text}` not found"));
-    let area = node.layout().area;
-    (
-        area.min_x() as f64 + area.size.width as f64 / 2.0,
-        area.min_y() as f64 + area.size.height as f64 / 2.0,
-    )
-}
-
-fn label_exists(test: &TestingRunner, text: &str) -> bool {
-    test.find(|node, element| {
-        Label::try_downcast(element)
-            .filter(|label| label.text == text)
-            .map(|_| node)
-    })
-    .is_some()
-}
-
-fn click_without_settling(test: &mut TestingRunner, point: (f64, f64)) {
-    test.send_event(PlatformEvent::Mouse {
-        name: MouseEventName::MouseDown,
-        cursor: point.into(),
-        button: Some(MouseButton::Left),
-    });
-    test.process_events_and_layout();
-    test.send_event(PlatformEvent::Mouse {
-        name: MouseEventName::MouseUp,
-        cursor: point.into(),
-        button: Some(MouseButton::Left),
-    });
-    test.process_events_and_layout();
-}
-
 #[test]
-pub fn clicking_another_select_keeps_it_open() {
+pub fn pointer_switches_between_selects_after_focus_lands() {
     let mut test = launch_test(two_selects_app);
     test.sync_and_update();
 
-    test.click_cursor(label_center(&test, "Select A"));
+    let item_a = find::text("A Item 1");
+    let item_b = find::text("B Item 1");
+    test.click(&find::text("Select A"));
+    test.wait_until(Duration::from_secs(1), |test| {
+        test.query(&item_a).find().is_some()
+    });
+
+    let outside = (350., 350.);
+    test.press_at(test.query(&find::text("Select A")).get().center());
+    test.move_cursor_to(outside);
+    test.release_at(outside);
     test.poll_n(Duration::from_millis(5), 100);
-    test.sync_and_update();
+    assert!(test.query(&item_a).find().is_some());
 
-    assert!(label_exists(&test, "A Item 1"), "Select A should be open");
-
-    test.click_cursor(label_center(&test, "Select B"));
-    test.poll_n(Duration::from_millis(5), 100);
-    test.sync_and_update();
-
+    let second_trigger = test.query(&find::text("Select B")).get().center();
+    for name in [MouseEventName::MouseDown, MouseEventName::MouseUp] {
+        test.send_event(PlatformEvent::Mouse {
+            name,
+            cursor: second_trigger,
+            button: Some(MouseButton::Left),
+        });
+        test.process_events_and_layout();
+    }
     assert!(
-        !label_exists(&test, "A Item 1"),
-        "Select A should close once Select B is clicked"
-    );
-    assert!(
-        label_exists(&test, "B Item 1"),
-        "Select B should stay open after being clicked"
-    );
-}
-
-#[test]
-pub fn opening_second_select_does_not_close_itself_while_its_focus_is_still_landing() {
-    let mut test = launch_test(two_selects_app);
-    test.sync_and_update();
-
-    let a_point = label_center(&test, "Select A");
-    click_without_settling(&mut test, a_point);
-    test.process_focus_strategy();
-    test.commit_accessibility();
-    test.process_events_and_layout();
-    test.process_events_and_layout();
-    assert!(label_exists(&test, "A Item 1"), "Select A should open");
-
-    let b_point = label_center(&test, "Select B");
-    click_without_settling(&mut test, b_point);
-
-    assert!(
-        label_exists(&test, "A Item 1"),
-        "Select A stays open until it loses focus"
-    );
-    assert!(
-        !label_exists(&test, "B Item 1"),
+        test.query(&item_b).find().is_none(),
         "Select B waits for its own focus to land"
     );
 
     test.process_focus_strategy();
     test.commit_accessibility();
-    test.process_events_and_layout();
-    test.poll_n(Duration::from_millis(5), 100);
-    test.sync_and_update();
+    test.wait_until(Duration::from_secs(1), |test| {
+        test.query(&item_a).find().is_none() && test.query(&item_b).find().is_some()
+    });
 
-    assert!(
-        !label_exists(&test, "A Item 1"),
-        "Select A should close once focus moves to Select B"
-    );
-    assert!(
-        label_exists(&test, "B Item 1"),
-        "Select B should open once its own focus request lands"
-    );
+    test.click(&item_b);
+    test.wait_until(Duration::from_secs(1), |test| {
+        test.query(&item_b).find().is_none()
+    });
+}
+
+#[test]
+pub fn arrow_navigation_keeps_select_items_fully_in_view() {
+    let mut test = launch_test(|| {
+        Select::new().selected_item("Choose item").child(
+            ScrollView::new()
+                .width(Size::px(160.))
+                .height(Size::px(90.))
+                .scroll_with_arrows(false)
+                .children((0..8).map(|item| MenuItem::new().child(format!("Item {item}")))),
+        )
+    });
+    test.sync_and_update();
+    test.click(&find::text("Choose item"));
+    test.wait_until(Duration::from_secs(1), |test| {
+        test.query(&find::text("Item 0")).find().is_some()
+    });
+
+    let viewport = test.query(&find::role(AccessibilityRole::ScrollView)).get();
+    let items = test.query(&find::role(AccessibilityRole::MenuItem)).all();
+    for (key, indices) in [
+        (NamedKey::ArrowDown, (0..8).collect::<Vec<_>>()),
+        (NamedKey::ArrowUp, (0..7).rev().collect()),
+    ] {
+        for index in indices {
+            test.press_key(Key::Named(key));
+            let item = &items[index];
+            let item_id = item.element().accessibility().a11y_id.unwrap();
+            assert_eq!(test.sync_and_update().focus, item_id);
+            test.sync_and_update();
+            let item_area = item.layout().area;
+            let viewport_area = viewport.layout().area;
+            assert!(
+                item_area.min_y() >= viewport_area.min_y() - 0.01
+                    && item_area.max_y() <= viewport_area.max_y() + 0.01,
+                "{key:?} left item {index} clipped: {item_area:?}"
+            );
+        }
+    }
+}
+
+#[test]
+pub fn keyboard_toggles_select_and_dismisses_it_from_an_option() {
+    let mut test = launch_test(|| {
+        Select::new()
+            .selected_item("Choose item")
+            .child(MenuItem::new().child("Item 1"))
+    });
+    test.sync_and_update();
+    test.press_key(Key::Named(NamedKey::Tab));
+    let trigger = test.query(&find::role(AccessibilityRole::ListBox)).get();
+    let trigger_id = trigger.element().accessibility().a11y_id.unwrap();
+    assert_eq!(test.sync_and_update().focus, trigger_id);
+
+    let option = find::text("Item 1");
+    test.press_key(Key::Named(NamedKey::Enter));
+    test.wait_until(Duration::from_secs(1), |test| {
+        test.query(&option).find().is_some()
+    });
+
+    test.press_key(Key::Named(NamedKey::Enter));
+    test.wait_until(Duration::from_secs(1), |test| {
+        test.query(&option).find().is_none()
+    });
+
+    test.press_key(Key::Named(NamedKey::Enter));
+    test.wait_until(Duration::from_secs(1), |test| {
+        test.query(&option).find().is_some()
+    });
+    let menu_item = test.query(&find::role(AccessibilityRole::MenuItem)).get();
+    let menu_item_id = menu_item.element().accessibility().a11y_id.unwrap();
+    test.press_key(Key::Named(NamedKey::ArrowDown));
+    assert_eq!(test.sync_and_update().focus, menu_item_id);
+
+    test.press_key(Key::Named(NamedKey::Escape));
+    test.wait_until(Duration::from_secs(1), |test| {
+        test.query(&option).find().is_none()
+    });
 }
