@@ -85,8 +85,34 @@ impl TypographyScale {
 
 /// Apply semantic font sizes to text or a container whose children inherit them.
 pub trait TextRoleExt: TextStyleExt + Sized {
+    /// Apply the theme's font size for the given role.
     fn theme_font_size(self, role: TextRole) -> Self {
         self.font_size(*get_theme_or_default().read().get_var::<f32>(role.key()))
+    }
+
+    /// Apply the theme's title font size.
+    fn title(self) -> Self {
+        self.theme_font_size(TextRole::Title)
+    }
+
+    /// Apply the theme's subtitle font size.
+    fn subtitle(self) -> Self {
+        self.theme_font_size(TextRole::Subtitle)
+    }
+
+    /// Apply the theme's body font size.
+    fn body(self) -> Self {
+        self.theme_font_size(TextRole::Content)
+    }
+
+    /// Apply the theme's caption font size.
+    fn caption(self) -> Self {
+        self.theme_font_size(TextRole::Caption)
+    }
+
+    /// Apply the theme's overline font size.
+    fn overline(self) -> Self {
+        self.theme_font_size(TextRole::Overline)
     }
 }
 

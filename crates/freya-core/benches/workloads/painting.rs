@@ -269,9 +269,12 @@ fn scroll_item(index: usize) -> impl IntoElement {
 
 fn editor_app() -> impl IntoElement {
     let mut editor = use_consume::<State<CodeEditorData>>();
-    use_hook(move || editor.write().measure(14., "Jetbrains Mono"));
+    let font_family = Platform::monospace_fonts()[0].clone();
+    use_hook(|| editor.write().measure(14., &font_family));
     let a11y_id = use_a11y();
-    CodeEditor::new(editor, a11y_id).a11y_auto_focus(true)
+    CodeEditor::new(editor, a11y_id)
+        .font_family(font_family)
+        .a11y_auto_focus(true)
 }
 
 fn animation_app() -> impl IntoElement {
