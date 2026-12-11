@@ -51,15 +51,4 @@ Documentation is located in `./crates/freya/src/_docs`.
 
 ## General instructions
 
-- When working in one feature try to do as less commits as possible
-  - If you commit something and then you change it again then redo the old commit
-- When doing commits ask for confirmation
 - Before committing and being finished make sure to run the formatter, linter and tests
-- Never leave debug logs after finishin
-- Never push to any branch, much less the `main` branch or using `--force`
-- Never hardcode secrets or any other sensitive data
-- Avoid creating temporary branches unless told
-- When you are just starting to work on something you must not run any check or format command right away, leave that for the end and ask the developer for confirmation
-- Most hooks APIs like `use_state` return `Copy` values like `State`, when moving these around there is no need to `.clone()` them as they are `Copy` already.
-- Do not use em dash (—).
-- When running rust tests you dont need to run the whole test suite (`just tc`), prefer to run individual test / packages instead.
