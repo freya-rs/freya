@@ -1,4 +1,4 @@
-//! Simulate touch input and Android UI behavior without changing the native backend.
+//! Simulate how an app looks and behaves on another platform, such as Android.
 //!
 //! Add `freya-platform-simulator-plugin` as a dependency and register
 //! [`PlatformSimulatorPlugin`] with `.with_plugin(PlatformSimulatorPlugin::new())`.
@@ -29,7 +29,7 @@ use winit::{
     window::WindowId,
 };
 
-/// Adds keyboard shortcuts for simulating touch input and Android UI behavior.
+/// Adds keyboard shortcuts to simulate touch input and switch the UI platform.
 #[derive(Default)]
 pub struct PlatformSimulatorPlugin {
     windows: FxHashMap<WindowId, TouchSimulator>,
@@ -50,20 +50,23 @@ impl FreyaPlugin for PlatformSimulatorPlugin {
     fn on_event(&mut self, event: &mut PluginEvent, _handle: PluginHandle) {
         match event {
             PluginEvent::WindowEvent {
-                window, raw, input, ..
+                window,
+                raw,
+                platform_events,
+                ..
             } => {
                 let Some(simulator) = self.windows.get_mut(&window.id()) else {
                     return;
                 };
 
                 match raw {
-                    WindowEvent::Focused(false) => input.extend(simulator.cancel()),
+                    WindowEvent::Focused(false) => platform_events.extend(simulator.cancel()),
                     WindowEvent::PointerLeft {
                         kind: PointerKind::Mouse,
                         ..
                     } => {
                         simulator.cursor_in_window = false;
-                        input.extend(simulator.cancel());
+                        platform_events.extend(simulator.cancel());
                     }
                     _ => {}
                 }
@@ -75,7 +78,7 @@ impl FreyaPlugin for PlatformSimulatorPlugin {
         }
     }
 
-    fn filter_input(&mut self, window_id: WindowId, events: &mut Vec<PlatformEvent>) {
+    fn filter_platform_events(&mut self, window_id: WindowId, events: &mut Vec<PlatformEvent>) {
         let simulator = self.windows.entry(window_id).or_default();
         for event in std::mem::take(events) {
             if let PlatformEvent::Keyboard {
@@ -192,13 +195,13 @@ impl TouchSimulator {
     }
 
     fn translate(&mut self, event: PlatformEvent) -> Option<PlatformEvent> {
+        if !self.enabled {
+            return Some(event);
+        }
+
         if let PlatformEvent::Mouse { cursor, .. } = &event {
             self.location = *cursor;
             self.cursor_in_window = true;
-        }
-
-        if !self.enabled {
-            return Some(event);
         }
 
         match event {

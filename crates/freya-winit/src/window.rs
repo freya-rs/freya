@@ -813,7 +813,7 @@ impl AppWindow {
     /// Queues input for the next update, preserving discrete event boundaries.
     pub(crate) fn queue_platform_events(&mut self, mut platform_events: Vec<PlatformEvent>) {
         self.plugins
-            .filter_input(self.window.id(), &mut platform_events);
+            .filter_platform_events(self.window.id(), &mut platform_events);
         self.event_buffer.push(platform_events, Instant::now());
     }
 
