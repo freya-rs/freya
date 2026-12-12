@@ -81,6 +81,76 @@ fn spans_inherit_paragraph_fonts_and_override_them() {
     }
 }
 
+#[cfg(any(
+    target_os = "windows",
+    target_os = "macos",
+    target_os = "linux",
+    target_os = "android"
+))]
+#[test]
+fn system_ui_font_respects_family_preference() {
+    assert_font_family_preference(
+        Span::system_ui_font,
+        &freya_core::integration::default_fonts()[0],
+    );
+}
+
+#[test]
+fn ui_monospace_font_respects_family_preference() {
+    assert_font_family_preference(
+        Span::ui_monospace_font,
+        &freya_core::integration::default_monospace_fonts()[0],
+    );
+}
+
+fn assert_font_family_preference(
+    prefer_font: fn(Span<'static>) -> Span<'static>,
+    system_family: &str,
+) {
+    let mut test = launch_test(move || {
+        paragraph()
+            .span("plain")
+            .span(prefer_font(Span::new("plain")))
+            .span(prefer_font(Span::new("plain").font_family("Samuel Morse")))
+    });
+    test.set_fonts(HashMap::from([
+        (
+            system_family,
+            include_bytes!("../../freya-edit/tests/NotoSans-Regular.ttf").as_slice(),
+        ),
+        (
+            "Samuel Morse",
+            include_bytes!("../../../examples/SamuelMorse.otf").as_slice(),
+        ),
+    ]));
+    test.set_default_fonts(&["Samuel Morse".into()]);
+    test.sync_and_update();
+
+    let holder = test
+        .query(&find::element_type::<ParagraphElement>())
+        .get()
+        .downcast::<ParagraphElement>()
+        .expect("paragraph should be in the tree");
+    let holder_data = holder.sk_paragraph.0.borrow();
+    let sk_paragraph = &holder_data
+        .as_ref()
+        .expect("paragraph should be laid out")
+        .paragraph;
+
+    for (index, family) in ["Samuel Morse", "Noto Sans", "Samuel Morse"]
+        .into_iter()
+        .enumerate()
+    {
+        assert_eq!(
+            sk_paragraph
+                .get_font_at(index * "plain".len())
+                .typeface()
+                .family_name(),
+            family
+        );
+    }
+}
+
 #[test]
 fn inline_element_in_text_receives_events() {
     fn app() -> impl IntoElement {

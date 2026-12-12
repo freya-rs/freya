@@ -20,7 +20,7 @@ fn editor_app() -> impl IntoElement {
         );
         let mut editor = CodeEditorData::new(rope, None);
         editor.parse();
-        editor.measure(14., "Jetbrains Mono");
+        editor.measure(14., &Platform::monospace_fonts()[0]);
         editor
     });
 
@@ -48,7 +48,7 @@ fn code_editor_preserves_horizontal_scroll() {
                 .join("\n");
             let mut editor = CodeEditorData::new(Rope::from_str(&source), None);
             editor.parse();
-            editor.measure(14., "Jetbrains Mono");
+            editor.measure(14., &Platform::monospace_fonts()[0]);
             editor
         });
         CodeEditor::new(editor, a11y_id).a11y_auto_focus(true)
