@@ -40,7 +40,7 @@ fn color_font_palette_renders_selection_and_span_override() {
     }
 }
 
-fn decoration_ink(decoration: TextDecoration, rich_text: bool) -> f32 {
+fn decoration_style(decoration: TextDecoration, rich_text: bool) -> f32 {
     let mut test = launch_test(move || {
         rect()
             .expanded()
@@ -84,19 +84,19 @@ fn decoration_ink(decoration: TextDecoration, rich_text: bool) -> f32 {
 fn text_decoration_renders_on_labels_and_spans() {
     let underline = TextDecoration::underline().color(Color::RED);
     let thick_underline = underline.thickness_multiplier(2.);
-    let default = decoration_ink(underline, false);
-    let unscaled = decoration_ink(underline.thickness_multiplier(1.), false);
-    let doubled = decoration_ink(thick_underline, false);
+    let default = decoration_style(underline, false);
+    let unscaled = decoration_style(underline.thickness_multiplier(1.), false);
+    let doubled = decoration_style(thick_underline, false);
 
     assert!(default > 0.);
     assert_eq!(default, unscaled);
     assert!((doubled / default - 2.).abs() < 0.1);
 
-    let span = decoration_ink(thick_underline, true);
+    let span = decoration_style(thick_underline, true);
     assert!(span > 0. && (span - doubled).abs() < 2.);
 
-    let dashed = decoration_ink(thick_underline.style(TextDecorationStyle::Dashed), true);
-    let gaps = decoration_ink(thick_underline.mode(TextDecorationMode::Gaps), true);
+    let dashed = decoration_style(thick_underline.style(TextDecorationStyle::Dashed), true);
+    let gaps = decoration_style(thick_underline.mode(TextDecorationMode::Gaps), true);
     assert!(dashed > 0. && dashed < span);
     assert!(gaps > 0. && gaps < span);
 }
