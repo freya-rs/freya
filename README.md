@@ -111,7 +111,7 @@ fn app() -> impl IntoElement {
 
 Freya comes with a set of components out of the box, from simple like `Button`, `Switch`, `Slider` to more complex like `VirtualScrollView`, `Calendar`, `ColorPicker`, etc.
 
-You can check all the examples that start with `component_` in the [examples folder](https://github.com/freya-rs/freya/blob/main/examples/).
+You can browse every example in the [examples folder](./examples/README.md); the ones starting with `component_` cover the built-in components.
 
 Example of [`component_input.rs`](https://github.com/freya-rs/freya/blob/main/examples/component_input.rs):
 <div align="center">
@@ -159,7 +159,7 @@ fn app() -> impl IntoElement {
   <img src="https://github.com/user-attachments/assets/ab0c4637-7c04-4dd3-8c6f-c841d4e163d7">
 </div>
 
-[Portal example](https://github.com/freya-rs/freya/blob/main/examples/animation_portal.rs)
+[Portal example](https://github.com/freya-rs/freya/blob/main/examples/component_portal.rs)
 
 [Component Portal](https://github.com/user-attachments/assets/720dd8ec-2a76-4f80-8787-25b3ebb06611)
 
@@ -239,6 +239,7 @@ Enable with the `code-editor` feature.
 fn app() -> impl IntoElement {
     use_init_theme(dark_theme);
     let focus = use_focus();
+    let font_family = Platform::monospace_fonts()[0].clone();
     let editor = use_state(|| {
         let path = PathBuf::from("./crates/freya-code-editor/src/editor_ui.rs");
         let rope = Rope::from_str(&std::fs::read_to_string(&path).unwrap());
@@ -248,11 +249,11 @@ fn app() -> impl IntoElement {
         );
         let mut editor = CodeEditorData::new(rope, language);
         editor.parse();
-        editor.measure(14., "Jetbrains Mono");
+        editor.measure(14., &font_family);
         editor
     });
 
-    CodeEditor::new(editor, focus.a11y_id())
+    CodeEditor::new(editor, focus.a11y_id()).font_family(font_family)
 }
 ```
 

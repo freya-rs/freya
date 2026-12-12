@@ -173,13 +173,14 @@ pub struct ScrollController {
 
 impl From<ScrollController> for (f64, f64) {
     /// Reads the current `(x, y)` scroll position in pixels.
-    fn from(val: ScrollController) -> Self {
-        *val.scroll.read()
+    fn from(controller: ScrollController) -> Self {
+        let position = controller.position();
+        (position.x, position.y)
     }
 }
 
 impl ScrollController {
-    /// Offset of an axis scrolled to its end, resolved against the content size on the next layout.
+    /// A marker for a pending scroll to the end of an axis.
     const END: f64 = f64::INFINITY;
 
     /// Creates a controller starting at the scroll position `(x, y)`.
@@ -199,14 +200,19 @@ impl ScrollController {
             .set_if_modified(Some((content_size, viewport_size)));
 
         let (x, y) = *self.scroll.peek();
-        self.scroll_to_x(x);
-        self.scroll_to_y(y);
+        self.scroll.set_if_modified((
+            get_corrected_scroll_position(content_size.width, viewport_size.width, x),
+            get_corrected_scroll_position(content_size.height, viewport_size.height, y),
+        ));
     }
 
     /// Reads the current scroll position in pixels.
     pub fn position(self) -> ScrollPoint {
-        let (x, y) = self.into();
-        ScrollPoint::new(x, y)
+        let (x, y) = self.target();
+        ScrollPoint::new(
+            self.resolve_position(x, Direction::Horizontal),
+            self.resolve_position(y, Direction::Vertical),
+        )
     }
 
     /// Scrolls the horizontal axis to `to` pixels. Returns whether the position actually changed.
@@ -229,25 +235,14 @@ impl ScrollController {
         changed
     }
 
-    fn bounded_position(&self, position: f64, direction: Direction) -> f64 {
-        let Some((content_size, viewport_size)) = *self.bounds.peek() else {
-            return position;
-        };
-
-        let (content_size, viewport_size) = match direction {
-            Direction::Horizontal => (content_size.width, viewport_size.width),
-            Direction::Vertical => (content_size.height, viewport_size.height),
-        };
-        get_corrected_scroll_position(content_size, viewport_size, position)
-    }
-
     /// Scrolls `scroll_direction` to `scroll_position`.
     pub fn scroll_to(&mut self, scroll_position: ScrollPosition, scroll_direction: Direction) {
-        let to = scroll_position.offset();
+        let (mut x, mut y) = *self.scroll.peek();
         match scroll_direction {
-            Direction::Vertical => self.scroll_to_y(to),
-            Direction::Horizontal => self.scroll_to_x(to),
-        };
+            Direction::Horizontal => x = scroll_position.offset(),
+            Direction::Vertical => y = scroll_position.offset(),
+        }
+        self.scroll.set_if_modified((x, y));
     }
 }
 
@@ -376,7 +371,6 @@ impl Drag {
     }
 }
 
-/// Follows the target held by a [`ScrollController`].
 impl ScrollController {
     /// Position to render, the animated one while a scroll animation is running.
     pub fn animated_position(&self, target: ScrollPoint) -> ScrollPoint {
@@ -390,82 +384,6 @@ impl ScrollController {
     /// Chases the controller position from `current`, keeping the current velocity.
     pub fn animate_from(&mut self, current: ScrollPoint) {
         self.start(current, None, TargetPlatform::get().scroll_smoothing_time());
-    }
-
-    fn start(&mut self, current: ScrollPoint, velocity: Option<ScrollVector>, smooth_time: f64) {
-        let is_animating = self.task.peek().is_some();
-        {
-            let mut damp = self.damp.write();
-            damp.smooth_time = smooth_time;
-            if let Some(velocity) = velocity {
-                damp.velocity = velocity;
-            }
-            if !is_animating {
-                damp.origin = current;
-                damp.position = ScrollPoint::zero();
-            }
-        }
-        if is_animating {
-            return;
-        }
-
-        let ticker = RenderingTicker::get();
-        let platform = Platform::get().current_window();
-        let animation_clock = AnimationClock::get();
-        let scroll_controller = *self;
-        let mut damp = self.damp;
-        let mut task = self.task;
-
-        let animation_task = spawn(async move {
-            platform.request_redraw();
-            let mut previous_frame = Instant::now();
-
-            loop {
-                ticker.tick().await;
-
-                let elapsed_seconds = animation_clock
-                    .correct_elapsed_duration(previous_frame.elapsed())
-                    .as_secs_f64();
-                previous_frame = Instant::now();
-
-                let target = scroll_controller.position();
-                if damp.write().advance(target, elapsed_seconds) {
-                    break;
-                }
-
-                platform.request_redraw();
-            }
-
-            task.write().take();
-        });
-        task.write().replace(animation_task);
-    }
-
-    /// Returns whether the gesture ended or was cancelled, so callers skip applying the scroll delta.
-    pub(crate) fn scroll_gesture_phase(&mut self, phase: TouchPhase, delta: ScrollVector) -> bool {
-        match phase {
-            TouchPhase::Started => {
-                self.stop();
-                self.drag.set(Drag::default());
-            }
-            TouchPhase::Moved => self.drag.write().track(-delta),
-            TouchPhase::Ended => {
-                let bounds = *self.bounds.peek();
-                if self.drag.peek().last_move.elapsed() < FLING_RELEASE_TIMEOUT
-                    && let Some((content, viewport)) = bounds
-                {
-                    self.release_drag(self.animated_position(self.position()), content, viewport);
-                }
-                self.drag.set(Drag::default());
-                return true;
-            }
-            TouchPhase::Cancelled => {
-                self.stop();
-                self.drag.set(Drag::default());
-                return true;
-            }
-        }
-        false
     }
 
     /// Freezes the animation and starts a drag from the momentum it caught.
@@ -521,5 +439,108 @@ impl ScrollController {
             self.damp.write().velocity = ScrollVector::zero();
         }
         velocity
+    }
+
+    pub(crate) fn target(&self) -> (f64, f64) {
+        *self.scroll.read()
+    }
+
+    /// Returns whether the gesture ended or was cancelled, so callers skip applying the scroll delta.
+    pub(crate) fn scroll_gesture_phase(&mut self, phase: TouchPhase, delta: ScrollVector) -> bool {
+        match phase {
+            TouchPhase::Started => {
+                self.stop();
+                self.drag.set(Drag::default());
+            }
+            TouchPhase::Moved => self.drag.write().track(-delta),
+            TouchPhase::Ended => {
+                let bounds = *self.bounds.peek();
+                if self.drag.peek().last_move.elapsed() < FLING_RELEASE_TIMEOUT
+                    && let Some((content, viewport)) = bounds
+                {
+                    self.release_drag(self.animated_position(self.position()), content, viewport);
+                }
+                self.drag.set(Drag::default());
+                return true;
+            }
+            TouchPhase::Cancelled => {
+                self.stop();
+                self.drag.set(Drag::default());
+                return true;
+            }
+        }
+        false
+    }
+
+    fn resolve_position(&self, position: f64, direction: Direction) -> f64 {
+        if position == Self::END {
+            let bounded = self.bounded_position(position, direction);
+            if bounded != Self::END {
+                return bounded;
+            }
+            return 0.;
+        }
+        position
+    }
+
+    fn bounded_position(&self, position: f64, direction: Direction) -> f64 {
+        let Some((content_size, viewport_size)) = *self.bounds.peek() else {
+            return position;
+        };
+
+        let (content_size, viewport_size) = match direction {
+            Direction::Horizontal => (content_size.width, viewport_size.width),
+            Direction::Vertical => (content_size.height, viewport_size.height),
+        };
+        get_corrected_scroll_position(content_size, viewport_size, position)
+    }
+
+    fn start(&mut self, current: ScrollPoint, velocity: Option<ScrollVector>, smooth_time: f64) {
+        let is_animating = self.task.peek().is_some();
+        {
+            let mut damp = self.damp.write();
+            damp.smooth_time = smooth_time;
+            if let Some(velocity) = velocity {
+                damp.velocity = velocity;
+            }
+            if !is_animating {
+                damp.origin = current;
+                damp.position = ScrollPoint::zero();
+            }
+        }
+        if is_animating {
+            return;
+        }
+
+        let ticker = RenderingTicker::get();
+        let platform = Platform::get().current_window();
+        let animation_clock = AnimationClock::get();
+        let scroll_controller = *self;
+        let mut damp = self.damp;
+        let mut task = self.task;
+
+        let animation_task = spawn(async move {
+            platform.request_redraw();
+            let mut previous_frame = Instant::now();
+
+            loop {
+                ticker.tick().await;
+
+                let elapsed_seconds = animation_clock
+                    .correct_elapsed_duration(previous_frame.elapsed())
+                    .as_secs_f64();
+                previous_frame = Instant::now();
+
+                let target = scroll_controller.position();
+                if damp.write().advance(target, elapsed_seconds) {
+                    break;
+                }
+
+                platform.request_redraw();
+            }
+
+            task.write().take();
+        });
+        task.write().replace(animation_task);
     }
 }
