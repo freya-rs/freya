@@ -229,11 +229,15 @@ impl Component for ScrollView {
             .scroll_controller
             .unwrap_or_else(|| use_scroll_controller(ScrollConfig::default));
         let mut touch_drag = use_touch_drag(a11y_id);
-        let (scrolled_x, scrolled_y) = scroll_controller.into();
+        let follows_scroll_controller = self.follows_scroll_controller;
+        let (scrolled_x, scrolled_y) = if follows_scroll_controller {
+            scroll_controller.into()
+        } else {
+            scroll_controller.target()
+        };
         let layout = &self.layout.layout;
         let direction = layout.direction;
         let drag_scrolling = self.drag_scrolling;
-        let follows_scroll_controller = self.follows_scroll_controller;
 
         let content_size = size.read().inner_sizes.to_f64();
         let viewport_size = size.read().area.size.to_f64();
@@ -376,7 +380,6 @@ impl Component for ScrollView {
 
                 e.prevent_default();
                 timeout.reset();
-                a11y_id.request_focus();
                 return;
             }
 
@@ -413,24 +416,22 @@ impl Component for ScrollView {
             if clicking_scrollbar.is_some() {
                 e.prevent_default();
                 timeout.reset();
-                a11y_id.request_focus();
             }
         };
 
         let on_key_down = move |e: Event<KeyboardEventData>| {
             let position = ScrollPoint::new(corrected_scrolled_x, corrected_scrolled_y);
             if let Some(target) = handle_key_event(
-                e.data(),
+                &e,
                 a11y_id,
                 position,
                 content_size,
                 viewport_size,
                 direction,
                 scroll_with_arrows,
-            ) {
-                if target != position {
-                    scroll_controller.animate_from(rendered_position);
-                }
+            ) && target != position
+            {
+                scroll_controller.animate_from(rendered_position);
                 scroll_controller.scroll_to_x(target.x);
                 scroll_controller.scroll_to_y(target.y);
                 e.stop_propagation();
@@ -475,6 +476,7 @@ impl Component for ScrollView {
             .max_width(layout.maximum_width.clone())
             .max_height(layout.maximum_height.clone())
             .a11y_id(a11y_id)
+            .a11y_focusable(true)
             .a11y_role(AccessibilityRole::ScrollView)
             .a11y_builder(move |node| {
                 node.set_scroll_x(rendered_position.x);

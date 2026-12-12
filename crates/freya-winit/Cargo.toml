@@ -18,6 +18,7 @@ workspace = true
 freya-core = { workspace = true }
 freya-components = { workspace = true }
 torin = { workspace = true }
+thiserror = { workspace = true }
 tracing = { workspace = true }
 
 # Rendering
@@ -63,9 +64,8 @@ freya-clipboard = { workspace = true }
 # Opening urls
 open = { workspace = true }
 
-[target.'cfg(not(target_os = "android"))'.dependencies]
-# Crash handler
-rfd = { workspace = true }
+[target.'cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))'.dependencies]
+rfd = { workspace = true, optional = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = { version = "0.2", optional = true }
@@ -124,6 +124,7 @@ required-features = ["smoke-test"]
 
 [features]
 default = ["gpu", "accessibility"]
+crash-dialog = ["dep:rfd"]
 smoke-test = []
 platform-text-gamma = []
 gpu = [

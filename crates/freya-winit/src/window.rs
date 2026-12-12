@@ -71,6 +71,7 @@ use winit::{
 #[cfg(feature = "accessibility")]
 use crate::renderer::AccessibilityEventHandler;
 use crate::{
+    LaunchError,
     accessibility::AccessibilityTask,
     config::{
         OnCloseHook,
@@ -295,7 +296,7 @@ impl AppWindow {
         fallback_fonts: &[Cow<'static, str>],
         gpu_resource_cache_limit: usize,
         graphics_context: &mut GraphicsContext,
-    ) -> Self {
+    ) -> Result<Self, LaunchError> {
         #[cfg(feature = "hotreload")]
         let hot_reload_pending = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let mut window_attributes = WindowAttributes::default()
@@ -343,7 +344,7 @@ impl AppWindow {
             gpu_resource_cache_limit,
             window_config.renderer,
             graphics_context,
-        );
+        )?;
 
         tracing::info!(
             "Using the {} graphics driver on {}, transparency is {}",
@@ -531,7 +532,7 @@ impl AppWindow {
 
         let input_interval = frame_interval(window.as_ref());
 
-        AppWindow {
+        Ok(AppWindow {
             runner,
             tree,
             driver: Some(driver),
@@ -583,7 +584,7 @@ impl AppWindow {
 
             #[cfg(feature = "hotreload")]
             hot_reload_pending,
-        }
+        })
     }
 
     /// Resolve the cursor icon from the hovered nodes and update the window cursor if it changed.
