@@ -41,6 +41,7 @@ impl EventsMeasurerAdapter<'_> {
     }
 
     fn keyboard_scroll_fallback(&self, focused: NodeId, key: &Key) -> Option<NodeId> {
+        // Use the scroll fallback only when no element has focus.
         if focused != NodeId::ROOT {
             return None;
         }
@@ -82,6 +83,7 @@ impl EventsMeasurer for EventsMeasurerAdapter<'_> {
     }
 
     fn is_listening_to(&self, key: &Self::Key, name: &Self::Name) -> bool {
+        // Keep the KeyDown target when only an ancestor listens for the bubbled event.
         if *name == EventName::KeyDown {
             return std::iter::successors(Some(*key), |node| self.tree.parents.get(node).copied())
                 .any(|node| self.has_listener(&node, name));
@@ -201,6 +203,7 @@ impl EventsMeasurer for EventsMeasurerAdapter<'_> {
                         .and_then(|hits| hits.iter().rev().find(|hit| &hit.source_event == source))
                         .and_then(|hit| self.tree.effect_state.get(&hit.node_key))
                         .and_then(|effect| {
+                            // Start with the innermost scrollable on the hit path.
                             effect
                                 .scrollables
                                 .iter()
