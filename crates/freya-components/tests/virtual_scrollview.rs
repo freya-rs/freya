@@ -46,7 +46,7 @@ fn virtual_scroll_view_large_offsets() {
                 Label::try_downcast(&*children[19].element()).unwrap().text,
                 (length - 1).to_string()
             );
-            assert_eq!(test.run_in(|| controller.position().y), end);
+            assert_eq!(test.run_in(|| controller.position().peek().y), end);
         }
 
         let start = end - 4096.;
@@ -66,7 +66,7 @@ fn virtual_scroll_view_large_offsets() {
             test.poll(Duration::from_millis(16), Duration::from_secs(1));
 
             test.run_in(|| {
-                let target = controller.position();
+                let target = *controller.position().peek();
                 assert_eq!(target.y, start + step as f64 * 128.);
                 assert_eq!(controller.animated_position(target), target);
 

@@ -1,6 +1,9 @@
-use std::time::{
-    Duration,
-    Instant,
+use std::{
+    rc::Rc,
+    time::{
+        Duration,
+        Instant,
+    },
 };
 
 use freya_core::prelude::*;
@@ -85,10 +88,9 @@ pub struct ScrollConfig {
 /// }
 /// ```
 ///
-/// For an exact pixel position use [`scroll_to_y`](ScrollController::scroll_to_y) or
-/// [`scroll_to_x`](ScrollController::scroll_to_x). The current position is available by converting
-/// the controller into a `(f64, f64)` tuple of `(x, y)` pixels, or calling
-/// [`position`](ScrollController::position).
+/// Use [`scroll_to_y`](ScrollController::scroll_to_y) or [`scroll_to_x`](ScrollController::scroll_to_x)
+/// to scroll to an exact pixel position. [`position`](ScrollController::position) returns a
+/// [`Readable<ScrollPoint>`].
 ///
 /// # Animated scrolling
 ///
@@ -105,7 +107,7 @@ pub struct ScrollConfig {
 ///         .child(
 ///             Button::new()
 ///                 .on_press(move |_| {
-///                     let current = scroll_controller.position();
+///                     let current = *scroll_controller.position().peek();
 ///                     scroll_controller.animate_from(current);
 ///                     scroll_controller.scroll_to_y(500.);
 ///                 })
@@ -164,19 +166,11 @@ pub struct ScrollConfig {
 /// ```
 #[derive(PartialEq, Clone, Copy)]
 pub struct ScrollController {
-    pub(crate) scroll: State<(f64, f64)>,
+    pub(crate) scroll: State<ScrollPoint>,
     pub bounds: State<Option<(ScrollSize, ScrollSize)>>,
     pub(crate) damp: State<SmoothDamp>,
     pub(crate) drag: State<Drag>,
     pub(crate) task: State<Option<TaskHandle>>,
-}
-
-impl From<ScrollController> for (f64, f64) {
-    /// Reads the current `(x, y)` scroll position in pixels.
-    fn from(controller: ScrollController) -> Self {
-        let position = controller.position();
-        (position.x, position.y)
-    }
 }
 
 impl ScrollController {
@@ -186,7 +180,7 @@ impl ScrollController {
     /// Creates a controller starting at the scroll position `(x, y)`.
     pub fn new(x: f64, y: f64) -> Self {
         Self {
-            scroll: State::create((x, y)),
+            scroll: State::create(ScrollPoint::new(x, y)),
             bounds: State::create(None),
             damp: State::create(SmoothDamp::new()),
             drag: State::create(Drag::default()),
@@ -199,28 +193,35 @@ impl ScrollController {
         self.bounds
             .set_if_modified(Some((content_size, viewport_size)));
 
-        let (x, y) = *self.scroll.peek();
-        self.scroll.set_if_modified((
-            get_corrected_scroll_position(content_size.width, viewport_size.width, x),
-            get_corrected_scroll_position(content_size.height, viewport_size.height, y),
+        let position = *self.scroll.peek();
+        self.scroll.set_if_modified(ScrollPoint::new(
+            get_corrected_scroll_position(content_size.width, viewport_size.width, position.x),
+            get_corrected_scroll_position(content_size.height, viewport_size.height, position.y),
         ));
     }
 
-    /// Reads the current scroll position in pixels.
-    pub fn position(self) -> ScrollPoint {
-        let (x, y) = self.target();
+    /// Returns a readable scroll position in pixels.
+    pub fn position(self) -> Readable<ScrollPoint> {
+        Readable::new(
+            move || ReadableRef::Borrowed(Rc::new(self.resolve_target(self.target()))),
+            move || ReadableRef::Borrowed(Rc::new(self.resolve_target(*self.scroll.peek()))),
+            move |other| self.resolve_target(*self.scroll.peek()) == *other,
+        )
+    }
+
+    fn resolve_target(&self, target: ScrollPoint) -> ScrollPoint {
         ScrollPoint::new(
-            self.resolve_position(x, Direction::Horizontal),
-            self.resolve_position(y, Direction::Vertical),
+            self.resolve_position(target.x, Direction::Horizontal),
+            self.resolve_position(target.y, Direction::Vertical),
         )
     }
 
     /// Scrolls the horizontal axis to `to` pixels. Returns whether the position actually changed.
     pub fn scroll_to_x(&mut self, to: f64) -> bool {
         let to = self.bounded_position(to, Direction::Horizontal);
-        let changed = self.scroll.peek().0 != to;
+        let changed = self.scroll.peek().x != to;
         if changed {
-            self.scroll.write().0 = to;
+            self.scroll.write().x = to;
         }
         changed
     }
@@ -228,21 +229,21 @@ impl ScrollController {
     /// Scrolls the vertical axis to `to` pixels. Returns whether the position actually changed.
     pub fn scroll_to_y(&mut self, to: f64) -> bool {
         let to = self.bounded_position(to, Direction::Vertical);
-        let changed = self.scroll.peek().1 != to;
+        let changed = self.scroll.peek().y != to;
         if changed {
-            self.scroll.write().1 = to;
+            self.scroll.write().y = to;
         }
         changed
     }
 
     /// Scrolls `scroll_direction` to `scroll_position`.
     pub fn scroll_to(&mut self, scroll_position: ScrollPosition, scroll_direction: Direction) {
-        let (mut x, mut y) = *self.scroll.peek();
+        let mut target = *self.scroll.peek();
         match scroll_direction {
-            Direction::Horizontal => x = scroll_position.offset(),
-            Direction::Vertical => y = scroll_position.offset(),
+            Direction::Horizontal => target.x = scroll_position.offset(),
+            Direction::Vertical => target.y = scroll_position.offset(),
         }
-        self.scroll.set_if_modified((x, y));
+        self.scroll.set_if_modified(target);
     }
 }
 
@@ -441,7 +442,7 @@ impl ScrollController {
         velocity
     }
 
-    pub(crate) fn target(&self) -> (f64, f64) {
+    pub(crate) fn target(&self) -> ScrollPoint {
         *self.scroll.read()
     }
 
@@ -458,7 +459,11 @@ impl ScrollController {
                 if self.drag.peek().last_move.elapsed() < FLING_RELEASE_TIMEOUT
                     && let Some((content, viewport)) = bounds
                 {
-                    self.release_drag(self.animated_position(self.position()), content, viewport);
+                    self.release_drag(
+                        self.animated_position(*self.position().read()),
+                        content,
+                        viewport,
+                    );
                 }
                 self.drag.set(Drag::default());
                 return true;
@@ -531,7 +536,7 @@ impl ScrollController {
                     .as_secs_f64();
                 previous_frame = Instant::now();
 
-                let target = scroll_controller.position();
+                let target = *scroll_controller.position().read();
                 if damp.write().advance(target, elapsed_seconds) {
                     break;
                 }

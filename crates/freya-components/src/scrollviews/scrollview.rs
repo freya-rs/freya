@@ -230,8 +230,12 @@ impl Component for ScrollView {
             .unwrap_or_else(|| use_scroll_controller(ScrollConfig::default));
         let mut touch_drag = use_touch_drag(a11y_id);
         let follows_scroll_controller = self.follows_scroll_controller;
-        let (scrolled_x, scrolled_y) = if follows_scroll_controller {
-            scroll_controller.into()
+        let ScrollPoint {
+            x: scrolled_x,
+            y: scrolled_y,
+            ..
+        } = if follows_scroll_controller {
+            *scroll_controller.position().read()
         } else {
             scroll_controller.target()
         };
@@ -321,7 +325,7 @@ impl Component for ScrollView {
                 scroll_controller.stop();
             }
             let position = if animate || follows_scroll_controller {
-                scroll_controller.position()
+                *scroll_controller.position().read()
             } else {
                 rendered_position
             };
@@ -354,7 +358,8 @@ impl Component for ScrollView {
                 && ((x_movement != 0. && scroll_position_x != position.x)
                     || (y_movement != 0. && scroll_position_y != position.y))
             {
-                let position = scroll_controller.animated_position(scroll_controller.position());
+                let position =
+                    scroll_controller.animated_position(*scroll_controller.position().read());
                 scroll_controller.animate_from(position);
             }
             let changed_y = y_movement != 0. && scroll_controller.scroll_to_y(scroll_position_y);
