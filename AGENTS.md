@@ -51,4 +51,5 @@ Documentation is located in `./crates/freya/src/_docs`.
 
 ## General instructions
 
+- When adding, updating, or removing examples, update [examples/README.md](./examples/README.md).
 - Before committing and being finished make sure to run the formatter, linter and tests

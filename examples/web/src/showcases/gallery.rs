@@ -177,11 +177,26 @@ demos! {
 
     ComboBoxDemo => "ComboBox" {
         let language = use_state(String::new);
-        let languages = ["Rust", "Ruby", "Python", "TypeScript"].map(String::from).to_vec();
-
-        ComboBox::new(language, languages)
-            .placeholder("Choose or type a language")
-            .width(Size::px(220.))
+        ComboBox::new(
+            language,
+            |query| {
+                let query = query.to_lowercase();
+                ["Rust", "Ruby", "Python", "TypeScript"]
+                    .into_iter()
+                    .filter(|option| option.to_lowercase().contains(&query))
+                    .map(String::from)
+                    .collect()
+            },
+            |option, highlighted, on_press| {
+                MenuItem::new()
+                    .key(&option)
+                    .selected(highlighted)
+                    .on_press(on_press)
+                    .child(option)
+            },
+        )
+        .placeholder("Choose or type a language")
+        .width(Size::px(220.))
     }
 
     MenuDemo => "Menu" {
