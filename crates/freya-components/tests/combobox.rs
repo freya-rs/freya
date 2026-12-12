@@ -7,11 +7,20 @@ use freya_testing::prelude::*;
 fn app() -> impl IntoElement {
     ComboBox::new(
         use_consume::<State<String>>(),
-        vec![
-            "Rust🦀".to_string(),
-            "Ruby".to_string(),
-            "Python".to_string(),
-        ],
+        |query| {
+            let query = query.to_lowercase();
+            ["Rust🦀", "Ruby", "Python"]
+                .into_iter()
+                .filter(|option| option.to_lowercase().contains(&query))
+                .map(String::from)
+                .collect()
+        },
+        |option, highlighted, on_press| {
+            MenuItem::new()
+                .selected(highlighted)
+                .on_press(on_press)
+                .child(option)
+        },
     )
     .placeholder("Language")
 }
@@ -111,6 +120,69 @@ fn keyboard_filters_and_commits_a_suggestion() {
     test.press_key(Key::Named(NamedKey::ArrowDown));
     assert!(test.query(&ruby).find().is_some());
     assert!(test.query(&rust).find().is_none());
+}
+
+#[test]
+fn custom_filter_and_menu_items_commit_the_option_value() {
+    let (mut test, mut value) = TestingRunner::new(
+        || {
+            ComboBox::new(
+                use_consume::<State<String>>(),
+                |query| match query.as_str() {
+                    "" => vec!["Rust".to_string(), "Ruby".to_string()],
+                    "RS" => vec!["Rust".to_string()],
+                    _ => Vec::new(),
+                },
+                |option, highlighted, on_press| {
+                    let label = match (option.as_str(), highlighted) {
+                        ("Rust", true) => "Highlighted Ferris",
+                        ("Rust", false) => "Ferris",
+                        _ => "Gem",
+                    };
+                    MenuItem::new()
+                        .key(&option)
+                        .selected(highlighted)
+                        .on_press(on_press)
+                        .child(label)
+                },
+            )
+        },
+        (400., 400.).into(),
+        |runner| runner.provide_root_context(|| State::create(String::new())),
+        1.,
+    );
+    test.sync_and_update();
+    test.click_at((15., 15.));
+    for _ in 0..4 {
+        test.sync_and_update();
+    }
+
+    let ferris = find::role_and_name(AccessibilityRole::MenuItem, "Ferris");
+    let gem = find::role_and_name(AccessibilityRole::MenuItem, "Gem");
+    assert!(test.query(&ferris).find().is_some());
+    assert!(test.query(&gem).find().is_some());
+
+    test.write_text("RS");
+    assert!(test.query(&ferris).find().is_some());
+    assert!(test.query(&gem).find().is_none());
+
+    test.press_key(Key::Named(NamedKey::ArrowDown));
+    let highlighted_ferris = find::role_and_name(AccessibilityRole::MenuItem, "Highlighted Ferris");
+    assert!(test.query(&highlighted_ferris).find().is_some());
+
+    test.press_key(Key::Named(NamedKey::Enter));
+    assert_eq!(*value.peek(), "Rust");
+    assert!(test.query(&highlighted_ferris).find().is_none());
+
+    value.set(String::new());
+    test.sync_and_update();
+    test.click_at((15., 15.));
+    for _ in 0..4 {
+        test.sync_and_update();
+    }
+    test.click(&gem);
+    assert_eq!(*value.peek(), "Ruby");
+    assert!(test.query(&gem).find().is_none());
 }
 
 #[test]
