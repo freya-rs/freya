@@ -1,4 +1,3 @@
-use accesskit::Toggled;
 use freya_animation::prelude::*;
 use freya_core::prelude::*;
 use torin::prelude::*;
@@ -151,7 +150,7 @@ impl Component for RadioItem {
             .a11y_role(AccessibilityRole::RadioButton)
             .a11y_builder(|builder| {
                 builder.add_action(AccessibilityAction::Click);
-                builder.set_toggled(Toggled::from(self.selected));
+                builder.set_toggled(self.selected.into());
             })
             .width(Size::px(self.size))
             .height(Size::px(self.size))
