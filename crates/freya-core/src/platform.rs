@@ -79,7 +79,6 @@ impl TargetPlatform {
     }
 
     /// Changes the UI platform for all windows, not the native backend.
-    /// Panics if Freya's global context isn't set up.
     #[track_caller]
     pub fn set(platform: Self) {
         Self::state(&GlobalContexts::get()).set_if_modified(platform);
