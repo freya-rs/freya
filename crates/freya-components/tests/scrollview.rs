@@ -43,7 +43,10 @@ fn scroll_drag_only_cancels_press_when_content_overflows() {
 
         test.press_touch_at((40., 80.));
         test.move_touch_to((40., 50.));
-        assert_eq!(test.run_in(|| controller.position().y) > 0., length > 1);
+        assert_eq!(
+            test.run_in(|| controller.position().peek().y) > 0.,
+            length > 1
+        );
         test.release_touch_at((40., 50.));
         assert_eq!(*presses.peek(), usize::from(length == 1));
     }
@@ -148,7 +151,7 @@ fn nested_scroll_drag_ownership() {
             test.sync_and_update();
             let position = |test: &TestingRunner, controller: ScrollController| {
                 test.run_in(|| {
-                    let position = controller.position();
+                    let position = *controller.position().read();
                     (position.x as i32, position.y as i32)
                 })
             };
@@ -395,7 +398,7 @@ fn shift_wheel_on_horizontal_scroll_views() {
             });
             test.sync_and_update();
             assert_eq!(
-                test.run_in(|| controller.position().x),
+                test.run_in(|| controller.position().peek().x),
                 expected,
                 "virtualized={virtualized}, shift={shift}, invert={invert}, delta={delta:?}, movement={movement:?}"
             );
@@ -587,38 +590,24 @@ fn arrows_scroll_the_nearest_scroll_view_around_focus() {
     test.animation_clock().disable();
     test.sync_and_update();
     test.move_cursor_to((10., 50.));
+    let positions = || (outer.position().peek().y, inner.position().peek().y);
     test.press_key(Key::Named(NamedKey::ArrowDown));
-    assert_eq!(
-        test.run_in(|| (outer.position().y, inner.position().y)),
-        (0., 0.)
-    );
+    assert_eq!(test.run_in(positions), (0., 0.));
 
     test.run_in(|| focused_child.request_focus());
     assert_eq!(test.sync_and_update().focus, focused_child);
     test.move_cursor_to((10., 230.));
 
     test.press_key(Key::Named(NamedKey::End));
-    assert_eq!(
-        test.run_in(|| (outer.position().y, inner.position().y)),
-        (0., 0.)
-    );
+    assert_eq!(test.run_in(positions), (0., 0.));
     test.press_key(Key::Named(NamedKey::ArrowDown));
-    assert_eq!(
-        test.run_in(|| (outer.position().y, inner.position().y)),
-        (0., 20.)
-    );
+    assert_eq!(test.run_in(positions), (0., 20.));
 
     test.press_key(Key::Named(NamedKey::ArrowDown));
-    assert_eq!(
-        test.run_in(|| (outer.position().y, inner.position().y)),
-        (40., 20.)
-    );
+    assert_eq!(test.run_in(positions), (40., 20.));
 
     test.press_key(Key::Named(NamedKey::ArrowUp));
-    assert_eq!(
-        test.run_in(|| (outer.position().y, inner.position().y)),
-        (40., 20.)
-    );
+    assert_eq!(test.run_in(positions), (40., 20.));
     assert_eq!(test.sync_and_update().focus, focused_child);
 }
 
@@ -655,7 +644,7 @@ fn arrows_scroll_the_last_clicked_view_when_focus_is_at_the_root() {
     test.animation_clock().disable();
     let root_focus = test.sync_and_update().focus;
     let down = Key::Named(NamedKey::ArrowDown);
-    let positions = || (upper.position().y, lower.position().y);
+    let positions = || (upper.position().peek().y, lower.position().peek().y);
 
     test.click_at((10., 50.));
     test.move_cursor_to((10., 150.));
@@ -774,7 +763,10 @@ fn scroll_views_page_and_jump_along_the_scrollable_axis() {
                 } else {
                     (0., offset)
                 };
-                assert_eq!(test.run_in(|| controller.position()), expected.into());
+                assert_eq!(
+                    test.run_in(|| *controller.position().peek()),
+                    expected.into()
+                );
             }
         }
     }
