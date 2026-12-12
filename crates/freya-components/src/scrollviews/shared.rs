@@ -7,6 +7,7 @@ use torin::{
 use crate::scrollviews::{
     ScrollPoint,
     ScrollSize,
+    use_scroll_controller::SETTLE_DISTANCE,
 };
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
@@ -66,6 +67,19 @@ pub fn get_corrected_scroll_position(
     scroll_position: f64,
 ) -> f64 {
     scroll_position.clamp(0., (inner_size - viewport_size).max(0.))
+}
+
+pub(crate) fn is_at_scroll_end(
+    direction: Direction,
+    content: ScrollSize,
+    viewport: ScrollSize,
+    target: ScrollPoint,
+) -> bool {
+    let (position, end) = match direction {
+        Direction::Horizontal => (target.x, content.width - viewport.width),
+        Direction::Vertical => (target.y, content.height - viewport.height),
+    };
+    position >= end.max(0.) - SETTLE_DISTANCE
 }
 
 #[doc(hidden)]

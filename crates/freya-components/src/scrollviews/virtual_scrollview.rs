@@ -18,6 +18,7 @@ use crate::scrollviews::{
     ScrollConfig,
     ScrollController,
     ScrollPoint,
+    ScrollPosition,
     ScrollSize,
     shared::{
         Axis,
@@ -27,6 +28,7 @@ use crate::scrollviews::{
         get_scroll_position_from_wheel,
         get_scrollbar_pos_and_size,
         handle_key_event,
+        is_at_scroll_end,
         is_scrollbar_visible,
         wheel_movement,
     },
@@ -193,6 +195,7 @@ pub struct VirtualScrollView<D, B: Fn(VirtualItem, &D) -> Element> {
     on_sized: Option<EventHandler<Event<SizedEventData>>>,
     invert_scroll_wheel: bool,
     drag_scrolling: bool,
+    snap_to_end: bool,
     scrollbar: Callback<ScrollBarContext, Element>,
     key: DiffKey,
 }
@@ -231,6 +234,7 @@ impl<D: PartialEq, B: Fn(VirtualItem, &D) -> Element> PartialEq for VirtualScrol
             && self.scroll_controller == other.scroll_controller
             && self.follows_scroll_controller == other.follows_scroll_controller
             && self.invert_scroll_wheel == other.invert_scroll_wheel
+            && self.snap_to_end == other.snap_to_end
             && self.scrollbar == other.scrollbar
     }
 }
@@ -257,6 +261,7 @@ impl<B: Fn(VirtualItem, &()) -> Element> VirtualScrollView<(), B> {
             on_sized: None,
             invert_scroll_wheel: false,
             drag_scrolling: true,
+            snap_to_end: false,
             scrollbar: ScrollBar::default_renderer(),
             key: DiffKey::None,
         }
@@ -283,6 +288,7 @@ impl<B: Fn(VirtualItem, &()) -> Element> VirtualScrollView<(), B> {
             on_sized: None,
             invert_scroll_wheel: false,
             drag_scrolling: true,
+            snap_to_end: false,
             scrollbar: ScrollBar::default_renderer(),
             key: DiffKey::None,
         }
@@ -333,6 +339,7 @@ impl<D, B: Fn(VirtualItem, &D) -> Element> VirtualScrollView<D, B> {
             on_sized: None,
             invert_scroll_wheel: false,
             drag_scrolling: true,
+            snap_to_end: false,
             scrollbar: ScrollBar::default_renderer(),
             key: DiffKey::None,
         }
@@ -364,6 +371,7 @@ impl<D, B: Fn(VirtualItem, &D) -> Element> VirtualScrollView<D, B> {
             on_sized: None,
             invert_scroll_wheel: false,
             drag_scrolling: true,
+            snap_to_end: false,
             scrollbar: ScrollBar::default_renderer(),
             key: DiffKey::None,
         }
@@ -412,6 +420,13 @@ impl<D, B: Fn(VirtualItem, &D) -> Element> VirtualScrollView<D, B> {
     /// Toggles scrolling by dragging the content, useful mainly for touch input.
     pub fn drag_scrolling(mut self, drag_scrolling: bool) -> Self {
         self.drag_scrolling = drag_scrolling;
+        self
+    }
+
+    /// Follows content growth while at the end or while all items fit. Scroll away to pause.
+    /// Ignored for views that follow another controller.
+    pub fn snap_to_end(mut self, snap_to_end: bool) -> Self {
+        self.snap_to_end = snap_to_end;
         self
     }
 
@@ -483,7 +498,7 @@ impl<D: PartialEq + 'static, B: Fn(VirtualItem, &D) -> Element + 'static> Compon
             .unwrap_or_else(|| use_scroll_controller(ScrollConfig::default));
         let mut touch_drag = use_touch_drag(a11y_id);
         let follows_scroll_controller = self.follows_scroll_controller;
-        let (scrolled_x, scrolled_y) = if follows_scroll_controller {
+        let target = if follows_scroll_controller {
             scroll_controller.into()
         } else {
             scroll_controller.target()
@@ -498,6 +513,20 @@ impl<D: PartialEq + 'static, B: Fn(VirtualItem, &D) -> Element + 'static> Compon
         let viewport_size = measured_size.area.size.to_f64();
         let viewport_width = viewport_size.width;
         let viewport_height = viewport_size.height;
+
+        let snapped_to_end = self.snap_to_end
+            && !follows_scroll_controller
+            && scroll_controller
+                .bounds
+                .peek()
+                .is_some_and(|(content, viewport)| {
+                    is_at_scroll_end(direction, content, viewport, target.into())
+                });
+        let (scrolled_x, scrolled_y) = if snapped_to_end {
+            ScrollPosition::End.target(target, direction)
+        } else {
+            target
+        };
 
         let (inner_width, inner_height) = match direction {
             Direction::Vertical => (
@@ -514,7 +543,11 @@ impl<D: PartialEq + 'static, B: Fn(VirtualItem, &D) -> Element + 'static> Compon
         let content_size = ScrollSize::new(inner_width, inner_height);
 
         if has_layout && !follows_scroll_controller {
-            scroll_controller.apply_layout(content_size, viewport_size);
+            scroll_controller.apply_layout_at(
+                content_size,
+                viewport_size,
+                (scrolled_x, scrolled_y),
+            );
         }
 
         let corrected_scrolled_x =
@@ -526,8 +559,16 @@ impl<D: PartialEq + 'static, B: Fn(VirtualItem, &D) -> Element + 'static> Compon
         let smooth_position = scroll_controller
             .animated_position(ScrollPoint::new(corrected_scrolled_x, corrected_scrolled_y));
         let rendered_position = ScrollPoint::new(
-            get_corrected_scroll_position(inner_width, viewport_width, smooth_position.x),
-            get_corrected_scroll_position(inner_height, viewport_height, smooth_position.y),
+            if snapped_to_end && direction == Direction::Horizontal {
+                corrected_scrolled_x
+            } else {
+                get_corrected_scroll_position(inner_width, viewport_width, smooth_position.x)
+            },
+            if snapped_to_end && direction == Direction::Vertical {
+                corrected_scrolled_y
+            } else {
+                get_corrected_scroll_position(inner_height, viewport_height, smooth_position.y)
+            },
         );
 
         let horizontal_scrollbar_is_visible =

@@ -33,6 +33,13 @@ impl ScrollPosition {
             Self::End => ScrollController::END,
         }
     }
+
+    pub(crate) fn target(&self, (x, y): (f64, f64), direction: Direction) -> (f64, f64) {
+        match direction {
+            Direction::Horizontal => (self.offset(), y),
+            Direction::Vertical => (x, self.offset()),
+        }
+    }
 }
 
 /// Initial configuration for a [`ScrollController`] created with [`use_scroll_controller`].
@@ -196,10 +203,18 @@ impl ScrollController {
 
     /// Updates the content and viewport bounds used to clamp scroll positions.
     pub fn apply_layout(&mut self, content_size: ScrollSize, viewport_size: ScrollSize) {
+        let target = *self.scroll.peek();
+        self.apply_layout_at(content_size, viewport_size, target);
+    }
+
+    pub(crate) fn apply_layout_at(
+        &mut self,
+        content_size: ScrollSize,
+        viewport_size: ScrollSize,
+        (x, y): (f64, f64),
+    ) {
         self.bounds
             .set_if_modified(Some((content_size, viewport_size)));
-
-        let (x, y) = *self.scroll.peek();
         self.scroll.set_if_modified((
             get_corrected_scroll_position(content_size.width, viewport_size.width, x),
             get_corrected_scroll_position(content_size.height, viewport_size.height, y),
@@ -237,12 +252,8 @@ impl ScrollController {
 
     /// Scrolls `scroll_direction` to `scroll_position`.
     pub fn scroll_to(&mut self, scroll_position: ScrollPosition, scroll_direction: Direction) {
-        let (mut x, mut y) = *self.scroll.peek();
-        match scroll_direction {
-            Direction::Horizontal => x = scroll_position.offset(),
-            Direction::Vertical => y = scroll_position.offset(),
-        }
-        self.scroll.set_if_modified((x, y));
+        let target = scroll_position.target(*self.scroll.peek(), scroll_direction);
+        self.scroll.set_if_modified(target);
     }
 }
 
@@ -259,7 +270,7 @@ pub fn use_scroll_controller(config: impl FnOnce() -> ScrollConfig) -> ScrollCon
 }
 
 /// Distance under which the animation is close enough to snap, in pixels.
-const SETTLE_DISTANCE: f64 = 0.5;
+pub(crate) const SETTLE_DISTANCE: f64 = 0.5;
 
 /// Speed under which the animation is slow enough to stop, in pixels per second.
 const SETTLE_SPEED: f64 = 20.0;
