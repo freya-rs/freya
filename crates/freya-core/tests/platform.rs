@@ -59,17 +59,17 @@ fn changing_target_platform_updates_touch_focus_in_a_mounted_window() {
 
     TargetPlatform::set(TargetPlatform::Linux);
     runner.sync_and_update();
-    runner.press_touch((25., 25.));
+    runner.press_touch_at((25., 25.));
     assert_eq!(*focus_count.peek(), 1);
-    runner.release_touch((25., 25.));
+    runner.release_touch_at((25., 25.));
     assert_eq!(*focus_count.peek(), 1);
 
     TargetPlatform::set(TargetPlatform::Android);
     assert_eq!(TargetPlatform::get(), TargetPlatform::Android);
     runner.sync_and_update();
-    runner.press_touch((25., 25.));
+    runner.press_touch_at((25., 25.));
     assert_eq!(*focus_count.peek(), 1);
-    runner.release_touch((25., 25.));
+    runner.release_touch_at((25., 25.));
     assert_eq!(*focus_count.peek(), 2);
 }
 
