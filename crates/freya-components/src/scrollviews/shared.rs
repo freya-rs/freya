@@ -173,6 +173,7 @@ pub fn handle_key_event(
         _ => return None,
     };
 
+    // Let plain Up and Down presses move focus within the accessibility group instead of scrolling.
     if matches!(key, NamedKey::ArrowUp | NamedKey::ArrowDown)
         && event.modifiers.is_empty()
         && Platform::get()
