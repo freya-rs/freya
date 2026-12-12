@@ -31,12 +31,12 @@ use crate::scrollviews::{
         get_scroll_position_from_wheel,
         get_scrollbar_pos_and_size,
         handle_key_event,
+        is_at_scroll_end,
         is_scrollbar_visible,
         wheel_movement,
     },
     touch_drag::use_touch_drag,
     use_scroll_controller,
-    use_scroll_controller::SETTLE_DISTANCE,
 };
 
 /// Scrollable area with bidirectional support and scrollbars.
@@ -70,7 +70,7 @@ pub struct ScrollView {
     follows_scroll_controller: bool,
     invert_scroll_wheel: bool,
     drag_scrolling: bool,
-    stick_to_end: bool,
+    snap_to_end: bool,
     on_sized: Option<EventHandler<Event<SizedEventData>>>,
     scrollbar: Callback<ScrollBarContext, Element>,
     key: DiffKey,
@@ -105,7 +105,7 @@ impl Default for ScrollView {
             follows_scroll_controller: false,
             invert_scroll_wheel: false,
             drag_scrolling: true,
-            stick_to_end: false,
+            snap_to_end: false,
             on_sized: None,
             scrollbar: ScrollBar::default_renderer(),
             key: DiffKey::None,
@@ -187,8 +187,8 @@ impl ScrollView {
     /// The content is pinned to the end during layout, so new content never shows up past
     /// the viewport for a frame. Scrolling away releases it and scrolling back to the end
     /// pins it again. Useful for chats and logs.
-    pub fn stick_to_end(mut self, stick_to_end: bool) -> Self {
-        self.stick_to_end = stick_to_end;
+    pub fn snap_to_end(mut self, snap_to_end: bool) -> Self {
+        self.snap_to_end = snap_to_end;
         self
     }
 
@@ -277,20 +277,22 @@ impl Component for ScrollView {
             ),
         );
 
-        let (content_length, viewport_length, scrolled) = match direction {
-            Direction::Vertical => (
-                content_size.height,
-                viewport_size.height,
-                rendered_position.y,
-            ),
-            Direction::Horizontal => (content_size.width, viewport_size.width, rendered_position.x),
-        };
-        let stuck_to_end = self.stick_to_end
+        let follow_end = self.snap_to_end
             && !follows_scroll_controller
-            && content_length > viewport_length
-            && scrolled >= content_length - viewport_length - SETTLE_DISTANCE;
-        let stuck_x = stuck_to_end && direction == Direction::Horizontal;
-        let stuck_y = stuck_to_end && direction == Direction::Vertical;
+            && scroll_controller.bounds.peek().is_some()
+            && is_at_scroll_end(
+                direction,
+                content_size,
+                viewport_size,
+                ScrollPoint::new(corrected_scrolled_x, corrected_scrolled_y),
+            );
+        let snapped_to_end = follow_end
+            && match direction {
+                Direction::Horizontal => content_size.width > viewport_size.width,
+                Direction::Vertical => content_size.height > viewport_size.height,
+            };
+        let snap_x = snapped_to_end && direction == Direction::Horizontal;
+        let snap_y = snapped_to_end && direction == Direction::Vertical;
 
         let horizontal_scrollbar_is_visible =
             is_scrollbar_visible(self.show_scrollbar, content_size.width, viewport_size.width);
@@ -538,27 +540,40 @@ impl Component for ScrollView {
                             .height(content_height)
                             .max_width(layout.maximum_width.clone())
                             .max_height(layout.maximum_height.clone())
-                            .offset_x(if stuck_x {
+                            .offset_x(if snap_x {
                                 0.
                             } else {
                                 -rendered_position.x as f32
                             })
-                            .offset_y(if stuck_y {
+                            .offset_y(if snap_y {
                                 0.
                             } else {
                                 -rendered_position.y as f32
                             })
-                            .maybe(stuck_to_end, |el| el.main_align(Alignment::End))
+                            .maybe(snapped_to_end, |el| el.main_align(Alignment::End))
                             .spacing(layout.spacing.get())
                             .overflow(Overflow::Clip)
                             .on_sized(move |e: Event<SizedEventData>| {
                                 size.set_if_modified(e.data().clone());
                                 if !follows_scroll_controller {
-                                    scroll_controller
-                                        .apply_layout(e.inner_sizes.to_f64(), e.area.size.to_f64());
-                                    if stuck_to_end {
-                                        scroll_controller.scroll_to(ScrollPosition::End, direction);
-                                    }
+                                    let target = scroll_controller.target();
+                                    // A scroll away can arrive before this size event.
+                                    let target = if follow_end
+                                        && is_at_scroll_end(
+                                            direction,
+                                            content_size,
+                                            viewport_size,
+                                            target.into(),
+                                        ) {
+                                        ScrollPosition::End.target(target, direction)
+                                    } else {
+                                        target
+                                    };
+                                    scroll_controller.apply_layout_at(
+                                        e.inner_sizes.to_f64(),
+                                        e.area.size.to_f64(),
+                                        target,
+                                    );
                                 }
                             })
                             .retained_children(self.children.clone()),

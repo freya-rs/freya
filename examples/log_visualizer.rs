@@ -25,15 +25,12 @@ fn main() {
 fn app() -> impl IntoElement {
     let theme = use_init_theme(dark_theme);
     let mut lines = use_state(Vec::<&'static str>::new);
-    let mut scroll_controller = use_scroll_controller(ScrollConfig::default);
 
     use_future(move || async move {
         let mut ticks = Timer::interval(Duration::from_millis(150));
         while ticks.next().await.is_some() {
             let message = MESSAGES[rand::rng().random_range(0..MESSAGES.len())];
             lines.write().push(message);
-            scroll_controller.stop();
-            scroll_controller.scroll_to(ScrollPosition::End, Direction::Vertical);
         }
     });
 
@@ -47,22 +44,20 @@ fn app() -> impl IntoElement {
         .content(Content::Flex)
         .child(label().theme_color().title().text("Live logs"))
         .child(
-            VirtualScrollView::new_controlled(
-                move |item, _| {
-                    let number = item.index + 1;
-                    let message = lines.read()[item.index];
-                    label()
-                        .key(number)
-                        .width(Size::fill())
-                        .height(Size::px(item.size))
-                        .theme_color()
-                        .body()
-                        .max_lines(1)
-                        .text(format!("{number:06}  {message}"))
-                        .into()
-                },
-                scroll_controller,
-            )
+            VirtualScrollView::new(move |item, _| {
+                let number = item.index + 1;
+                let message = lines.read()[item.index];
+                label()
+                    .key(number)
+                    .width(Size::fill())
+                    .height(Size::px(item.size))
+                    .theme_color()
+                    .body()
+                    .max_lines(1)
+                    .text(format!("{number:06}  {message}"))
+                    .into()
+            })
+            .snap_to_end(true)
             .length(lines.read().len())
             .item_size(row_height)
             .height(Size::flex(1.)),

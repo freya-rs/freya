@@ -792,7 +792,7 @@ pub fn scroll_view_scrollbar_smaller_than_thumb() {
 }
 
 #[test]
-pub fn scroll_view_stick_to_end() {
+pub fn scroll_view_snap_to_end() {
     fn app() -> impl IntoElement {
         let items = use_consume::<State<usize>>();
         let controller = use_scroll_controller(|| ScrollConfig {
@@ -800,7 +800,7 @@ pub fn scroll_view_stick_to_end() {
             ..Default::default()
         });
         ScrollView::new_controlled(controller)
-            .stick_to_end(true)
+            .snap_to_end(true)
             .show_scrollbar(false)
             .children((0..items()).map(|i| {
                 rect()
@@ -853,7 +853,111 @@ pub fn scroll_view_stick_to_end() {
 }
 
 #[test]
-pub fn scroll_view_stick_to_end_horizontal() {
+fn snap_to_end_tracks_smooth_scroll_target_during_growth() {
+    for virtualized in [false, true] {
+        let (mut test, (mut controller, mut items)) = TestingRunner::new(
+            move || {
+                let (controller, items) = use_consume::<(ScrollController, State<usize>)>();
+                if virtualized {
+                    VirtualScrollView::new_controlled(
+                        |item, _| rect().key(item.index).height(Size::px(item.size)).into(),
+                        controller,
+                    )
+                    .item_size(50.)
+                    .length(items())
+                    .snap_to_end(true)
+                    .into_element()
+                } else {
+                    ScrollView::new_controlled(controller)
+                        .snap_to_end(true)
+                        .children((0..items()).map(|index| rect().key(index).height(Size::px(50.))))
+                        .into_element()
+                }
+            },
+            (500., 500.).into(),
+            |runner| {
+                runner.provide_root_context(|| {
+                    (ScrollController::new(0., 500.), State::create(20usize))
+                })
+            },
+            1.,
+        );
+        test.sync_and_update();
+        test.sync_and_update();
+        // Leave the size event from the previous append queued.
+        test.run_in(|| items.set(21));
+        test.sync_and_update();
+        test.run_in(|| {
+            let start = controller.position();
+            assert_eq!(start.y, if virtualized { 550. } else { 500. });
+            controller.animate_from(start);
+            controller.scroll_to_y(400.);
+            assert_eq!(controller.animated_position(controller.position()), start);
+            items.set(22);
+        });
+        test.sync_and_update();
+        test.sync_and_update();
+        assert_eq!(test.run_in(|| controller.position().y), 400.);
+
+        test.run_in(|| {
+            controller.stop();
+            controller.scroll_to_y(400.);
+        });
+        test.sync_and_update();
+        test.send_event(PlatformEvent::Wheel {
+            name: WheelEventName::Wheel,
+            scroll: (0., -300.).into(),
+            cursor: (5., 5.).into(),
+            delta: WheelDelta::Line,
+            source: WheelSource::Wheel,
+            phase: TouchPhase::Moved,
+        });
+        test.sync_and_update();
+        assert_eq!(test.run_in(|| controller.position().y), 600.);
+        test.run_in(|| items.set(23));
+        test.sync_and_update();
+        test.sync_and_update();
+        assert_eq!(test.run_in(|| controller.position().y), 650.);
+    }
+}
+
+#[test]
+fn scroll_view_follows_from_first_overflow() {
+    let (mut test, mut items) = TestingRunner::new(
+        || {
+            let items = use_consume::<State<usize>>();
+            ScrollView::new()
+                .snap_to_end(true)
+                .show_scrollbar(false)
+                .children((0..items()).map(|index| rect().key(index).height(Size::px(50.))))
+                .child(label().height(Size::px(50.)).text("Footer"))
+        },
+        (500., 500.).into(),
+        |runner| runner.provide_root_context(|| State::create(7usize)),
+        1.,
+    );
+    let footer_bottom = |test: &TestingRunner| {
+        test.query(&find::text("Footer"))
+            .get()
+            .layout()
+            .area
+            .max_y()
+    };
+    test.sync_and_update();
+    assert_eq!(footer_bottom(&test), 400.);
+
+    test.run_in(|| items.set(11));
+    test.sync_and_update();
+    test.sync_and_update();
+    assert_eq!(footer_bottom(&test), 500.);
+
+    test.run_in(|| items.set(12));
+    test.sync_and_update();
+    assert_eq!(footer_bottom(&test), 500.);
+}
+
+#[test]
+pub fn scroll_view_snap_to_end_horizontal() {
     fn app() -> impl IntoElement {
         let items = use_consume::<State<usize>>();
         let controller = use_scroll_controller(|| ScrollConfig {
@@ -862,7 +966,7 @@ pub fn scroll_view_stick_to_end_horizontal() {
         });
         ScrollView::new_controlled(controller)
             .horizontal()
-            .stick_to_end(true)
+            .snap_to_end(true)
             .show_scrollbar(false)
             .children((0..items()).map(|i| {
                 rect()

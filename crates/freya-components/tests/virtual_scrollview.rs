@@ -5,6 +5,66 @@ use freya_core::prelude::Label;
 use freya_testing::prelude::*;
 
 #[test]
+fn virtual_scroll_view_snap_to_end() {
+    for direction in [Direction::Vertical, Direction::Horizontal] {
+        let (mut test, mut length) = TestingRunner::new(
+            move || {
+                let length = use_consume::<State<usize>>();
+                VirtualScrollView::new(|item, _| {
+                    label()
+                        .key(item.index)
+                        .width(Size::px(item.size))
+                        .height(Size::px(item.size))
+                        .text(format!("Row {}", item.index + 1))
+                        .into()
+                })
+                .direction(direction)
+                .length(length())
+                .item_size(50.)
+                .show_scrollbar(false)
+                .snap_to_end(true)
+            },
+            (500., 500.).into(),
+            |runner| runner.provide_root_context(|| State::create(8usize)),
+            1.,
+        );
+        let trailing_edge = |test: &TestingRunner, row| {
+            let area = test
+                .query(&find::text(&format!("Row {row}")))
+                .get()
+                .layout()
+                .area;
+            match direction {
+                Direction::Vertical => area.max_y(),
+                Direction::Horizontal => area.max_x(),
+            }
+        };
+        let wheel = |delta| match direction {
+            Direction::Vertical => (0., delta),
+            Direction::Horizontal => (delta, 0.),
+        };
+        test.sync_and_update();
+        assert_eq!(trailing_edge(&test, 8), 400.);
+
+        test.run_in(|| length.set(16));
+        test.sync_and_update();
+        assert_eq!(trailing_edge(&test, 16), 500.);
+
+        test.scroll_at((5., 5.), wheel(100.));
+        assert_eq!(trailing_edge(&test, 14), 500.);
+        test.run_in(|| length.set(20));
+        test.sync_and_update();
+        assert_eq!(trailing_edge(&test, 14), 500.);
+
+        test.scroll_at((5., 5.), wheel(-1000.));
+        assert_eq!(trailing_edge(&test, 20), 500.);
+        test.run_in(|| length.set(24));
+        test.sync_and_update();
+        assert_eq!(trailing_edge(&test, 24), 500.);
+    }
+}
+
+#[test]
 fn virtual_scroll_view_large_offsets() {
     for length in [10_000_000usize, 100_000_000, 1_000_000_000_000_000] {
         let (mut test, mut controller) = TestingRunner::new(
