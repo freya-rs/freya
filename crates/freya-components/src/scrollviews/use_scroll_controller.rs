@@ -90,7 +90,7 @@ pub struct ScrollConfig {
 ///
 /// Use [`scroll_to_y`](ScrollController::scroll_to_y) or [`scroll_to_x`](ScrollController::scroll_to_x)
 /// to scroll to an exact pixel position. [`position`](ScrollController::position) returns a
-/// [`Readable<ScrollPoint>`]. You can also convert the controller into an `(x, y)` tuple of pixels.
+/// [`Readable<ScrollPoint>`].
 ///
 /// # Animated scrolling
 ///
@@ -166,19 +166,11 @@ pub struct ScrollConfig {
 /// ```
 #[derive(PartialEq, Clone, Copy)]
 pub struct ScrollController {
-    pub(crate) scroll: State<(f64, f64)>,
+    pub(crate) scroll: State<ScrollPoint>,
     pub bounds: State<Option<(ScrollSize, ScrollSize)>>,
     pub(crate) damp: State<SmoothDamp>,
     pub(crate) drag: State<Drag>,
     pub(crate) task: State<Option<TaskHandle>>,
-}
-
-impl From<ScrollController> for (f64, f64) {
-    /// Reads the current `(x, y)` scroll position in pixels.
-    fn from(controller: ScrollController) -> Self {
-        let position = controller.position().read();
-        (position.x, position.y)
-    }
 }
 
 impl ScrollController {
@@ -188,7 +180,7 @@ impl ScrollController {
     /// Creates a controller starting at the scroll position `(x, y)`.
     pub fn new(x: f64, y: f64) -> Self {
         Self {
-            scroll: State::create((x, y)),
+            scroll: State::create(ScrollPoint::new(x, y)),
             bounds: State::create(None),
             damp: State::create(SmoothDamp::new()),
             drag: State::create(Drag::default()),
@@ -201,10 +193,10 @@ impl ScrollController {
         self.bounds
             .set_if_modified(Some((content_size, viewport_size)));
 
-        let (x, y) = *self.scroll.peek();
-        self.scroll.set_if_modified((
-            get_corrected_scroll_position(content_size.width, viewport_size.width, x),
-            get_corrected_scroll_position(content_size.height, viewport_size.height, y),
+        let position = *self.scroll.peek();
+        self.scroll.set_if_modified(ScrollPoint::new(
+            get_corrected_scroll_position(content_size.width, viewport_size.width, position.x),
+            get_corrected_scroll_position(content_size.height, viewport_size.height, position.y),
         ));
     }
 
@@ -217,19 +209,19 @@ impl ScrollController {
         )
     }
 
-    fn resolve_target(&self, (x, y): (f64, f64)) -> ScrollPoint {
+    fn resolve_target(&self, target: ScrollPoint) -> ScrollPoint {
         ScrollPoint::new(
-            self.resolve_position(x, Direction::Horizontal),
-            self.resolve_position(y, Direction::Vertical),
+            self.resolve_position(target.x, Direction::Horizontal),
+            self.resolve_position(target.y, Direction::Vertical),
         )
     }
 
     /// Scrolls the horizontal axis to `to` pixels. Returns whether the position actually changed.
     pub fn scroll_to_x(&mut self, to: f64) -> bool {
         let to = self.bounded_position(to, Direction::Horizontal);
-        let changed = self.scroll.peek().0 != to;
+        let changed = self.scroll.peek().x != to;
         if changed {
-            self.scroll.write().0 = to;
+            self.scroll.write().x = to;
         }
         changed
     }
@@ -237,21 +229,21 @@ impl ScrollController {
     /// Scrolls the vertical axis to `to` pixels. Returns whether the position actually changed.
     pub fn scroll_to_y(&mut self, to: f64) -> bool {
         let to = self.bounded_position(to, Direction::Vertical);
-        let changed = self.scroll.peek().1 != to;
+        let changed = self.scroll.peek().y != to;
         if changed {
-            self.scroll.write().1 = to;
+            self.scroll.write().y = to;
         }
         changed
     }
 
     /// Scrolls `scroll_direction` to `scroll_position`.
     pub fn scroll_to(&mut self, scroll_position: ScrollPosition, scroll_direction: Direction) {
-        let (mut x, mut y) = *self.scroll.peek();
+        let mut target = *self.scroll.peek();
         match scroll_direction {
-            Direction::Horizontal => x = scroll_position.offset(),
-            Direction::Vertical => y = scroll_position.offset(),
+            Direction::Horizontal => target.x = scroll_position.offset(),
+            Direction::Vertical => target.y = scroll_position.offset(),
         }
-        self.scroll.set_if_modified((x, y));
+        self.scroll.set_if_modified(target);
     }
 }
 
@@ -450,7 +442,7 @@ impl ScrollController {
         velocity
     }
 
-    pub(crate) fn target(&self) -> (f64, f64) {
+    pub(crate) fn target(&self) -> ScrollPoint {
         *self.scroll.read()
     }
 

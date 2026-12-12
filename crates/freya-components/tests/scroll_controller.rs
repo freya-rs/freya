@@ -24,7 +24,7 @@ fn end_config() -> ScrollConfig {
 }
 
 fn position_label(scroll_controller: ScrollController) -> impl IntoElement {
-    let (_, scrolled_y): (f64, f64) = scroll_controller.into();
+    let scrolled_y = scroll_controller.position().read().y;
     label()
         .height(Size::px(0.))
         .text(format!("position {scrolled_y}"))

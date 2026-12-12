@@ -230,8 +230,12 @@ impl Component for ScrollView {
             .unwrap_or_else(|| use_scroll_controller(ScrollConfig::default));
         let mut touch_drag = use_touch_drag(a11y_id);
         let follows_scroll_controller = self.follows_scroll_controller;
-        let (scrolled_x, scrolled_y) = if follows_scroll_controller {
-            scroll_controller.into()
+        let ScrollPoint {
+            x: scrolled_x,
+            y: scrolled_y,
+            ..
+        } = if follows_scroll_controller {
+            *scroll_controller.position().read()
         } else {
             scroll_controller.target()
         };
