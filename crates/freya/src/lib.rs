@@ -76,10 +76,7 @@
 //! - [Freya Query](freya_query)
 //! - [Tokio Integration](self::_docs::tokio_integration)
 //! - [Borderless Windows](self::_docs::borderless)
-#![cfg_attr(
-    feature = "platform-simulator",
-    doc = "- [Platform Simulator](freya_platform_simulator_plugin)"
-)]
+//! - [Platform Simulator](freya_platform_simulator_plugin)
 //! - [Devtools](self::_docs::devtools)
 //! - [Hot Reload](self::_docs::hot_reload)
 //! - [HTTP Requests](freya_components::http)
