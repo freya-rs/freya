@@ -1098,7 +1098,10 @@ where
         self
     }
 
-    /// Set a line drawn through, under or over the text. See [`TextDecoration`].
+    /// Draw a line through, under or over the text.
+    ///
+    /// Use a [`TextDecoration`] builder to set the line's color, style, mode or thickness.
+    /// Use [`TextDecoration::none()`] to remove an inherited decoration.
     fn text_decoration(mut self, text_decoration: impl Into<TextDecoration>) -> Self {
         self.text_style_data_mut().text_decoration = Some(text_decoration.into());
         self
