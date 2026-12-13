@@ -210,7 +210,6 @@ fn virtual_scroll_view_updates_bounds_when_offscreen_rows_are_appended() {
                         .key(item.index)
                         .height(Size::px(item.size))
                         .text(format!("Row {}", item.index + 1))
-                        .into()
                 },
                 controller,
             )
