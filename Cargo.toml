@@ -39,6 +39,7 @@ members = [
   "./crates/freya-i18n",
   "./crates/freya-metrics-plugin",
   "./crates/freya-borderless-plugin",
+  "./crates/freya-platform-simulator-plugin",
   "./crates/freya-radio",
   "./crates/freya-engine",
   "./crates/freya-devtools",
@@ -94,6 +95,7 @@ freya-testing = { path = "./crates/freya-testing", version = "0.6.0-alpha.4" }
 freya-i18n = { path = "./crates/freya-i18n", version = "0.6.0-alpha.4" }
 freya-metrics-plugin = { path = "./crates/freya-metrics-plugin", version = "0.6.0-alpha.4" }
 freya-borderless-plugin = { path = "./crates/freya-borderless-plugin", version = "0.6.0-alpha.4" }
+freya-platform-simulator-plugin = { path = "./crates/freya-platform-simulator-plugin", version = "0.6.0-alpha.4" }
 freya-radio = { path = "./crates/freya-radio", version = "0.6.0-alpha.4" }
 freya-engine = { path = "./crates/freya-engine", version = "0.6.0-alpha.4" }
 freya-devtools = { path = "./crates/freya-devtools", version = "0.6.0-alpha.4" }
@@ -160,11 +162,11 @@ freya-skia-safe = { version = "0.105.0-beta.5", features = [
   "webp",
 ] }
 bytes = "1.10.1"
-rfd = "0.17"
 
 # Desktop renderer
 raw-window-handle = "0.6.0"
 winit = "=0.31.0-beta.5"
+rfd = "0.18"
 
 # Tray
 tray-icon = { version = "0.26.1", default-features = false, features = [
@@ -215,6 +217,7 @@ freya-winit = { workspace = true }
 freya-testing = { workspace = true }
 freya-i18n = { workspace = true }
 freya-metrics-plugin = { workspace = true }
+freya-platform-simulator-plugin = { workspace = true }
 freya-radio = { workspace = true }
 tree-sitter-rust = "0.24"
 

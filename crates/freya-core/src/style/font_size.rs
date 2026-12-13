@@ -1,4 +1,8 @@
 use std::{
+    hash::{
+        Hash,
+        Hasher,
+    },
     ops::Deref,
     rc::Rc,
 };
@@ -22,39 +26,51 @@ impl TextScale<'_> {
     }
 }
 
-/// Defaults to `16`.
+/// Font size in logical pixels.
 ///
-/// Implements `From<i32>` and `From<f32>`.
+/// Defaults to `16`.
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[derive(Hash, Debug, PartialEq, Clone, Copy)]
-pub struct FontSize(i32);
+#[cfg_attr(feature = "serde", serde(from = "f32"))]
+#[derive(Debug, PartialEq, Clone, Copy)]
+pub struct FontSize(f32);
 
 impl Default for FontSize {
     fn default() -> Self {
-        FontSize(16)
+        FontSize(16.0)
+    }
+}
+
+impl Hash for FontSize {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        let bits = if self.0 == 0.0 { 0 } else { self.0.to_bits() };
+        bits.hash(state);
     }
 }
 
 impl From<i32> for FontSize {
     fn from(value: i32) -> Self {
-        FontSize(value)
+        FontSize(value as f32)
     }
 }
 
 impl From<f32> for FontSize {
     fn from(value: f32) -> Self {
-        FontSize(value as i32)
+        if value.is_finite() {
+            FontSize(value)
+        } else {
+            Self::default()
+        }
     }
 }
 
 impl From<FontSize> for f32 {
     fn from(value: FontSize) -> Self {
-        value.0 as f32
+        value.0
     }
 }
 
 impl Deref for FontSize {
-    type Target = i32;
+    type Target = f32;
     fn deref(&self) -> &Self::Target {
         &self.0
     }

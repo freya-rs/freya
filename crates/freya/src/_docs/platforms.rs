@@ -62,6 +62,19 @@
 //! freya = { version = "...", default-features = false, features = ["winit"] }
 //! ```
 //!
+//! ## Handling launch errors
+//!
+//! In desktop release builds, [`launch`](crate::prelude::launch) shows a crash dialog and exits
+//! on error when the default `crash-dialog` feature is enabled. Use
+//! [`try_launch`](crate::prelude::try_launch) to handle the error yourself.
+//!
+//! To build without the crash dialog dependency, disable default features and re-enable the
+//! other defaults:
+//!
+//! ```toml
+//! freya = { version = "...", default-features = false, features = ["winit", "gpu", "accessibility", "platform-text-gamma"] }
+//! ```
+//!
 //! ## Android
 //!
 //! Android support is highly experimental.

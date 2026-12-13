@@ -48,7 +48,7 @@ define_theme! {
     }
 }
 
-/// An editable value with case-insensitive, substring-matched suggestions.
+/// A text field with customizable suggestions.
 ///
 /// Click or type to open suggestions. Use ArrowDown/ArrowUp to browse,
 /// Enter to select and Escape or Tab to dismiss. Only selecting an item updates
@@ -60,27 +60,54 @@ define_theme! {
 /// # use freya::prelude::*;
 /// fn app() -> impl IntoElement {
 ///     let value = use_state(String::new);
-///     ComboBox::new(value, vec!["Rust".to_string(), "Ruby".to_string()])
-///         .placeholder("Choose a language")
+///     ComboBox::new(
+///         value,
+///         |query| {
+///             let query = query.to_lowercase();
+///             ["Rust", "Ruby"]
+///                 .into_iter()
+///                 .filter(|option| option.to_lowercase().contains(&query))
+///                 .map(String::from)
+///                 .collect()
+///         },
+///         |option, highlighted, on_press| {
+///             MenuItem::new()
+///                 .key(&option)
+///                 .selected(highlighted)
+///                 .on_press(on_press)
+///                 .child(format!("Language: {option}"))
+///         },
+///     )
+///     .placeholder("Choose a language")
 /// }
 /// ```
 #[derive(Clone, PartialEq)]
 pub struct ComboBox {
     value: WritableSetter<String>,
-    options: Readable<Vec<String>>,
+    filter_options: Callback<String, Vec<String>>,
+    render_item: Callback<RenderItemArgs, MenuItem>,
     placeholder: Option<Cow<'static, str>>,
     theme: Option<ComboBoxThemePartial>,
     key: DiffKey,
 }
 
+type RenderItemArgs = (String, bool, EventHandler<Event<PressEventData>>);
+
 impl ComboBox {
+    /// `filter_options` receives the raw input and returns suggestions in display order.
+    /// `render_item` receives each suggestion, its keyboard highlight, and its commit handler.
     pub fn new(
         value: impl Into<WritableSetter<String>>,
-        options: impl Into<Readable<Vec<String>>>,
+        filter_options: impl FnMut(String) -> Vec<String> + 'static,
+        mut render_item: impl FnMut(String, bool, EventHandler<Event<PressEventData>>) -> MenuItem
+        + 'static,
     ) -> Self {
         Self {
             value: value.into(),
-            options: options.into(),
+            filter_options: filter_options.into(),
+            render_item: Callback::new(move |(option, highlighted, on_press)| {
+                render_item(option, highlighted, on_press)
+            }),
             placeholder: None,
             theme: None,
             key: DiffKey::None,
@@ -145,14 +172,8 @@ impl ComponentOwned for ComboBox {
             }
             _ => 0.,
         };
-        let query = editable.editor().read().committed_text().to_lowercase();
-        let suggestions: Vec<String> = self
-            .options
-            .read()
-            .iter()
-            .filter(|option| option.to_lowercase().contains(&query))
-            .cloned()
-            .collect();
+        let query = editable.editor().read().committed_text();
+        let suggestions = self.filter_options.call(query);
 
         let select_option = {
             let mut value = self.value.clone();
@@ -317,17 +338,16 @@ impl ComponentOwned for ComboBox {
                                 .opacity(if list_size().is_some() { 1. } else { 0. })
                                 .children(suggestions.into_iter().enumerate().map(
                                     |(index, option)| {
-                                        MenuItem::new()
-                                            .key(index)
-                                            .selected(*highlighted.read() == Some(index))
-                                            .child(option.clone())
-                                            .on_press({
-                                                let mut select_option = select_option.clone();
-                                                move |_| {
-                                                    select_option(option.clone());
-                                                    a11y_id.request_focus();
-                                                }
+                                        let on_press = {
+                                            let option = option.clone();
+                                            let mut select_option = select_option.clone();
+                                            EventHandler::new(move |_| {
+                                                select_option(option.clone());
+                                                a11y_id.request_focus();
                                             })
+                                        };
+                                        let is_highlighted = *highlighted.read() == Some(index);
+                                        self.render_item.call((option, is_highlighted, on_press))
                                     },
                                 )),
                         ),

@@ -18,12 +18,21 @@ fn app() -> impl IntoElement {
         .child(
             ComboBox::new(
                 value,
-                vec![
-                    "Rust".to_string(),
-                    "Ruby".to_string(),
-                    "Python".to_string(),
-                    "TypeScript".to_string(),
-                ],
+                |query| {
+                    let query = query.to_lowercase();
+                    ["Rust", "Ruby", "Python", "TypeScript"]
+                        .into_iter()
+                        .filter(|option| option.to_lowercase().contains(&query))
+                        .map(String::from)
+                        .collect()
+                },
+                |option, highlighted, on_press| {
+                    MenuItem::new()
+                        .key(&option)
+                        .selected(highlighted)
+                        .on_press(on_press)
+                        .child(option)
+                },
             )
             .placeholder("Choose or type a language"),
         )

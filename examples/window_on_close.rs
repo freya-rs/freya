@@ -11,7 +11,7 @@ fn main() {
     launch(
         LaunchConfig::new().with_window(WindowConfig::new(app).with_on_close(
             |mut ctx, window_id| {
-                ctx.launch_window(
+                let _ = ctx.launch_window(
                     WindowConfig::new(move || close_dialog(window_id)).with_size(300., 150.),
                 );
                 CloseDecision::KeepOpen

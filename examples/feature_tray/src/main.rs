@@ -38,7 +38,7 @@ fn main() {
     };
     let tray_handler = |ev, mut ctx: RendererContext| match ev {
         TrayEvent::Menu(MenuEvent { id }) if id == "open" => {
-            ctx.launch_window(WindowConfig::new(app).with_size(500., 450.));
+            let _ = ctx.launch_window(WindowConfig::new(app).with_size(500., 450.));
         }
         TrayEvent::Menu(MenuEvent { id }) if id == "toggle-visibility" => {
             for window in ctx.windows_mut().values_mut() {

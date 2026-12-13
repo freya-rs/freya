@@ -71,6 +71,7 @@ use winit::{
 #[cfg(feature = "accessibility")]
 use crate::renderer::AccessibilityEventHandler;
 use crate::{
+    LaunchError,
     accessibility::AccessibilityTask,
     config::{
         OnCloseHook,
@@ -126,6 +127,7 @@ pub struct AppWindow {
     pub(crate) process_layout_on_next_render: bool,
     pub(crate) send_mouse_move_on_next_layout: bool,
     pub(crate) event_buffer: EventBuffer<PlatformEvent, Instant>,
+    plugins: PluginsManager,
 
     pub(crate) render_callbacks: Vec<RenderCallback>,
 
@@ -292,7 +294,7 @@ impl AppWindow {
         fallback_fonts: &[Cow<'static, str>],
         gpu_resource_cache_limit: usize,
         graphics_context: &mut GraphicsContext,
-    ) -> Self {
+    ) -> Result<Self, LaunchError> {
         let mut window_attributes = WindowAttributes::default()
             .with_resizable(window_config.resizable)
             .with_window_icon(window_config.icon.take())
@@ -338,7 +340,7 @@ impl AppWindow {
             gpu_resource_cache_limit,
             window_config.renderer,
             graphics_context,
-        );
+        )?;
 
         tracing::info!(
             "Using the {} graphics driver on {}, transparency is {}",
@@ -393,7 +395,6 @@ impl AppWindow {
 
         let window_size = window.surface_size().to_logical::<f32>(scale_factor);
         let accent_color_preference = accent_color_preference();
-        runner.provide_root_context(TargetPlatform::detect);
         let platform = runner.run_in({
             let event_loop_proxy = event_loop_proxy.clone();
             let window_id = window.id();
@@ -511,7 +512,7 @@ impl AppWindow {
 
         let input_interval = frame_interval(window.as_ref());
 
-        AppWindow {
+        Ok(AppWindow {
             runner,
             tree,
             driver: Some(driver),
@@ -539,6 +540,7 @@ impl AppWindow {
             process_layout_on_next_render: true,
             send_mouse_move_on_next_layout: false,
             event_buffer: EventBuffer::new(input_interval),
+            plugins: plugins.clone(),
 
             render_callbacks: Vec::new(),
 
@@ -560,7 +562,7 @@ impl AppWindow {
             window_attributes,
 
             renderer: window_config.renderer,
-        }
+        })
     }
 
     /// Resolve the cursor icon from the hovered nodes and update the window cursor if it changed.
@@ -730,14 +732,11 @@ impl AppWindow {
             handle,
         );
         if std::mem::take(&mut self.send_mouse_move_on_next_layout) && self.cursor_in_window {
-            self.event_buffer.push(
-                [PlatformEvent::Mouse {
-                    name: MouseEventName::MouseMove,
-                    cursor: self.position,
-                    button: None,
-                }],
-                Instant::now(),
-            );
+            self.queue_platform_events(vec![PlatformEvent::Mouse {
+                name: MouseEventName::MouseMove,
+                cursor: self.position,
+                button: None,
+            }]);
         }
     }
 
@@ -775,7 +774,9 @@ impl AppWindow {
     }
 
     /// Queues input for the next update, preserving discrete event boundaries.
-    pub(crate) fn queue_platform_events(&mut self, platform_events: Vec<PlatformEvent>) {
+    pub(crate) fn queue_platform_events(&mut self, mut platform_events: Vec<PlatformEvent>) {
+        self.plugins
+            .filter_platform_events(self.window.id(), &mut platform_events);
         self.event_buffer.push(platform_events, Instant::now());
     }
 
