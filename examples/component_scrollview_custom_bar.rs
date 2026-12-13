@@ -21,7 +21,7 @@ fn app() -> impl IntoElement {
         })))
 }
 
-fn custom_scrollbar(context: ScrollBarContext) -> Element {
+fn custom_scrollbar(context: ScrollBarContext) -> impl IntoElement {
     let ScrollBarContext {
         axis,
         thumb_events,
@@ -44,36 +44,32 @@ fn custom_scrollbar(context: ScrollBarContext) -> Element {
         ),
     };
 
-    rect()
-        .position(Position::new_absolute())
-        .layer(999)
-        .child(
-            rect()
-                .expanded()
-                .direction(if axis == Axis::Y {
-                    Direction::vertical()
-                } else {
-                    Direction::horizontal()
-                })
-                .cross_align(Alignment::end())
-                .child(
-                    rect()
-                        .position(Position::new_absolute())
-                        .width(thumb_width)
-                        .height(thumb_height)
-                        .offset_x(thumb_offset_x)
-                        .offset_y(thumb_offset_y)
-                        .child(
-                            rect()
-                                .expanded()
-                                .corner_radius(8.)
-                                .background((46, 125, 246))
-                                .border(Border::new().fill((255, 255, 255)).width(2.))
-                                .shadow((0., 4., 20., 4., (0, 0, 0, 80)))
-                                .on_pointer_down(thumb_events.on_pointer_down)
-                                .on_pointer_press(thumb_events.on_pointer_press),
-                        ),
-                ),
-        )
-        .into()
+    rect().position(Position::new_absolute()).layer(999).child(
+        rect()
+            .expanded()
+            .direction(if axis == Axis::Y {
+                Direction::vertical()
+            } else {
+                Direction::horizontal()
+            })
+            .cross_align(Alignment::end())
+            .child(
+                rect()
+                    .position(Position::new_absolute())
+                    .width(thumb_width)
+                    .height(thumb_height)
+                    .offset_x(thumb_offset_x)
+                    .offset_y(thumb_offset_y)
+                    .child(
+                        rect()
+                            .expanded()
+                            .corner_radius(8.)
+                            .background((46, 125, 246))
+                            .border(Border::new().fill((255, 255, 255)).width(2.))
+                            .shadow((0., 4., 20., 4., (0, 0, 0, 80)))
+                            .on_pointer_down(thumb_events.on_pointer_down)
+                            .on_pointer_press(thumb_events.on_pointer_press),
+                    ),
+            ),
+    )
 }

@@ -8,6 +8,7 @@ use freya_sdk::timeout::use_timeout;
 use torin::{
     node::Node,
     prelude::{
+        Alignment,
         Direction,
         Length,
     },
@@ -21,6 +22,7 @@ use crate::scrollviews::{
     ScrollConfig,
     ScrollController,
     ScrollPoint,
+    ScrollPosition,
     shared::{
         Axis,
         get_container_sizes,
@@ -29,6 +31,7 @@ use crate::scrollviews::{
         get_scroll_position_from_wheel,
         get_scrollbar_pos_and_size,
         handle_key_event,
+        is_at_scroll_end,
         is_scrollbar_visible,
         wheel_movement,
     },
@@ -67,8 +70,9 @@ pub struct ScrollView {
     follows_scroll_controller: bool,
     invert_scroll_wheel: bool,
     drag_scrolling: bool,
+    snap_to_end: bool,
     on_sized: Option<EventHandler<Event<SizedEventData>>>,
-    scrollbar: Callback<ScrollBarContext, Element>,
+    scrollbar: ElementCallback<ScrollBarContext>,
     key: DiffKey,
 }
 
@@ -101,6 +105,7 @@ impl Default for ScrollView {
             follows_scroll_controller: false,
             invert_scroll_wheel: false,
             drag_scrolling: true,
+            snap_to_end: false,
             on_sized: None,
             scrollbar: ScrollBar::default_renderer(),
             key: DiffKey::None,
@@ -176,8 +181,19 @@ impl ScrollView {
         self
     }
 
+    /// Keeps the view scrolled to the end of its direction while the content grows, if it
+    /// already was at the end.
+    ///
+    /// The content is pinned to the end during layout, so new content never shows up past
+    /// the viewport for a frame. Scrolling away releases it and scrolling back to the end
+    /// pins it again. Useful for chats and logs.
+    pub fn snap_to_end(mut self, snap_to_end: bool) -> Self {
+        self.snap_to_end = snap_to_end;
+        self
+    }
+
     /// Sets the renderer used for each visible scrollbar.
-    pub fn scrollbar(mut self, scrollbar: impl Into<Callback<ScrollBarContext, Element>>) -> Self {
+    pub fn scrollbar(mut self, scrollbar: impl Into<ElementCallback<ScrollBarContext>>) -> Self {
         self.scrollbar = scrollbar.into();
         self
     }
@@ -230,8 +246,12 @@ impl Component for ScrollView {
             .unwrap_or_else(|| use_scroll_controller(ScrollConfig::default));
         let mut touch_drag = use_touch_drag(a11y_id);
         let follows_scroll_controller = self.follows_scroll_controller;
-        let (scrolled_x, scrolled_y) = if follows_scroll_controller {
-            scroll_controller.into()
+        let ScrollPoint {
+            x: scrolled_x,
+            y: scrolled_y,
+            ..
+        } = if follows_scroll_controller {
+            *scroll_controller.position().read()
         } else {
             scroll_controller.target()
         };
@@ -260,6 +280,23 @@ impl Component for ScrollView {
                 smooth_position.y,
             ),
         );
+
+        let follow_end = self.snap_to_end
+            && !follows_scroll_controller
+            && scroll_controller.bounds.peek().is_some()
+            && is_at_scroll_end(
+                direction,
+                content_size,
+                viewport_size,
+                ScrollPoint::new(corrected_scrolled_x, corrected_scrolled_y),
+            );
+        let snapped_to_end = follow_end
+            && match direction {
+                Direction::Horizontal => content_size.width > viewport_size.width,
+                Direction::Vertical => content_size.height > viewport_size.height,
+            };
+        let snap_x = snapped_to_end && direction == Direction::Horizontal;
+        let snap_y = snapped_to_end && direction == Direction::Vertical;
 
         let horizontal_scrollbar_is_visible =
             is_scrollbar_visible(self.show_scrollbar, content_size.width, viewport_size.width);
@@ -321,7 +358,7 @@ impl Component for ScrollView {
                 scroll_controller.stop();
             }
             let position = if animate || follows_scroll_controller {
-                scroll_controller.position()
+                *scroll_controller.position().read()
             } else {
                 rendered_position
             };
@@ -354,7 +391,8 @@ impl Component for ScrollView {
                 && ((x_movement != 0. && scroll_position_x != position.x)
                     || (y_movement != 0. && scroll_position_y != position.y))
             {
-                let position = scroll_controller.animated_position(scroll_controller.position());
+                let position =
+                    scroll_controller.animated_position(*scroll_controller.position().read());
                 scroll_controller.animate_from(position);
             }
             let changed_y = y_movement != 0. && scroll_controller.scroll_to_y(scroll_position_y);
@@ -380,7 +418,6 @@ impl Component for ScrollView {
 
                 e.prevent_default();
                 timeout.reset();
-                a11y_id.request_focus();
                 return;
             }
 
@@ -417,24 +454,22 @@ impl Component for ScrollView {
             if clicking_scrollbar.is_some() {
                 e.prevent_default();
                 timeout.reset();
-                a11y_id.request_focus();
             }
         };
 
         let on_key_down = move |e: Event<KeyboardEventData>| {
             let position = ScrollPoint::new(corrected_scrolled_x, corrected_scrolled_y);
             if let Some(target) = handle_key_event(
-                e.data(),
+                &e,
                 a11y_id,
                 position,
                 content_size,
                 viewport_size,
                 direction,
                 scroll_with_arrows,
-            ) {
-                if target != position {
-                    scroll_controller.animate_from(rendered_position);
-                }
+            ) && target != position
+            {
+                scroll_controller.animate_from(rendered_position);
                 scroll_controller.scroll_to_x(target.x);
                 scroll_controller.scroll_to_y(target.y);
                 e.stop_propagation();
@@ -479,6 +514,7 @@ impl Component for ScrollView {
             .max_width(layout.maximum_width.clone())
             .max_height(layout.maximum_height.clone())
             .a11y_id(a11y_id)
+            .a11y_focusable(true)
             .a11y_role(AccessibilityRole::ScrollView)
             .a11y_builder(move |node| {
                 node.set_scroll_x(rendered_position.x);
@@ -507,15 +543,40 @@ impl Component for ScrollView {
                             .height(content_height)
                             .max_width(layout.maximum_width.clone())
                             .max_height(layout.maximum_height.clone())
-                            .offset_x(-rendered_position.x as f32)
-                            .offset_y(-rendered_position.y as f32)
+                            .offset_x(if snap_x {
+                                0.
+                            } else {
+                                -rendered_position.x as f32
+                            })
+                            .offset_y(if snap_y {
+                                0.
+                            } else {
+                                -rendered_position.y as f32
+                            })
+                            .maybe(snapped_to_end, |el| el.main_align(Alignment::End))
                             .spacing(layout.spacing.get())
                             .overflow(Overflow::Clip)
                             .on_sized(move |e: Event<SizedEventData>| {
                                 size.set_if_modified(e.data().clone());
                                 if !follows_scroll_controller {
-                                    scroll_controller
-                                        .apply_layout(e.inner_sizes.to_f64(), e.area.size.to_f64());
+                                    let target = scroll_controller.target();
+                                    // A scroll away can arrive before this size event.
+                                    let target = if follow_end
+                                        && is_at_scroll_end(
+                                            direction,
+                                            content_size,
+                                            viewport_size,
+                                            target,
+                                        ) {
+                                        ScrollPosition::End.target(target, direction)
+                                    } else {
+                                        target
+                                    };
+                                    scroll_controller.apply_layout_at(
+                                        e.inner_sizes.to_f64(),
+                                        e.area.size.to_f64(),
+                                        target,
+                                    );
                                 }
                             })
                             .retained_children(self.children.clone()),

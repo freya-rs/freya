@@ -207,8 +207,7 @@ fn app() -> impl IntoElement {
                 .center()
                 .background((25, 25, 25))
                 .color((150, 150, 150))
-                .child("This panel has no open tabs.")
-                .into_element();
+                .child("This panel has no open tabs.");
         };
         let title = radio.read().title(tab_id);
         rect()
@@ -217,27 +216,20 @@ fn app() -> impl IntoElement {
             .background((25, 25, 25))
             .child(label().font_size(20.).text(format!("Editing: {title}")))
             .child("Drag a tab header onto another panel or onto a panel edge to split it.")
-            .into_element()
     };
 
     let render_tab = move |ctx: TabContext<TabId>| {
         let workspace = radio.read();
         let title = workspace.title(ctx.tab_id);
         let is_active = workspace.is_active(ctx.tab_id);
-        Activable::new(FloatingTab::new().child(title))
-            .active(is_active)
-            .into_element()
+        Activable::new(FloatingTab::new().child(title)).active(is_active)
     };
 
     let render_drag = move |tab_id: TabId| {
         let title = radio.read().title(tab_id);
-        rect()
-            .interactive(false)
-            .child(
-                Activable::new(FloatingTab::new().child(label().text(title).max_lines(1)))
-                    .active(true),
-            )
-            .into_element()
+        rect().interactive(false).child(
+            Activable::new(FloatingTab::new().child(label().text(title).max_lines(1))).active(true),
+        )
     };
 
     let render_tab_bar = |ctx: TabBarContext<PanelId>| {
@@ -253,7 +245,6 @@ fn app() -> impl IntoElement {
                     .cross_align(Alignment::Center)
                     .children(ctx.tab_children),
             )
-            .into_element()
     };
 
     rect()

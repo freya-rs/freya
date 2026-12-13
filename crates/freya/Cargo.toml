@@ -50,6 +50,7 @@ all-crossplatform-cpu = [
   "radio",
   "titlebar",
   "borderless",
+  "platform-simulator",
   "terminal",
   "terminal-pty",
   "query",
@@ -110,7 +111,6 @@ devtools = ["dep:freya-devtools", "freya-core/devtools"]
 serde = ["freya-core/serde"]
 metrics = ["winit"]
 plot = ["dep:plotters", "dep:freya-plotters-backend"]
-hotreload = ["winit", "freya-core/hotreload", "freya-winit/hotreload"]
 gif = ["freya-components/gif"]
 video = ["dep:freya-video"]
 calendar = ["freya-components/calendar"]
@@ -128,6 +128,7 @@ query = ["dep:freya-query"]
 html = ["dep:freya-html"]
 titlebar = ["freya-components/titlebar"]
 borderless = ["winit", "dep:freya-borderless-plugin"]
+platform-simulator = ["winit", "dep:freya-platform-simulator-plugin"]
 terminal = ["dep:freya-terminal"]
 terminal-pty = ["terminal", "freya-terminal/pty"]
 code-editor = ["dep:freya-code-editor"]
@@ -158,6 +159,7 @@ freya-code-editor = { workspace = true, optional = true }
 freya-video = { workspace = true, optional = true }
 freya-camera = { workspace = true, optional = true }
 freya-borderless-plugin = { workspace = true, optional = true }
+freya-platform-simulator-plugin = { workspace = true, optional = true }
 freya-web = { workspace = true, optional = true }
 
 # Performance

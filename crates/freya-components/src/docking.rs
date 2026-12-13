@@ -309,10 +309,10 @@ const MIDDLE_FLEX: f32 = 2.0;
 /// The render callbacks.
 #[derive(Clone, PartialEq)]
 struct Renderers<TabId: 'static, PanelId: 'static> {
-    content: Callback<ContentContext<TabId, PanelId>, Element>,
-    tab: Callback<TabContext<TabId>, Element>,
-    drag: Callback<TabId, Element>,
-    bar: Callback<TabBarContext<PanelId>, Element>,
+    content: ElementCallback<ContentContext<TabId, PanelId>>,
+    tab: ElementCallback<TabContext<TabId>>,
+    drag: ElementCallback<TabId>,
+    bar: ElementCallback<TabBarContext<PanelId>>,
 }
 
 pub struct DockingArea<M: DockingModel> {
@@ -351,10 +351,10 @@ impl<M: DockingModel> KeyExt for DockingArea<M> {
 impl<M: DockingModel> DockingArea<M> {
     pub fn new(
         controller: impl Into<Writable<M>>,
-        render_content: impl Into<Callback<ContentContext<M::TabId, M::PanelId>, Element>>,
-        render_tab: impl Into<Callback<TabContext<M::TabId>, Element>>,
-        render_drag: impl Into<Callback<M::TabId, Element>>,
-        render_tab_bar: impl Into<Callback<TabBarContext<M::PanelId>, Element>>,
+        render_content: impl Into<ElementCallback<ContentContext<M::TabId, M::PanelId>>>,
+        render_tab: impl Into<ElementCallback<TabContext<M::TabId>>>,
+        render_drag: impl Into<ElementCallback<M::TabId>>,
+        render_tab_bar: impl Into<ElementCallback<TabBarContext<M::PanelId>>>,
     ) -> Self {
         Self {
             controller: controller.into(),

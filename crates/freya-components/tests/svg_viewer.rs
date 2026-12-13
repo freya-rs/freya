@@ -98,7 +98,9 @@ pub fn svg_viewer_custom_error_renderer() {
         SvgViewer::new(std::path::PathBuf::from("/non/existent.svg"))
             .width(Size::px(100.))
             .height(Size::px(100.))
-            .error_renderer(|err: String| label().text(format!("svg-error: {err}")).into())
+            .error_renderer(ElementCallback::new(|error| {
+                label().text(format!("svg-error: {error}"))
+            }))
     }
 
     let mut test = launch_test(app);

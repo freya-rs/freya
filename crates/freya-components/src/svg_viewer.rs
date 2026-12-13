@@ -142,7 +142,7 @@ pub struct SvgViewer {
     async_rasterization: bool,
 
     children: Vec<Element>,
-    error_renderer: Option<Callback<String, Element>>,
+    error_renderer: Option<ElementCallback<String>>,
 
     key: DiffKey,
 }
@@ -217,7 +217,7 @@ impl SvgViewer {
     }
 
     /// Custom element rendered when the SVG fails to load.
-    pub fn error_renderer(mut self, renderer: impl Into<Callback<String, Element>>) -> Self {
+    pub fn error_renderer(mut self, renderer: impl Into<ElementCallback<String>>) -> Self {
         self.error_renderer = Some(renderer.into());
         self
     }

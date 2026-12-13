@@ -113,8 +113,8 @@ pub struct ScrollBar {
 
 impl ScrollBar {
     /// Creates the default scrollbar renderer.
-    pub fn default_renderer() -> Callback<ScrollBarContext, Element> {
-        (|context| Self::new(context).into()).into()
+    pub fn default_renderer() -> ElementCallback<ScrollBarContext> {
+        ElementCallback::new(Self::new)
     }
 
     /// Creates a built-in scrollbar from renderer context data.
@@ -230,12 +230,12 @@ impl ComponentOwned for ScrollBar {
         };
 
         let on_pointer_over = move |_| {
-            if !cfg!(target_os = "android") {
+            if TargetPlatform::get() != TargetPlatform::Android {
                 hovering.set_if_modified(true);
             }
         };
         let on_pointer_out = move |_| {
-            if !cfg!(target_os = "android") {
+            if TargetPlatform::get() != TargetPlatform::Android {
                 hovering.set_if_modified(false);
             }
         };

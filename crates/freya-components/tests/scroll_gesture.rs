@@ -9,7 +9,7 @@ fn setup(virtualized: bool, platform: TargetPlatform) -> (TestingRunner, ScrollC
             let controller = use_consume::<ScrollController>();
             if virtualized {
                 VirtualScrollView::new_controlled(
-                    |item, _| rect().key(item.index).height(Size::px(50.)).into(),
+                    |item, _| rect().key(item.index).height(Size::px(50.)),
                     controller,
                 )
                 .length(100usize)
@@ -23,7 +23,7 @@ fn setup(virtualized: bool, platform: TargetPlatform) -> (TestingRunner, ScrollC
         },
         (500., 500.).into(),
         |runner| {
-            runner.provide_root_context(|| platform);
+            TargetPlatform::set(platform);
             runner.provide_root_context(|| ScrollController::new(0., 0.))
         },
         1.,
@@ -46,9 +46,9 @@ fn wheel(test: &mut TestingRunner, phase: TouchPhase, delta: f64) {
 
 fn position(test: &TestingRunner, controller: ScrollController) -> (f64, f64) {
     test.run_in(|| {
-        let (horizontal, vertical): (f64, f64) = controller.into();
-        let rendered = controller.animated_position((horizontal, vertical).into());
-        (rendered.y, vertical)
+        let target = *controller.position().peek();
+        let rendered = controller.animated_position(target);
+        (rendered.y, target.y)
     })
 }
 

@@ -38,11 +38,6 @@ pub use tiny_cache::{
     lru_cache,
 };
 
-#[cfg(feature = "hotreload")]
-pub mod hotreload {
-    pub use dioxus_devtools::*;
-}
-
 /// Used by all end users.
 pub mod prelude {
     pub use bytes::Bytes;
@@ -112,6 +107,7 @@ pub mod prelude {
         },
         event_handler::{
             Callback,
+            ElementCallback,
             EventHandler,
             NoArgCallback,
         },

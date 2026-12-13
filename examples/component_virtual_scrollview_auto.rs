@@ -53,7 +53,6 @@ fn app() -> impl IntoElement {
                                     .text(format!("Item {}", item.index)),
                             ),
                     )
-                    .into()
             })
             .length(*length.read())
             .item_size(100.)

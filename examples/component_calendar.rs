@@ -61,7 +61,7 @@ fn app() -> impl IntoElement {
                                 }),
                         ),
                     )
-                    .child(CalendarGrid::new(month, move |day| {
+                    .child(CalendarGrid::new(month, move |day: CalendarDay| {
                         Button::new()
                             .flat()
                             .padding(0.)
@@ -71,7 +71,6 @@ fn app() -> impl IntoElement {
                             .maybe(day.selected, |el| el.filled())
                             .on_press(move |_| selected.set(Some(day.date)))
                             .child(day.date.day.to_string())
-                            .into()
                     })),
             )
         })

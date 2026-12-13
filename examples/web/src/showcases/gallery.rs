@@ -177,11 +177,26 @@ demos! {
 
     ComboBoxDemo => "ComboBox" {
         let language = use_state(String::new);
-        let languages = ["Rust", "Ruby", "Python", "TypeScript"].map(String::from).to_vec();
-
-        ComboBox::new(language, languages)
-            .placeholder("Choose or type a language")
-            .width(Size::px(220.))
+        ComboBox::new(
+            language,
+            |query| {
+                let query = query.to_lowercase();
+                ["Rust", "Ruby", "Python", "TypeScript"]
+                    .into_iter()
+                    .filter(|option| option.to_lowercase().contains(&query))
+                    .map(String::from)
+                    .collect()
+            },
+            |option, highlighted, on_press| {
+                MenuItem::new()
+                    .key(&option)
+                    .selected(highlighted)
+                    .on_press(on_press)
+                    .child(option)
+            },
+        )
+        .placeholder("Choose or type a language")
+        .width(Size::px(220.))
     }
 
     MenuDemo => "Menu" {
@@ -308,7 +323,7 @@ demos! {
                         rect().width(Size::px(35.)).height(Size::px(36.)).center()
                             .child(weekday.to_string())
                     })))
-                .child(CalendarGrid::new(month, move |day| {
+                .child(CalendarGrid::new(month, move |day: CalendarDay| {
                     Button::new()
                         .flat()
                         .padding(0.)
@@ -318,7 +333,6 @@ demos! {
                         .maybe(day.selected, |el| el.filled())
                         .on_press(move |_| selected.set(Some(day.date)))
                         .child(day.date.day.to_string())
-                        .into()
                 }))
         })
     }
@@ -422,7 +436,6 @@ demos! {
                 .height(Size::px(item.size))
                 .main_align(Alignment::center())
                 .child(format!("Item {}", item.index))
-                .into()
         })
         .length(100_000usize)
         .item_size(32.)

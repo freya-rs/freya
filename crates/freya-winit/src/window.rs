@@ -127,6 +127,7 @@ pub struct AppWindow {
     pub(crate) process_layout_on_next_render: bool,
     pub(crate) send_mouse_move_on_next_layout: bool,
     pub(crate) event_buffer: EventBuffer<PlatformEvent, Instant>,
+    plugins: PluginsManager,
 
     pub(crate) render_callbacks: Vec<RenderCallback>,
 
@@ -148,9 +149,6 @@ pub struct AppWindow {
     pub(crate) window_attributes: WindowAttributes,
 
     pub(crate) renderer: RendererPreference,
-
-    #[cfg(feature = "hotreload")]
-    pub(crate) hot_reload_pending: Arc<std::sync::atomic::AtomicBool>,
 }
 
 const MIN_CUSTOM_SCALE_FACTOR: f64 = 0.25;
@@ -297,8 +295,6 @@ impl AppWindow {
         gpu_resource_cache_limit: usize,
         graphics_context: &mut GraphicsContext,
     ) -> Result<Self, LaunchError> {
-        #[cfg(feature = "hotreload")]
-        let hot_reload_pending = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let mut window_attributes = WindowAttributes::default()
             .with_resizable(window_config.resizable)
             .with_window_icon(window_config.icon.take())
@@ -399,7 +395,6 @@ impl AppWindow {
 
         let window_size = window.surface_size().to_logical::<f32>(scale_factor);
         let accent_color_preference = accent_color_preference();
-        runner.provide_root_context(TargetPlatform::detect);
         let platform = runner.run_in({
             let event_loop_proxy = event_loop_proxy.clone();
             let window_id = window.id();
@@ -502,21 +497,6 @@ impl AppWindow {
 
         let waker = waker(Arc::new(TreeHandle(event_loop_proxy.clone(), window.id())));
 
-        #[cfg(feature = "hotreload")]
-        {
-            let event_loop_proxy = event_loop_proxy.clone();
-            let window_id = window.id();
-            let hot_reload_pending_handler = hot_reload_pending.clone();
-            freya_core::hotreload::subsecond::register_handler(Arc::new(move || {
-                hot_reload_pending_handler.store(true, std::sync::atomic::Ordering::Release);
-                let _ =
-                    event_loop_proxy.send_message(RendererMessage::Window(RendererWindowMessage {
-                        window_id,
-                        payload: RendererWindowPayload::PollRunner,
-                    }));
-            }));
-        }
-
         plugins.send(
             PluginEvent::WindowCreated {
                 window: window.as_ref(),
@@ -560,6 +540,7 @@ impl AppWindow {
             process_layout_on_next_render: true,
             send_mouse_move_on_next_layout: false,
             event_buffer: EventBuffer::new(input_interval),
+            plugins: plugins.clone(),
 
             render_callbacks: Vec::new(),
 
@@ -581,9 +562,6 @@ impl AppWindow {
             window_attributes,
 
             renderer: window_config.renderer,
-
-            #[cfg(feature = "hotreload")]
-            hot_reload_pending,
         })
     }
 
@@ -638,15 +616,6 @@ impl AppWindow {
     ) -> bool {
         let mut context = std::task::Context::from_waker(&self.waker);
 
-        #[cfg(feature = "hotreload")]
-        let hotreload_triggered = self
-            .hot_reload_pending
-            .swap(false, std::sync::atomic::Ordering::AcqRel);
-        #[cfg(feature = "hotreload")]
-        if hotreload_triggered {
-            self.runner.reload();
-        }
-
         while let std::task::Poll::Ready(Some(chunk)) =
             self.events_receiver.poll_next_unpin(&mut context)
         {
@@ -696,11 +665,6 @@ impl AppWindow {
         self.update_cursor_icon();
         let needs_redraw = result.needs_render || result.needs_accessibility;
         self.process_layout_on_next_render |= result.needs_render;
-        #[cfg(feature = "hotreload")]
-        let needs_redraw = {
-            self.process_layout_on_next_render |= hotreload_triggered;
-            needs_redraw || hotreload_triggered
-        };
         if result.needs_accessibility {
             self.accessibility_tasks_for_next_render |=
                 AccessibilityTask::ProcessUpdate { mode: None };
@@ -768,14 +732,11 @@ impl AppWindow {
             handle,
         );
         if std::mem::take(&mut self.send_mouse_move_on_next_layout) && self.cursor_in_window {
-            self.event_buffer.push(
-                [PlatformEvent::Mouse {
-                    name: MouseEventName::MouseMove,
-                    cursor: self.position,
-                    button: None,
-                }],
-                Instant::now(),
-            );
+            self.queue_platform_events(vec![PlatformEvent::Mouse {
+                name: MouseEventName::MouseMove,
+                cursor: self.position,
+                button: None,
+            }]);
         }
     }
 
@@ -813,7 +774,9 @@ impl AppWindow {
     }
 
     /// Queues input for the next update, preserving discrete event boundaries.
-    pub(crate) fn queue_platform_events(&mut self, platform_events: Vec<PlatformEvent>) {
+    pub(crate) fn queue_platform_events(&mut self, mut platform_events: Vec<PlatformEvent>) {
+        self.plugins
+            .filter_platform_events(self.window.id(), &mut platform_events);
         self.event_buffer.push(platform_events, Instant::now());
     }
 
