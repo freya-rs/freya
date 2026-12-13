@@ -96,7 +96,6 @@ impl Component for ShaderEditor {
                         line_index: item.index,
                         editable,
                     }
-                    .into()
                 })
                 .length(editable.editor().read().len_lines())
                 .item_size(27.),

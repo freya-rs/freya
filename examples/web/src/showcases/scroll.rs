@@ -35,7 +35,6 @@ impl Component for ScrollShowcase {
                                 })
                                 .child(format!("Row {}", item.index)),
                         )
-                        .into()
                 })
                 .length(10_000usize)
                 .item_size(48.)

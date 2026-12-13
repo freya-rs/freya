@@ -131,13 +131,14 @@ pub struct CalendarGrid {
 }
 
 impl CalendarGrid {
-    pub fn new(
+    pub fn new<E: IntoElement + 'static>(
         month: CalendarMonth,
-        render_cell: impl FnMut(CalendarDay) -> Element + 'static,
+        render_cell: impl Into<Callback<CalendarDay, E>>,
     ) -> Self {
+        let render_cell = render_cell.into();
         Self {
             month,
-            render_cell: render_cell.into(),
+            render_cell: Callback::new(move |day| render_cell.call(day).into_element()),
             layout: Node {
                 width: Size::px(250.),
                 ..Default::default()

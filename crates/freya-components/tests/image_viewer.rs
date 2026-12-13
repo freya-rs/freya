@@ -184,7 +184,7 @@ pub fn image_viewer_custom_error_renderer() {
         ImageViewer::new(source)
             .width(Size::px(300.))
             .height(Size::px(300.))
-            .error_renderer(|err: String| label().text(format!("custom-error: {err}")).into())
+            .error_renderer(|err: String| label().text(format!("custom-error: {err}")))
     }
 
     let mut test = launch_test(image_viewer_app);

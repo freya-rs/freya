@@ -177,8 +177,12 @@ impl ScrollView {
     }
 
     /// Sets the renderer used for each visible scrollbar.
-    pub fn scrollbar(mut self, scrollbar: impl Into<Callback<ScrollBarContext, Element>>) -> Self {
-        self.scrollbar = scrollbar.into();
+    pub fn scrollbar<E: IntoElement + 'static>(
+        mut self,
+        scrollbar: impl Into<Callback<ScrollBarContext, E>>,
+    ) -> Self {
+        let scrollbar = scrollbar.into();
+        self.scrollbar = Callback::new(move |context| scrollbar.call(context).into_element());
         self
     }
 

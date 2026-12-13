@@ -44,7 +44,6 @@ fn app() -> impl IntoElement {
                                 .color((255, 120, 120))
                                 .text(format!("Failed to load image:\n{err}")),
                         )
-                        .into()
                 }),
         )
 }

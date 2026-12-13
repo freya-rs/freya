@@ -349,20 +349,33 @@ impl<M: DockingModel> KeyExt for DockingArea<M> {
 }
 
 impl<M: DockingModel> DockingArea<M> {
-    pub fn new(
+    pub fn new<Content, Tab, Drag, TabBar>(
         controller: impl Into<Writable<M>>,
-        render_content: impl Into<Callback<ContentContext<M::TabId, M::PanelId>, Element>>,
-        render_tab: impl Into<Callback<TabContext<M::TabId>, Element>>,
-        render_drag: impl Into<Callback<M::TabId, Element>>,
-        render_tab_bar: impl Into<Callback<TabBarContext<M::PanelId>, Element>>,
-    ) -> Self {
+        render_content: impl Into<Callback<ContentContext<M::TabId, M::PanelId>, Content>>,
+        render_tab: impl Into<Callback<TabContext<M::TabId>, Tab>>,
+        render_drag: impl Into<Callback<M::TabId, Drag>>,
+        render_tab_bar: impl Into<Callback<TabBarContext<M::PanelId>, TabBar>>,
+    ) -> Self
+    where
+        Content: IntoElement + 'static,
+        Tab: IntoElement + 'static,
+        Drag: IntoElement + 'static,
+        TabBar: IntoElement + 'static,
+    {
+        fn into_element_callback<Args: 'static, Output: IntoElement + 'static>(
+            renderer: impl Into<Callback<Args, Output>>,
+        ) -> Callback<Args, Element> {
+            let renderer = renderer.into();
+            Callback::new(move |args| renderer.call(args).into_element())
+        }
+
         Self {
             controller: controller.into(),
             renderers: Renderers {
-                content: render_content.into(),
-                tab: render_tab.into(),
-                drag: render_drag.into(),
-                bar: render_tab_bar.into(),
+                content: into_element_callback(render_content),
+                tab: into_element_callback(render_tab),
+                drag: into_element_callback(render_drag),
+                bar: into_element_callback(render_tab_bar),
             },
             preview_element: None,
             key: DiffKey::default(),

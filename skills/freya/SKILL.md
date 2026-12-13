@@ -1516,7 +1516,6 @@ VirtualScrollView::new_with_data(rows, |item, rows| {
         .key(row.id)
         .height(Size::px(item.size))
         .child(row.title.clone())
-        .into()
 })
 .length(row_count)
 .item_size(32.)

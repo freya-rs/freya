@@ -59,7 +59,6 @@ fn app() -> impl IntoElement {
                         .body()
                         .max_lines(1)
                         .text(format!("{number:06}  {message}"))
-                        .into()
                 },
                 scroll_controller,
             )

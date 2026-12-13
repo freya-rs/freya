@@ -309,7 +309,6 @@ impl Component for CodeEditor {
                                 line_index: item.index,
                                 theme: gutter_theme.clone(),
                             }
-                            .into()
                         })
                         .width(Size::px(gutter_width))
                         .show_scrollbar(false)
@@ -333,7 +332,6 @@ impl Component for CodeEditor {
                                 focus,
                                 scroll_controller,
                             }
-                            .into()
                         })
                         .expanded()
                         .scroll_controller(scroll_controller)

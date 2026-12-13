@@ -32,7 +32,6 @@ fn app() -> impl IntoElement {
                             .background((0, 119, 182))
                             .child(format!("Item {}", item.index)),
                     )
-                    .into()
             })
             .length(*length.read())
             .item_size(50.)

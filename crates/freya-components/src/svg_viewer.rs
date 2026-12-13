@@ -217,8 +217,12 @@ impl SvgViewer {
     }
 
     /// Custom element rendered when the SVG fails to load.
-    pub fn error_renderer(mut self, renderer: impl Into<Callback<String, Element>>) -> Self {
-        self.error_renderer = Some(renderer.into());
+    pub fn error_renderer<E: IntoElement + 'static>(
+        mut self,
+        renderer: impl Into<Callback<String, E>>,
+    ) -> Self {
+        let renderer = renderer.into();
+        self.error_renderer = Some(Callback::new(move |error| renderer.call(error).into_element()));
         self
     }
 }

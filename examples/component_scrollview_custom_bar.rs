@@ -21,7 +21,7 @@ fn app() -> impl IntoElement {
         })))
 }
 
-fn custom_scrollbar(context: ScrollBarContext) -> Element {
+fn custom_scrollbar(context: ScrollBarContext) -> impl IntoElement {
     let ScrollBarContext {
         axis,
         thumb_events,
@@ -75,5 +75,4 @@ fn custom_scrollbar(context: ScrollBarContext) -> Element {
                         ),
                 ),
         )
-        .into()
 }

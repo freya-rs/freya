@@ -222,7 +222,7 @@ fn scroll_view_auto_hide_scrollbars() {
                 .auto_hide_scrollbars(auto_hide_scrollbars)
                 .scrollbar(move |context: ScrollBarContext| {
                     assert_eq!(context.auto_hide_scrollbars, auto_hide_scrollbars);
-                    ScrollBar::new(context).into()
+                    ScrollBar::new(context)
                 })
                 .child(rect().width(Size::px(1000.)).height(Size::px(1000.)))
         });
@@ -694,7 +694,6 @@ fn scroll_views_page_and_jump_along_the_scrollable_axis() {
                                     } else {
                                         Size::px(item.size)
                                     })
-                                    .into()
                             },
                             controller,
                         )
