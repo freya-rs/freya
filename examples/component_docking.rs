@@ -227,12 +227,9 @@ fn app() -> impl IntoElement {
 
     let render_drag = move |tab_id: TabId| {
         let title = radio.read().title(tab_id);
-        rect()
-            .interactive(false)
-            .child(
-                Activable::new(FloatingTab::new().child(label().text(title).max_lines(1)))
-                    .active(true),
-            )
+        rect().interactive(false).child(
+            Activable::new(FloatingTab::new().child(label().text(title).max_lines(1))).active(true),
+        )
     };
 
     let render_tab_bar = |ctx: TabBarContext<PanelId>| {

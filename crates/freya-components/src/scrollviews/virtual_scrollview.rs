@@ -193,7 +193,7 @@ pub struct VirtualScrollView<D, B> {
     on_sized: Option<EventHandler<Event<SizedEventData>>>,
     invert_scroll_wheel: bool,
     drag_scrolling: bool,
-    scrollbar: Callback<ScrollBarContext, Element>,
+    scrollbar: ElementCallback<ScrollBarContext>,
     key: DiffKey,
 }
 
@@ -415,12 +415,8 @@ impl<D, E: IntoElement, B: Fn(VirtualItem, &D) -> E> VirtualScrollView<D, B> {
     }
 
     /// Sets the renderer used for each visible scrollbar.
-    pub fn scrollbar<RenderedScrollbar: IntoElement + 'static>(
-        mut self,
-        scrollbar: impl Into<Callback<ScrollBarContext, RenderedScrollbar>>,
-    ) -> Self {
-        let scrollbar = scrollbar.into();
-        self.scrollbar = Callback::new(move |context| scrollbar.call(context).into_element());
+    pub fn scrollbar(mut self, scrollbar: impl Into<ElementCallback<ScrollBarContext>>) -> Self {
+        self.scrollbar = scrollbar.into();
         self
     }
 

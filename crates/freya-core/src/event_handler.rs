@@ -5,6 +5,10 @@ use std::{
 
 use crate::{
     current_context::CurrentContext,
+    element::{
+        Element,
+        IntoElement,
+    },
     prelude::current_scope_id,
     scope_id::ScopeId,
 };
@@ -48,6 +52,47 @@ impl<A, R> PartialEq for Callback<A, R> {
 impl<A, R, H: FnMut(A) -> R + 'static> From<H> for Callback<A, R> {
     fn from(value: H) -> Self {
         Callback::new(value)
+    }
+}
+
+trait RenderElement<A> {
+    fn render(&mut self, data: A) -> Element;
+}
+
+impl<A, E: IntoElement, F: FnMut(A) -> E> RenderElement<A> for F {
+    fn render(&mut self, data: A) -> Element {
+        self(data).into_element()
+    }
+}
+
+/// A shared callback that converts its result into an element when called.
+pub struct ElementCallback<A>(Rc<RefCell<dyn RenderElement<A>>>);
+
+impl<A> ElementCallback<A> {
+    pub fn new<E: IntoElement>(callback: impl FnMut(A) -> E + 'static) -> Self {
+        Self(Rc::new(RefCell::new(callback)))
+    }
+
+    pub fn call(&self, data: A) -> Element {
+        self.0.borrow_mut().render(data)
+    }
+}
+
+impl<A, E: IntoElement, F: FnMut(A) -> E + 'static> From<F> for ElementCallback<A> {
+    fn from(callback: F) -> Self {
+        Self::new(callback)
+    }
+}
+
+impl<A> Clone for ElementCallback<A> {
+    fn clone(&self) -> Self {
+        Self(self.0.clone())
+    }
+}
+
+impl<A> PartialEq for ElementCallback<A> {
+    fn eq(&self, _other: &Self) -> bool {
+        false
     }
 }
 

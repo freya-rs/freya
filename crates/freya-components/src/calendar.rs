@@ -125,20 +125,16 @@ impl CalendarMonth {
 #[derive(Clone, PartialEq)]
 pub struct CalendarGrid {
     month: CalendarMonth,
-    render_cell: Callback<CalendarDay, Element>,
+    render_cell: ElementCallback<CalendarDay>,
     layout: LayoutData,
     key: DiffKey,
 }
 
 impl CalendarGrid {
-    pub fn new<E: IntoElement + 'static>(
-        month: CalendarMonth,
-        render_cell: impl Into<Callback<CalendarDay, E>>,
-    ) -> Self {
-        let render_cell = render_cell.into();
+    pub fn new(month: CalendarMonth, render_cell: impl Into<ElementCallback<CalendarDay>>) -> Self {
         Self {
             month,
-            render_cell: Callback::new(move |day| render_cell.call(day).into_element()),
+            render_cell: render_cell.into(),
             layout: Node {
                 width: Size::px(250.),
                 ..Default::default()

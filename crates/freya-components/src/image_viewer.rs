@@ -325,7 +325,7 @@ pub struct ImageViewer {
 
     children: Vec<Element>,
     loading_placeholder: Option<Element>,
-    error_renderer: Option<Callback<String, Element>>,
+    error_renderer: Option<ElementCallback<String>>,
 
     key: DiffKey,
 }
@@ -419,12 +419,8 @@ impl ImageViewer {
     }
 
     /// Custom element rendered when the image fails to load.
-    pub fn error_renderer<E: IntoElement + 'static>(
-        mut self,
-        renderer: impl Into<Callback<String, E>>,
-    ) -> Self {
-        let renderer = renderer.into();
-        self.error_renderer = Some(Callback::new(move |error| renderer.call(error).into_element()));
+    pub fn error_renderer(mut self, renderer: impl Into<ElementCallback<String>>) -> Self {
+        self.error_renderer = Some(renderer.into());
         self
     }
 }

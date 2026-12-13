@@ -107,6 +107,7 @@ pub mod prelude {
         },
         event_handler::{
             Callback,
+            ElementCallback,
             EventHandler,
             NoArgCallback,
         },
