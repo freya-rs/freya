@@ -113,8 +113,8 @@ pub struct ScrollBar {
 
 impl ScrollBar {
     /// Creates the default scrollbar renderer.
-    pub fn default_renderer() -> Callback<ScrollBarContext, Element> {
-        (|context| Self::new(context).into()).into()
+    pub fn default_renderer() -> ElementCallback<ScrollBarContext> {
+        ElementCallback::new(Self::new)
     }
 
     /// Creates a built-in scrollbar from renderer context data.

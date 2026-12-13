@@ -8,21 +8,18 @@ pub struct ScrollViewDemo;
 
 impl Component for ScrollViewDemo {
     fn render(&self) -> impl IntoElement {
-        VirtualScrollView::new(|item, _| {
-            AnimatedContainer {
-                height: 70.,
-                i: item.index,
-                children: rect()
-                    .width(Size::fill())
-                    .height(Size::fill())
-                    .padding(4.)
-                    .corner_radius(8.)
-                    .color((255, 255, 255))
-                    .background((0, 119, 182))
-                    .child(format!("Item {}", item.index))
-                    .into(),
-            }
-            .into()
+        VirtualScrollView::new(|item, _| AnimatedContainer {
+            height: 70.,
+            i: item.index,
+            children: rect()
+                .width(Size::fill())
+                .height(Size::fill())
+                .padding(4.)
+                .corner_radius(8.)
+                .color((255, 255, 255))
+                .background((0, 119, 182))
+                .child(format!("Item {}", item.index))
+                .into(),
         })
         .length(300usize)
         .item_size(70.)

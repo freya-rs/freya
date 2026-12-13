@@ -111,7 +111,6 @@ impl Component for CameraPanel {
                 label()
                     .color((255, 120, 120))
                     .text(format!("Camera error: {err}"))
-                    .into()
             })
     }
 

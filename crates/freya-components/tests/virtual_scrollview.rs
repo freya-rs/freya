@@ -5,6 +5,65 @@ use freya_core::prelude::Label;
 use freya_testing::prelude::*;
 
 #[test]
+fn virtual_scroll_view_snap_to_end() {
+    for direction in [Direction::Vertical, Direction::Horizontal] {
+        let (mut test, mut length) = TestingRunner::new(
+            move || {
+                let length = use_consume::<State<usize>>();
+                VirtualScrollView::new(|item, _| {
+                    label()
+                        .key(item.index)
+                        .width(Size::px(item.size))
+                        .height(Size::px(item.size))
+                        .text(format!("Row {}", item.index + 1))
+                })
+                .direction(direction)
+                .length(length())
+                .item_size(50.)
+                .show_scrollbar(false)
+                .snap_to_end(true)
+            },
+            (500., 500.).into(),
+            |runner| runner.provide_root_context(|| State::create(8usize)),
+            1.,
+        );
+        let trailing_edge = |test: &TestingRunner, row| {
+            let area = test
+                .query(&find::text(&format!("Row {row}")))
+                .get()
+                .layout()
+                .area;
+            match direction {
+                Direction::Vertical => area.max_y(),
+                Direction::Horizontal => area.max_x(),
+            }
+        };
+        let wheel = |delta| match direction {
+            Direction::Vertical => (0., delta),
+            Direction::Horizontal => (delta, 0.),
+        };
+        test.sync_and_update();
+        assert_eq!(trailing_edge(&test, 8), 400.);
+
+        test.run_in(|| length.set(16));
+        test.sync_and_update();
+        assert_eq!(trailing_edge(&test, 16), 500.);
+
+        test.scroll_at((5., 5.), wheel(100.));
+        assert_eq!(trailing_edge(&test, 14), 500.);
+        test.run_in(|| length.set(20));
+        test.sync_and_update();
+        assert_eq!(trailing_edge(&test, 14), 500.);
+
+        test.scroll_at((5., 5.), wheel(-1000.));
+        assert_eq!(trailing_edge(&test, 20), 500.);
+        test.run_in(|| length.set(24));
+        test.sync_and_update();
+        assert_eq!(trailing_edge(&test, 24), 500.);
+    }
+}
+
+#[test]
 fn virtual_scroll_view_large_offsets() {
     for length in [10_000_000usize, 100_000_000, 1_000_000_000_000_000] {
         let (mut test, mut controller) = TestingRunner::new(
@@ -15,7 +74,6 @@ fn virtual_scroll_view_large_offsets() {
                             .key(item.index)
                             .height(Size::px(item.size))
                             .text(item.index.to_string())
-                            .into()
                     },
                     use_consume::<ScrollController>(),
                 )
@@ -81,13 +139,13 @@ fn virtual_scroll_view_large_offsets() {
 fn virtual_scroll_view_auto_hide_scrollbars() {
     for auto_hide_scrollbars in [true, false] {
         let mut test = launch_test(move || {
-            VirtualScrollView::new(|item, _| rect().key(item.index).height(Size::px(50.)).into())
+            VirtualScrollView::new(|item, _| rect().key(item.index).height(Size::px(50.)))
                 .length(30usize)
                 .item_size(50.)
                 .auto_hide_scrollbars(auto_hide_scrollbars)
                 .scrollbar(move |context: ScrollBarContext| {
                     assert_eq!(context.auto_hide_scrollbars, auto_hide_scrollbars);
-                    ScrollBar::new(context).into()
+                    ScrollBar::new(context)
                 })
         });
         test.sync_and_update();
@@ -112,15 +170,14 @@ fn virtual_scroll_view_auto_hide_scrollbars() {
 #[test]
 pub fn virtual_scroll_view_wheel() {
     fn virtual_scroll_view_wheel_app() -> impl IntoElement {
-        VirtualScrollView::new(|item, _| {
+        fn row(item: VirtualItem, _: &()) -> Label {
             label()
                 .key(item.index)
                 .height(Size::px(50.))
                 .text(format!("{} Hello, World!", item.index))
-                .into()
-        })
-        .length(30usize)
-        .item_size(50.)
+        }
+
+        VirtualScrollView::new(row).length(30usize).item_size(50.)
     }
 
     let mut test = launch_test(virtual_scroll_view_wheel_app);
@@ -163,7 +220,6 @@ pub fn virtual_scroll_view_smooth_scrolling() {
                 .key(item.index)
                 .height(Size::px(50.))
                 .text(format!("{} Hello, World!", item.index))
-                .into()
         })
         .length(30usize)
         .item_size(50.)
@@ -208,7 +264,6 @@ pub fn virtual_scroll_view_scrollbar() {
                 .key(item.index)
                 .height(Size::px(50.))
                 .text(format!("{} Hello, World!", item.index))
-                .into()
         })
         .length(30usize)
         .item_size(50.)
@@ -298,7 +353,6 @@ pub fn virtual_scroll_view_max_height() {
                 .key(item.index)
                 .height(Size::px(item.size))
                 .text(format!("{} Hello, World!", item.index))
-                .into()
         })
         .length(30usize)
         .item_size(50.)
@@ -349,7 +403,6 @@ pub fn virtual_scroll_view_min_height() {
                     .key(item.index)
                     .height(Size::px(item.size))
                     .text(format!("{} Hello, World!", item.index))
-                    .into()
             })
             .length(30usize)
             .item_size(50.)
@@ -386,7 +439,6 @@ pub fn virtual_scroll_view_max_height_window_percent() {
                 .key(item.index)
                 .height(Size::px(item.size))
                 .text(format!("{} Hello, World!", item.index))
-                .into()
         })
         .length(30usize)
         .item_size(100.)
@@ -431,7 +483,6 @@ pub fn virtual_scroll_view_controlled() {
                             .key(item.index)
                             .height(Size::px(50.))
                             .text(format!("{} Hello, World!", item.index))
-                            .into()
                     },
                     scroll_controller,
                 )
@@ -446,7 +497,6 @@ pub fn virtual_scroll_view_controlled() {
                             .key(item.index)
                             .height(Size::px(50.))
                             .text(format!("{} Second View", item.index))
-                            .into()
                     },
                     scroll_controller,
                 )
@@ -519,7 +569,6 @@ pub fn virtual_scroll_view_closure_item_size() {
                 .key(item.index)
                 .height(Size::px(item.size))
                 .text(format!("{}:{}", item.index, item.size))
-                .into()
         })
         .length(30usize)
         .item_size(|index: usize| if index.is_multiple_of(2) { 100. } else { 50. })
@@ -558,7 +607,6 @@ pub fn virtual_scroll_view_closure_item_size_horizontal() {
                 .key(item.index)
                 .width(Size::px(item.size))
                 .text(format!("{}:{}", item.index, item.size))
-                .into()
         })
         .length(30usize)
         .item_size(|index: usize| if index.is_multiple_of(2) { 120. } else { 60. })
@@ -587,7 +635,6 @@ pub fn virtual_scroll_view_keyboard_navigation() {
                 .key(item.index)
                 .height(Size::px(50.))
                 .text(format!("{} Hello, World!", item.index))
-                .into()
         })
         .length(30usize)
         .item_size(50.)
@@ -679,7 +726,6 @@ pub fn virtual_scroll_view_keyboard_navigation_horizontal() {
                 .key(item.index)
                 .width(Size::px(50.))
                 .text(format!("{}", item.index))
-                .into()
         })
         .length(30usize)
         .item_size(50.)

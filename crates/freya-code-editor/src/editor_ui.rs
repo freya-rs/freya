@@ -301,15 +301,12 @@ impl Component for CodeEditor {
                     .horizontal()
                     .maybe_child(gutter.then(|| {
                         let gutter_width = font_size * 5.0;
-                        VirtualScrollView::new(move |item, _| {
-                            EditorGutterLineUI {
-                                editor: gutter_editor.clone(),
-                                font_size,
-                                line_height,
-                                line_index: item.index,
-                                theme: gutter_theme.clone(),
-                            }
-                            .into()
+                        VirtualScrollView::new(move |item, _| EditorGutterLineUI {
+                            editor: gutter_editor.clone(),
+                            font_size,
+                            line_height,
+                            line_index: item.index,
+                            theme: gutter_theme.clone(),
                         })
                         .width(Size::px(gutter_width))
                         .show_scrollbar(false)
@@ -318,22 +315,19 @@ impl Component for CodeEditor {
                         .item_size(line_height)
                     }))
                     .child(
-                        VirtualScrollView::new(move |item, _| {
-                            EditorLineUI {
-                                editor: editor.clone(),
-                                font_size,
-                                line_height,
-                                line_index: item.index,
-                                read_only,
-                                show_whitespace,
-                                font_family: font_family.clone(),
-                                cursor_mode,
-                                theme: theme.clone(),
-                                a11y_id,
-                                focus,
-                                scroll_controller,
-                            }
-                            .into()
+                        VirtualScrollView::new(move |item, _| EditorLineUI {
+                            editor: editor.clone(),
+                            font_size,
+                            line_height,
+                            line_index: item.index,
+                            read_only,
+                            show_whitespace,
+                            font_family: font_family.clone(),
+                            cursor_mode,
+                            theme: theme.clone(),
+                            a11y_id,
+                            focus,
+                            scroll_controller,
                         })
                         .expanded()
                         .scroll_controller(scroll_controller)

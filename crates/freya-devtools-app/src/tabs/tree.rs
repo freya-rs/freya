@@ -177,7 +177,6 @@ impl Component for NodesTree {
                     node_id,
                     window_id,
                 }
-                .into()
             },
         )
         .length(items_len)

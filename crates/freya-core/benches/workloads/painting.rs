@@ -519,7 +519,7 @@ pub(crate) fn medium_scrolling() {
 #[cfg_attr(feature = "hotpath", hotpath::measure)]
 pub(crate) fn medium_virtualscrolling() {
     let (mut runner, _) = mount(|| {
-        VirtualScrollView::new(|item, _| scroll_item(item.index).into_element())
+        VirtualScrollView::new(|item, _| scroll_item(item.index))
             .length(200usize)
             .item_size(32.)
     });

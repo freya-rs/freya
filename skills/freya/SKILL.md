@@ -8,7 +8,7 @@ description: Apply Freya best practices when writing or reviewing Rust GUI compo
 ## Index
 
 * **General:** [Choose the cleanup scope](#choose-the-cleanup-scope), [Reuse existing Freya APIs](#reuse-existing-freya-apis)
-* **Components:** [Separate UI from logic](#separate-ui-from-logic), [Organize growing apps by feature](#organize-growing-apps-by-feature), [Use structs for reusable components](#use-structs-for-reusable-components), [Combine component keys with lifecycle identity](#combine-component-keys-with-lifecycle-identity), [Require values in component constructors](#require-values-in-component-constructors), [Keep component equality honest](#keep-component-equality-honest), [Expose intent in callbacks](#expose-intent-in-callbacks), [Keep builder chains declarative](#keep-builder-chains-declarative), [Pass plain text directly](#pass-plain-text-directly), [Let layout adapt](#let-layout-adapt)
+* **Components:** [Separate UI from logic](#separate-ui-from-logic), [Organize growing apps by feature](#organize-growing-apps-by-feature), [Use structs for reusable components](#use-structs-for-reusable-components), [Combine component keys with lifecycle identity](#combine-component-keys-with-lifecycle-identity), [Require values in component constructors](#require-values-in-component-constructors), [Keep component equality honest](#keep-component-equality-honest), [Expose intent in callbacks](#expose-intent-in-callbacks), [Use ElementCallback for stored builders](#use-elementcallback-for-stored-builders), [Keep builder chains declarative](#keep-builder-chains-declarative), [Pass plain text directly](#pass-plain-text-directly), [Let layout adapt](#let-layout-adapt)
 * **Events:** [Bind event handlers before the UI](#bind-event-handlers-before-the-ui), [Use pointer events for gestures](#use-pointer-events-for-gestures), [Use press for activation](#use-press-for-activation), [Share actions across input paths](#share-actions-across-input-paths), [Make custom controls accessible](#make-custom-controls-accessible), [Cancel the right event](#cancel-the-right-event)
 * **State:** [Call hooks in a stable order](#call-hooks-in-a-stable-order), [Name custom hooks](#name-custom-hooks), [Derive values instead of syncing state](#derive-values-instead-of-syncing-state), [Derive values without PartialEq](#derive-values-without-partialeq), [Keep side effects out of render](#keep-side-effects-out-of-render), [Give children only the state access they need](#give-children-only-the-state-access-they-need), [Share dependencies through context](#share-dependencies-through-context), [Scope shared state with Freya Radio](#scope-shared-state-with-freya-radio), [Model exclusive states with enums](#model-exclusive-states-with-enums), [Toggle boolean state](#toggle-boolean-state), [Bind inputs directly](#bind-inputs-directly), [Give unsaved drafts an owner](#give-unsaved-drafts-an-owner), [Let users type incomplete values](#let-users-type-incomplete-values)
 * **Styling:** [Use existing theme colors](#use-existing-theme-colors), [Bundle fonts the app depends on](#bundle-fonts-the-app-depends-on), [Use the OS theme preference](#use-the-os-theme-preference), [Preserve theme scales when switching palettes](#preserve-theme-scales-when-switching-palettes), [Create a custom app theme](#create-a-custom-app-theme), [Override individual theme fields](#override-individual-theme-fields), [Animate changes in state](#animate-changes-in-state)
@@ -331,6 +331,57 @@ struct DeleteDialog {
 struct DeleteDialog {
     on_delete_press: EventHandler<Event<PressEventData>>,
     on_key_down: EventHandler<Event<KeyboardEventData>>,
+}
+```
+
+### Use ElementCallback for stored builders
+
+Accept `impl Into<ElementCallback<Args>>` for stored render builders. Return the view directly without calling `.into_element()` in the closure.
+
+```rust
+use freya::prelude::*;
+
+#[derive(PartialEq)]
+struct StatusPanel {
+    message: String,
+    render_message: ElementCallback<String>,
+    key: DiffKey,
+}
+
+impl StatusPanel {
+    fn new(message: impl Into<String>, render_message: impl Into<ElementCallback<String>>) -> Self {
+        Self {
+            message: message.into(),
+            render_message: render_message.into(),
+            key: DiffKey::None,
+        }
+    }
+}
+
+impl KeyExt for StatusPanel {
+    fn key_mut(&mut self) -> &mut DiffKey {
+        &mut self.key
+    }
+}
+
+impl Component for StatusPanel {
+    fn render(&self) -> impl IntoElement {
+        rect().child(self.render_message.call(self.message.clone()))
+    }
+
+    fn render_key(&self) -> DiffKey {
+        self.key.clone().or(self.default_key())
+    }
+}
+
+fn app() -> impl IntoElement {
+    let render_warning = ElementCallback::new(|message: String| {
+        label().text(format!("Warning: {message}"))
+    });
+
+    rect()
+        .child(StatusPanel::new("Ready", |message: String| label().text(message)))
+        .child(StatusPanel::new("Connection lost", render_warning))
 }
 ```
 
@@ -1516,7 +1567,6 @@ VirtualScrollView::new_with_data(rows, |item, rows| {
         .key(row.id)
         .height(Size::px(item.size))
         .child(row.title.clone())
-        .into()
 })
 .length(row_count)
 .item_size(32.)
