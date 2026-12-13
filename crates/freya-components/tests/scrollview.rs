@@ -987,7 +987,7 @@ fn snap_to_end_tracks_smooth_scroll_target_during_growth() {
                 let (controller, items) = use_consume::<(ScrollController, State<usize>)>();
                 if virtualized {
                     VirtualScrollView::new_controlled(
-                        |item, _| rect().key(item.index).height(Size::px(item.size)).into(),
+                        |item, _| rect().key(item.index).height(Size::px(item.size)),
                         controller,
                     )
                     .item_size(50.)
