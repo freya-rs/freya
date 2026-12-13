@@ -147,9 +147,6 @@ pub struct AppWindow {
     pub(crate) window_attributes: WindowAttributes,
 
     pub(crate) renderer: RendererPreference,
-
-    #[cfg(feature = "hotreload")]
-    pub(crate) hot_reload_pending: Arc<std::sync::atomic::AtomicBool>,
 }
 
 const MIN_CUSTOM_SCALE_FACTOR: f64 = 0.25;
@@ -296,8 +293,6 @@ impl AppWindow {
         gpu_resource_cache_limit: usize,
         graphics_context: &mut GraphicsContext,
     ) -> Self {
-        #[cfg(feature = "hotreload")]
-        let hot_reload_pending = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let mut window_attributes = WindowAttributes::default()
             .with_resizable(window_config.resizable)
             .with_window_icon(window_config.icon.take())
@@ -501,21 +496,6 @@ impl AppWindow {
 
         let waker = waker(Arc::new(TreeHandle(event_loop_proxy.clone(), window.id())));
 
-        #[cfg(feature = "hotreload")]
-        {
-            let event_loop_proxy = event_loop_proxy.clone();
-            let window_id = window.id();
-            let hot_reload_pending_handler = hot_reload_pending.clone();
-            freya_core::hotreload::subsecond::register_handler(Arc::new(move || {
-                hot_reload_pending_handler.store(true, std::sync::atomic::Ordering::Release);
-                let _ =
-                    event_loop_proxy.send_message(RendererMessage::Window(RendererWindowMessage {
-                        window_id,
-                        payload: RendererWindowPayload::PollRunner,
-                    }));
-            }));
-        }
-
         plugins.send(
             PluginEvent::WindowCreated {
                 window: window.as_ref(),
@@ -580,9 +560,6 @@ impl AppWindow {
             window_attributes,
 
             renderer: window_config.renderer,
-
-            #[cfg(feature = "hotreload")]
-            hot_reload_pending,
         }
     }
 
@@ -637,15 +614,6 @@ impl AppWindow {
     ) -> bool {
         let mut context = std::task::Context::from_waker(&self.waker);
 
-        #[cfg(feature = "hotreload")]
-        let hotreload_triggered = self
-            .hot_reload_pending
-            .swap(false, std::sync::atomic::Ordering::AcqRel);
-        #[cfg(feature = "hotreload")]
-        if hotreload_triggered {
-            self.runner.reload();
-        }
-
         while let std::task::Poll::Ready(Some(chunk)) =
             self.events_receiver.poll_next_unpin(&mut context)
         {
@@ -695,11 +663,6 @@ impl AppWindow {
         self.update_cursor_icon();
         let needs_redraw = result.needs_render || result.needs_accessibility;
         self.process_layout_on_next_render |= result.needs_render;
-        #[cfg(feature = "hotreload")]
-        let needs_redraw = {
-            self.process_layout_on_next_render |= hotreload_triggered;
-            needs_redraw || hotreload_triggered
-        };
         if result.needs_accessibility {
             self.accessibility_tasks_for_next_render |=
                 AccessibilityTask::ProcessUpdate { mode: None };

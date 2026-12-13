@@ -77,7 +77,6 @@
 //! - [Tokio Integration](self::_docs::tokio_integration)
 //! - [Borderless Windows](self::_docs::borderless)
 //! - [Devtools](self::_docs::devtools)
-//! - [Hot Reload](self::_docs::hot_reload)
 //! - [HTTP Requests](freya_components::http)
 //!
 //! ## Features flags
@@ -117,7 +116,6 @@
 //! - `serde`: Enables Serde serialization and deserialization for several Freya types.
 //! - `metrics`: Reexports the metrics plugin. The plugin is auto-added in debug builds.
 //! - `hotpath`: Enables Freya's internal usage of hotpath.
-//! - `hotreload`: Enables hot reload support via the `dx` CLI from `dioxus-cli`. See [Hot Reload](self::_docs::hot_reload).
 //! - `zoom-shortcuts`: Enables `Ctrl`/`Cmd` + `+`/`-`/`0` to zoom the app.
 
 /// Common imports to build Freya apps, use it with `use freya::prelude::*;`.
