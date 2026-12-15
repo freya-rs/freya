@@ -674,12 +674,21 @@ where
 
                         let is_last_child = last_child == Some(child_id);
 
+                        // In a wrapping parent a child is measured against the whole line, not against what the children
+                        // before it left of it: a child that wraps its own content (a text) would otherwise squeeze into
+                        // the rest, be judged to fit and break inside its words, instead of moving to the next line whole.
+                        let measure_in = if parent_node.content.is_wrap() {
+                            *available_area
+                        } else {
+                            initial_phase_available_area
+                        };
+
                         let (_, mut child_areas) = self.measure_node(
                             child_id,
                             child_data,
                             child_children,
                             initial_area.as_parent(),
-                            initial_phase_available_area,
+                            measure_in,
                             false,
                             parent_is_dirty,
                             Phase::Initial,
