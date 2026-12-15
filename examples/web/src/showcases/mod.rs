@@ -137,7 +137,6 @@ impl Component for DemoGrid {
                                     .horizontal()
                                     .spacing(GAP)
                                     .children(demos[start..end].iter().map(Demo::card))
-                                    .into()
                             },
                         )
                         .length(demos.len().div_ceil(columns))

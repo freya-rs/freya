@@ -9,7 +9,7 @@ fn grid_renders_seven_days_per_row() {
         let selected = CalendarDate::new(2024, 2, 29);
         let month = CalendarMonth::new(selected, Some(selected), WeekStart::Monday).unwrap();
 
-        CalendarGrid::new(month, |day| {
+        let render_cell = ElementCallback::new(|day: CalendarDay| {
             rect()
                 .width(Size::px(35.))
                 .height(Size::px(36.))
@@ -18,8 +18,8 @@ fn grid_renders_seven_days_per_row() {
                 } else {
                     format!("{}-{}", day.date.month, day.date.day)
                 })
-                .into()
-        })
+        });
+        CalendarGrid::new(month, render_cell)
     }
 
     let test = launch_test(app);

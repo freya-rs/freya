@@ -37,7 +37,7 @@ pub struct CameraViewer {
 
     children: Vec<Element>,
     loading_placeholder: Option<Element>,
-    error_renderer: Option<Callback<CameraError, Element>>,
+    error_renderer: Option<ElementCallback<CameraError>>,
 
     key: DiffKey,
 }
@@ -70,7 +70,7 @@ impl CameraViewer {
     }
 
     /// Custom element rendered when the camera fails before producing any frame.
-    pub fn error_renderer(mut self, renderer: impl Into<Callback<CameraError, Element>>) -> Self {
+    pub fn error_renderer(mut self, renderer: impl Into<ElementCallback<CameraError>>) -> Self {
         self.error_renderer = Some(renderer.into());
         self
     }

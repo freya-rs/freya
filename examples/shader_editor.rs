@@ -91,12 +91,9 @@ impl Component for ShaderEditor {
             .width(Size::percent(50.))
             .height(Size::fill())
             .child(
-                VirtualScrollView::new(move |item, _| {
-                    EditingLine {
-                        line_index: item.index,
-                        editable,
-                    }
-                    .into()
+                VirtualScrollView::new(move |item, _| EditingLine {
+                    line_index: item.index,
+                    editable,
                 })
                 .length(editable.editor().read().len_lines())
                 .item_size(27.),

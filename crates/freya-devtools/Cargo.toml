@@ -16,6 +16,7 @@ workspace = true
 
 [features]
 server = [
+  "dep:freya-winit",
   "dep:smol",
   "dep:async-lock",
   "dep:tungstenite",
@@ -29,7 +30,7 @@ client = []
 [dependencies]
 # Core
 freya-core = { workspace = true, features = ["serde"] }
-freya-winit = { workspace = true }
+freya-winit = { workspace = true, optional = true }
 freya-engine = { workspace = true }
 torin = { workspace = true, features = ["serde"] }
 

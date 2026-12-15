@@ -13,7 +13,7 @@ categories = ["gui"]
 [lints]
 workspace = true
 
-[dependencies]
+[target.'cfg(target_os = "android")'.dependencies]
 freya-core = { workspace = true }
 freya-components = { workspace = true }
 freya-winit = { workspace = true }

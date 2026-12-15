@@ -124,7 +124,7 @@ fn follower_views_preserve_controller_bounds() {
                     )
                     .child(if virtual_follower {
                         VirtualScrollView::new(|item, _| {
-                            rect().key(item.index).height(Size::px(item.size)).into()
+                            rect().key(item.index).height(Size::px(item.size))
                         })
                         .length(1usize)
                         .item_size(50.)
@@ -177,7 +177,6 @@ pub fn virtual_scroll_view_starts_at_the_end() {
                         .key(item.index)
                         .height(Size::px(50.))
                         .text(format!("{} Hello, World!", item.index))
-                        .into()
                 },
                 scroll_controller,
             )
@@ -211,7 +210,6 @@ fn virtual_scroll_view_updates_bounds_when_offscreen_rows_are_appended() {
                         .key(item.index)
                         .height(Size::px(item.size))
                         .text(format!("Row {}", item.index + 1))
-                        .into()
                 },
                 controller,
             )

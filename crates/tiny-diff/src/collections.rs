@@ -4,6 +4,9 @@ pub use alloc::{
     vec::Vec,
 };
 
+#[cfg(feature = "std")]
+use hashbrown as _;
+
 #[cfg(not(feature = "std"))]
 pub type HashMap<Key, Value> = hashbrown::HashMap<Key, Value, rustc_hash::FxBuildHasher>;
 #[cfg(feature = "std")]

@@ -129,7 +129,6 @@ fn app() -> impl IntoElement {
                         .key(item.index)
                         .height(Size::px(35.))
                         .children(row.iter().cloned())
-                        .into()
                 })
                 .length(len)
                 .item_size(35.),

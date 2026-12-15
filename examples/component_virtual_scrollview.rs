@@ -28,7 +28,6 @@ fn app() -> impl IntoElement {
                             .background((0, 119, 182))
                             .child(format!("Item {}", item.index)),
                     )
-                    .into()
             })
             .length(300usize)
             .item_size(50.)
@@ -51,7 +50,6 @@ fn app() -> impl IntoElement {
                             .background((202, 103, 2))
                             .child(format!("Item {}", item.index)),
                     )
-                    .into()
             })
             .direction(Direction::horizontal())
             .length(300usize)

@@ -9,7 +9,7 @@ fn setup(virtualized: bool, platform: TargetPlatform) -> (TestingRunner, ScrollC
             let controller = use_consume::<ScrollController>();
             if virtualized {
                 VirtualScrollView::new_controlled(
-                    |item, _| rect().key(item.index).height(Size::px(50.)).into(),
+                    |item, _| rect().key(item.index).height(Size::px(50.)),
                     controller,
                 )
                 .length(100usize)
