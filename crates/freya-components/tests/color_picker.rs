@@ -2,12 +2,14 @@ use freya::prelude::*;
 use freya_testing::prelude::*;
 
 fn picker(initial: Color) -> impl IntoElement {
-    let mut color = use_state(|| initial);
-    let selected = color();
+    let selection = use_state(|| Hsva::from(initial));
+    let color = selection().to_color();
 
     rect()
-        .child(format!("Color: {}", selected.to_hex_string()))
-        .child(ColorPicker::new(move |value| color.set(value)).value(selected))
+        .width(Size::px(220.))
+        .child(format!("Color: {}", color.to_hex_string()))
+        .child(SaturationValuePicker::new(selection))
+        .child(HueSlider::new(selection))
 }
 
 fn area_with_size(test: &TestingRunner, width: Option<f32>, height: f32) -> Area {
@@ -77,8 +79,24 @@ fn color_picker_hue_drag_keeps_indicator_at_right_edge() {
 }
 
 #[test]
+fn hue_selected_on_gray_is_used_when_saturation_increases() {
+    let gray = Color::from_rgb(128, 128, 128).with_a(128);
+    let mut test = launch_test(move || picker(gray));
+    test.sync_and_update();
+
+    let hue = area_with_size(&test, None, 18.).to_f64();
+    test.click_at(hue.center());
+    assert_color(&test, gray);
+
+    let field = area_with_size(&test, None, 140.).to_f64();
+    test.click_at(field.center());
+    assert_color(&test, Color::from_hsv(180., 0.5, 0.5).with_a(128));
+}
+
+#[test]
 fn attached_color_picker_flips_when_the_trigger_moves() {
     fn app() -> impl IntoElement {
+        let selection = use_state(|| Hsva::from(Color::RED));
         let mut aligned_right = use_state(|| false);
         let move_trigger = move |event: Event<KeyboardEventData>| {
             if event.key == Key::Named(NamedKey::ArrowRight) {
@@ -98,7 +116,12 @@ fn attached_color_picker_flips_when_the_trigger_moves() {
             .child(
                 Attached::new(rect().width(Size::px(40.)).height(Size::px(24.)))
                     .right()
-                    .child(ColorPicker::new(|_| {}).value(Color::RED)),
+                    .child(
+                        rect()
+                            .width(Size::px(220.))
+                            .child(SaturationValuePicker::new(selection))
+                            .child(HueSlider::new(selection)),
+                    ),
             )
     }
 

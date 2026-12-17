@@ -1,62 +1,95 @@
 use freya_core::prelude::*;
 use torin::prelude::{
     Area,
-    CursorPoint,
+    Point2D,
     Position,
     Size,
 };
 
-/// HSV-based color picker with a saturation/value gradient and a hue bar.
+/// An HSV color selection that retains its hue even when the displayed color is gray or black.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Hsva {
+    /// Hue in degrees from 0 to 360, with red at both endpoints.
+    pub hue: f32,
+    /// Saturation from 0 to 1.
+    pub saturation: f32,
+    /// Value from 0 to 1.
+    pub value: f32,
+    /// Alpha from 0 to 255.
+    pub alpha: u8,
+}
+
+impl From<Color> for Hsva {
+    fn from(color: Color) -> Self {
+        let hsv = color.to_hsv();
+        Self {
+            hue: hsv.h,
+            saturation: hsv.s,
+            value: hsv.v,
+            alpha: color.a(),
+        }
+    }
+}
+
+impl Hsva {
+    pub fn to_color(self) -> Color {
+        Color::from_hsv(self.hue % 360., self.saturation, self.value).with_a(self.alpha)
+    }
+
+    fn hue_color(self) -> Color {
+        Color::from_hsv(self.hue % 360., 1., 1.)
+    }
+}
+
+/// A two-dimensional gradient for editing the saturation and value of a color.
 ///
-/// ## Example
+/// Share the same selection with [`HueSlider`] to edit the hue separately.
+///
+/// # Example
 ///
 /// ```rust
 /// # use freya::prelude::*;
 /// fn app() -> impl IntoElement {
-///     let mut color = use_state(|| Color::from_hsv(0.0, 1.0, 1.0));
-///     ColorPicker::new(move |selected| color.set(selected)).value(color())
+///     let selection = use_state(|| Hsva::from(Color::RED));
+///
+///     rect()
+///         .width(Size::px(220.))
+///         .spacing(8.)
+///         .child(SaturationValuePicker::new(selection))
+///         .child(HueSlider::new(selection))
 /// }
 /// ```
-///
-/// See the [interactive components demo](https://freyaui.dev/demo).
 #[derive(Clone, PartialEq)]
-pub struct ColorPicker {
-    value: Color,
-    on_change: EventHandler<Color>,
-    width: Size,
+pub struct SaturationValuePicker {
+    selection: Writable<Hsva>,
     key: DiffKey,
 }
 
-impl KeyExt for ColorPicker {
+impl SaturationValuePicker {
+    pub fn new(selection: impl IntoWritable<Hsva>) -> Self {
+        Self {
+            selection: selection.into_writable(),
+            key: DiffKey::None,
+        }
+    }
+}
+
+impl KeyExt for SaturationValuePicker {
     fn key_mut(&mut self) -> &mut DiffKey {
         &mut self.key
     }
 }
 
-impl ColorPicker {
-    pub fn new(on_change: impl Into<EventHandler<Color>>) -> Self {
-        Self {
-            value: Color::WHITE,
-            on_change: on_change.into(),
-            width: Size::px(220.),
-            key: DiffKey::None,
-        }
-    }
+impl Component for SaturationValuePicker {
+    fn render(&self) -> impl IntoElement {
+        let (control, area) = use_color_drag(self.selection.clone(), |selection, area, point| {
+            selection.saturation = ((point.x - area.min_x()) / area.width()).clamp(0., 1.);
+            selection.value = 1. - ((point.y - area.min_y()) / area.height()).clamp(0., 1.);
+        });
+        let selection = *self.selection.read();
 
-    pub fn value(mut self, value: Color) -> Self {
-        self.value = value;
-        self
-    }
-
-    pub fn width(mut self, width: impl Into<Size>) -> Self {
-        self.width = width.into();
-        self
-    }
-
-    fn saturation_value_gradient(hue: Color, indicator: Rect) -> Rect {
-        rect()
+        control
             .height(Size::px(140.))
-            .width(Size::fill())
             .child(
                 rect()
                     .expanded()
@@ -66,7 +99,7 @@ impl ColorPicker {
                         LinearGradient::new()
                             .angle(-90.)
                             .stop((Color::WHITE, 0.))
-                            .stop((hue, 100.)),
+                            .stop((selection.hue_color(), 100.)),
                     )
                     .child(
                         rect()
@@ -79,13 +112,56 @@ impl ColorPicker {
                             ),
                     ),
             )
-            .child(indicator)
+            .child(
+                color_indicator(selection.to_color())
+                    .position(
+                        Position::new_absolute()
+                            .left(selection.saturation * area.width() - 7.)
+                            .top((1. - selection.value) * area.height() - 7.),
+                    )
+                    .width(Size::px(14.))
+                    .height(Size::px(14.))
+                    .corner_radius(7.),
+            )
     }
 
-    fn hue_gradient(indicator: Rect) -> Rect {
-        rect()
+    fn render_key(&self) -> DiffKey {
+        self.key.clone().or(self.default_key())
+    }
+}
+
+/// A horizontal gradient for editing the hue of a color without changing its other channels.
+#[derive(Clone, PartialEq)]
+pub struct HueSlider {
+    selection: Writable<Hsva>,
+    key: DiffKey,
+}
+
+impl HueSlider {
+    pub fn new(selection: impl IntoWritable<Hsva>) -> Self {
+        Self {
+            selection: selection.into_writable(),
+            key: DiffKey::None,
+        }
+    }
+}
+
+impl KeyExt for HueSlider {
+    fn key_mut(&mut self) -> &mut DiffKey {
+        &mut self.key
+    }
+}
+
+impl Component for HueSlider {
+    fn render(&self) -> impl IntoElement {
+        let (control, area) = use_color_drag(self.selection.clone(), |selection, area, point| {
+            let fraction = ((point.x - area.min_x()) / area.width()).clamp(0., 1.);
+            selection.hue = fraction * 360.;
+        });
+        let selection = *self.selection.read();
+
+        control
             .height(Size::px(18.))
-            .width(Size::fill())
             .corner_radius(4.)
             .background(
                 LinearGradient::new()
@@ -98,150 +174,81 @@ impl ColorPicker {
                     .stop(((255, 0, 255), 83.))
                     .stop(((255, 0, 0), 100.)),
             )
-            .child(indicator)
-    }
-}
-
-#[derive(Clone, Copy, PartialEq, Default)]
-enum DragTarget {
-    #[default]
-    None,
-    SaturationValue,
-    Hue,
-}
-
-impl Component for ColorPicker {
-    fn render(&self) -> impl IntoElement {
-        let mut color = use_state(|| self.value);
-        let mut selection = use_state(|| self.value.to_hsv());
-        let mut previous_value = use_state(|| self.value);
-        let mut dragging = use_state(DragTarget::default);
-        let mut saturation_value_area = use_state(Area::default);
-        let mut hue_area = use_state(Area::default);
-
-        if *previous_value.peek() != self.value {
-            previous_value.set(self.value);
-            if *color.peek() != self.value {
-                selection.set_if_modified(self.value.to_hsv());
-                color.set(self.value);
-            }
-        }
-
-        let mut update = {
-            let on_change = self.on_change.clone();
-            move |target: DragTarget, coordinates: CursorPoint| {
-                let mut hsv = *selection.peek();
-                match target {
-                    DragTarget::SaturationValue => {
-                        let area = saturation_value_area.peek().to_f64();
-                        if area.is_empty() {
-                            return;
-                        }
-                        hsv.s =
-                            ((coordinates.x - area.min_x()) / area.width()).clamp(0., 1.) as f32;
-                        hsv.v = 1.0
-                            - ((coordinates.y - area.min_y()) / area.height()).clamp(0., 1.) as f32;
-                    }
-                    DragTarget::Hue => {
-                        let area = hue_area.peek().to_f64();
-                        if area.is_empty() {
-                            return;
-                        }
-                        let fraction =
-                            ((coordinates.x - area.min_x()) / area.width()).clamp(0., 1.);
-                        hsv.h = fraction as f32 * 360.0;
-                    }
-                    DragTarget::None => return,
-                }
-                selection.set_if_modified(hsv);
-                let alpha = color.peek().a();
-                let new_color = Color::from_hsv(hsv.h % 360.0, hsv.s, hsv.v).with_a(alpha);
-                color.set_if_modified_and_then(new_color, || on_change.call(new_color));
-            }
-        };
-        let start_drag = |target: DragTarget| {
-            let mut update = update.clone();
-            move |event: Event<PointerEventData>| {
-                if event.data().is_primary() {
-                    dragging.set(target);
-                    update(target, event.global_location());
-                    event.stop_propagation();
-                    event.prevent_default();
-                }
-            }
-        };
-        let on_saturation_value_pointer_down = start_drag(DragTarget::SaturationValue);
-        let on_hue_pointer_down = start_drag(DragTarget::Hue);
-        let on_global_pointer_move =
-            move |event: Event<PointerEventData>| update(*dragging.peek(), event.global_location());
-        let on_global_pointer_up = move |_: Event<PointerEventData>| {
-            dragging.set_if_modified(DragTarget::None);
-        };
-        let on_saturation_value_sized = move |event: Event<SizedEventData>| {
-            saturation_value_area.set_if_modified(event.area);
-        };
-        let on_hue_sized = move |event: Event<SizedEventData>| {
-            hue_area.set_if_modified(event.area);
-        };
-
-        let hsv = selection();
-        let hue_color = Color::from_hsv(hsv.h % 360.0, 1.0, 1.0);
-        let saturation_value_size = saturation_value_area().size;
-        let saturation_value_indicator = rect()
-            .position(
-                Position::new_absolute()
-                    .left(hsv.s * saturation_value_size.width - 7.)
-                    .top((1.0 - hsv.v) * saturation_value_size.height - 7.),
-            )
-            .layer(3)
-            .width(Size::px(14.))
-            .height(Size::px(14.))
-            .corner_radius(7.)
-            .background(color())
-            .border(
-                Border::new()
-                    .fill(Color::WHITE)
-                    .width(2.)
-                    .alignment(BorderAlignment::Inner),
-            )
-            .shadow(Shadow::new().blur(4.).color((0, 0, 0, 0.4)));
-        let hue_indicator = rect()
-            .position(
-                Position::new_absolute()
-                    .left(hsv.h / 360.0 * hue_area().width() - 3.)
-                    .top(-1.),
-            )
-            .layer(3)
-            .width(Size::px(6.))
-            .height(Size::px(20.))
-            .corner_radius(3.)
-            .background(hue_color)
-            .border(
-                Border::new()
-                    .fill(Color::WHITE)
-                    .width(2.)
-                    .alignment(BorderAlignment::Inner),
-            )
-            .shadow(Shadow::new().blur(4.).color((0, 0, 0, 0.4)));
-
-        rect()
-            .width(self.width.clone())
-            .spacing(8.)
-            .on_global_pointer_move(on_global_pointer_move)
-            .on_global_pointer_up(on_global_pointer_up)
             .child(
-                Self::saturation_value_gradient(hue_color, saturation_value_indicator)
-                    .on_sized(on_saturation_value_sized)
-                    .on_pointer_down(on_saturation_value_pointer_down),
-            )
-            .child(
-                Self::hue_gradient(hue_indicator)
-                    .on_sized(on_hue_sized)
-                    .on_pointer_down(on_hue_pointer_down),
+                color_indicator(selection.hue_color())
+                    .position(
+                        Position::new_absolute()
+                            .left(selection.hue / 360. * area.width() - 3.)
+                            .top(-1.),
+                    )
+                    .width(Size::px(6.))
+                    .height(Size::px(20.))
+                    .corner_radius(3.),
             )
     }
 
     fn render_key(&self) -> DiffKey {
         self.key.clone().or(self.default_key())
     }
+}
+
+fn color_indicator(color: Color) -> Rect {
+    rect()
+        .layer(3)
+        .background(color)
+        .border(
+            Border::new()
+                .fill(Color::WHITE)
+                .width(2.)
+                .alignment(BorderAlignment::Inner),
+        )
+        .shadow(Shadow::new().blur(4.).color((0, 0, 0, 0.4)))
+}
+
+fn use_color_drag(
+    mut selection: Writable<Hsva>,
+    on_drag: impl Fn(&mut Hsva, Area, Point2D) + Clone + 'static,
+) -> (Rect, Area) {
+    let mut area = use_state(Area::default);
+    let mut dragging = use_state(|| false);
+
+    let update = move |point| {
+        let area = *area.peek();
+        if !area.is_empty() {
+            let mut next = *selection.peek();
+            on_drag(&mut next, area, point);
+            selection.set_if_modified(next);
+        }
+    };
+    let on_pointer_down = {
+        let mut update = update.clone();
+        move |event: Event<PointerEventData>| {
+            if event.data().is_primary() {
+                dragging.set(true);
+                update(event.global_location().to_f32());
+                event.stop_propagation();
+                event.prevent_default();
+            }
+        }
+    };
+    let on_pointer_move = {
+        let mut update = update;
+        move |event: Event<PointerEventData>| {
+            if *dragging.peek() {
+                update(event.global_location().to_f32());
+            }
+        }
+    };
+    let on_pointer_up = move |_: Event<PointerEventData>| dragging.set_if_modified(false);
+    let on_sized = move |event: Event<SizedEventData>| area.set_if_modified(event.area);
+
+    (
+        rect()
+            .width(Size::fill())
+            .on_sized(on_sized)
+            .on_pointer_down(on_pointer_down)
+            .on_global_pointer_move(on_pointer_move)
+            .on_global_pointer_up(on_pointer_up),
+        area(),
+    )
 }
