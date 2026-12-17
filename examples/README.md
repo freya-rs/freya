@@ -39,7 +39,7 @@ as explained in the [root README](../README.md).
 | [`component_card`](./component_card.rs) | Filled and outline `Card` variants, including compact, hoverable and clickable states. |
 | [`component_checkbox`](./component_checkbox.rs) | Three `Tile`s with `Checkbox`es of increasing size that toggle when clicked. |
 | [`component_chip`](./component_chip.rs) | Two rows of `Chip` labels with toggleable selection and disabled states. |
-| [`component_color_picker`](./component_color_picker.rs) | A `ColorPicker` that updates a color and shows its RGB value below. |
+| [`component_color_picker`](./component_color_picker.rs) | A color swatch that opens an attached `ColorPicker` and updates as you pick a color. |
 | [`component_combobox`](./component_combobox.rs) | Editable combo box with suggestions and a placeholder. |
 | [`component_context_menu`](./component_context_menu.rs) | An Open button toggles a menu with nested Options and Other Options submenus. |
 | [`component_controlled_scrollview`](./component_controlled_scrollview.rs) | Two `ScrollView`s sharing one `use_scroll_controller` so they scroll together. |
