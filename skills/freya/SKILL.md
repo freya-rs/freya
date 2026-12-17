@@ -54,9 +54,19 @@ Use `.main_align()` and `.cross_align()` separately when the axes need different
 
 ## Use Freya's Skia reexports
 
-Import Skia types such as `Canvas`, `Paint`, and `RuntimeEffect` from `freya::engine::prelude`. The `engine` module is available without enabling a Cargo feature.
+**CORRECT:** Import Skia types from `freya::engine::prelude` without enabling an extra Cargo feature.
 
-Do not add `freya-skia-safe` as a direct app dependency. The reexports use the same Skia crate as Freya, so your types stay compatible when Freya updates its Skia dependency.
+```rust
+use freya::engine::prelude::{Canvas, Paint};
+```
+
+**WRONG:** Add `freya-skia-safe` as a direct app dependency to import the same types.
+
+```rust
+use skia_safe::{Canvas, Paint};
+```
+
+Freya's reexports use the same Skia version as Freya, so your types stay compatible when Freya upgrades.
 
 ## Separate UI from logic
 
