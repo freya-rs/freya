@@ -331,6 +331,18 @@ impl SmoothDamp {
         self.origin + self.position.to_vector()
     }
 
+    fn retarget_wheel(&mut self, previous: ScrollPoint, target: ScrollPoint) {
+        let remaining = target - self.absolute_position();
+        // Critical damping reaches the target without crossing it up to this velocity.
+        let limit = remaining * (2.0 / self.smooth_time);
+        if target.x != previous.x {
+            self.velocity.x = self.velocity.x.clamp(limit.x.min(0.), limit.x.max(0.));
+        }
+        if target.y != previous.y {
+            self.velocity.y = self.velocity.y.clamp(limit.y.min(0.), limit.y.max(0.));
+        }
+    }
+
     /// Returns whether it has settled onto `target`.
     fn advance(&mut self, target: ScrollPoint, elapsed_seconds: f64) -> bool {
         let target = (target - self.origin).to_point();
@@ -397,6 +409,18 @@ impl ScrollController {
     /// Chases the controller position from `current`, keeping the current velocity.
     pub fn animate_from(&mut self, current: ScrollPoint) {
         self.start(current, None, TargetPlatform::get().scroll_smoothing_time());
+    }
+
+    pub(crate) fn animate_wheel(
+        &mut self,
+        previous: ScrollPoint,
+        target: ScrollPoint,
+        delta: WheelDelta,
+    ) {
+        self.animate_from(self.animated_position(previous));
+        if delta == WheelDelta::Line {
+            self.damp.write().retarget_wheel(previous, target);
+        }
     }
 
     /// Freezes the animation and starts a drag from the momentum it caught.
@@ -559,5 +583,53 @@ impl ScrollController {
             task.write().take();
         });
         task.write().replace(animation_task);
+    }
+}
+
+#[cfg(test)]
+mod wheel_tests {
+    use crate::scrollviews::{
+        ScrollPoint,
+        shared::get_scroll_position_from_wheel,
+        use_scroll_controller::SmoothDamp,
+    };
+
+    #[test]
+    fn reversing_wheel_moves_toward_new_target_on_next_frame() {
+        let mut damp = SmoothDamp::new();
+        let previous = ScrollPoint::new(53., 53.);
+        damp.advance(previous, 0.016);
+        let current = damp.absolute_position();
+        let horizontal = damp.velocity.x;
+        let target = ScrollPoint::new(53., 0.);
+        damp.retarget_wheel(previous, target);
+        assert_eq!(damp.velocity.x, horizontal);
+        damp.advance(target, 0.016);
+        assert!(damp.absolute_position().y < current.y);
+        assert!(damp.absolute_position().x > current.x);
+    }
+
+    #[test]
+    fn fractional_wheel_accumulates_and_brakes_without_overshoot() {
+        let mut damp = SmoothDamp::new();
+        let mut target = ScrollPoint::zero();
+        for _ in 0..8 {
+            let previous = target;
+            target.y = get_scroll_position_from_wheel(-53. / 8., 500., 100., target.y);
+            let velocity = damp.velocity;
+            damp.retarget_wheel(previous, target);
+            assert_eq!(damp.velocity, velocity);
+            damp.advance(target, 0.004);
+        }
+        assert_eq!(target.y, 53.);
+
+        let closer = ScrollPoint::new(0., damp.absolute_position().y + 1.);
+        damp.retarget_wheel(target, closer);
+        for _ in 0..30 {
+            let previous = damp.absolute_position().y;
+            damp.advance(closer, 0.016);
+            assert!((previous..=closer.y).contains(&damp.absolute_position().y));
+        }
+        assert_eq!(damp.absolute_position(), closer);
     }
 }

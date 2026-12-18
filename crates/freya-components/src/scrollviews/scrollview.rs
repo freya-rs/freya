@@ -391,9 +391,11 @@ impl Component for ScrollView {
                 && ((x_movement != 0. && scroll_position_x != position.x)
                     || (y_movement != 0. && scroll_position_y != position.y))
             {
-                let position =
-                    scroll_controller.animated_position(*scroll_controller.position().read());
-                scroll_controller.animate_from(position);
+                scroll_controller.animate_wheel(
+                    position,
+                    ScrollPoint::new(scroll_position_x, scroll_position_y),
+                    e.delta,
+                );
             }
             let changed_y = y_movement != 0. && scroll_controller.scroll_to_y(scroll_position_y);
             let changed_x = x_movement != 0. && scroll_controller.scroll_to_x(scroll_position_x);
