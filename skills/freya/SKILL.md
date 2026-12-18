@@ -7,7 +7,7 @@ description: Apply Freya best practices when writing or reviewing Rust GUI compo
 
 ## Index
 
-* **General:** [Choose the cleanup scope](#choose-the-cleanup-scope), [Reuse existing Freya APIs](#reuse-existing-freya-apis)
+* **General:** [Choose the cleanup scope](#choose-the-cleanup-scope), [Reuse existing Freya APIs](#reuse-existing-freya-apis), [Use Freya's Skia reexports](#use-freyas-skia-reexports)
 * **Components:** [Separate UI from logic](#separate-ui-from-logic), [Organize growing apps by feature](#organize-growing-apps-by-feature), [Use structs for reusable components](#use-structs-for-reusable-components), [Combine component keys with lifecycle identity](#combine-component-keys-with-lifecycle-identity), [Require values in component constructors](#require-values-in-component-constructors), [Keep component equality honest](#keep-component-equality-honest), [Expose intent in callbacks](#expose-intent-in-callbacks), [Use ElementCallback for stored builders](#use-elementcallback-for-stored-builders), [Keep builder chains declarative](#keep-builder-chains-declarative), [Pass plain text directly](#pass-plain-text-directly), [Let layout adapt](#let-layout-adapt)
 * **Events:** [Bind event handlers before the UI](#bind-event-handlers-before-the-ui), [Use pointer events for gestures](#use-pointer-events-for-gestures), [Read modifiers from the current window](#read-modifiers-from-the-current-window), [Use press for activation](#use-press-for-activation), [Share actions across input paths](#share-actions-across-input-paths), [Make custom controls accessible](#make-custom-controls-accessible), [Cancel the right event](#cancel-the-right-event)
 * **State:** [Call hooks in a stable order](#call-hooks-in-a-stable-order), [Name custom hooks](#name-custom-hooks), [Derive values instead of syncing state](#derive-values-instead-of-syncing-state), [Derive values without PartialEq](#derive-values-without-partialeq), [Keep side effects out of render](#keep-side-effects-out-of-render), [Give children only the state access they need](#give-children-only-the-state-access-they-need), [Share dependencies through context](#share-dependencies-through-context), [Scope shared state with Freya Radio](#scope-shared-state-with-freya-radio), [Model exclusive states with enums](#model-exclusive-states-with-enums), [Toggle boolean state](#toggle-boolean-state), [Bind inputs directly](#bind-inputs-directly), [Give unsaved drafts an owner](#give-unsaved-drafts-an-owner), [Let users type incomplete values](#let-users-type-incomplete-values)
@@ -51,6 +51,22 @@ rect()
 ```
 
 Use `.main_align()` and `.cross_align()` separately when the axes need different alignment
+
+## Use Freya's Skia reexports
+
+**CORRECT:** Import Skia types from `freya::engine::prelude` without enabling an extra Cargo feature.
+
+```rust
+use freya::engine::prelude::{Canvas, Paint};
+```
+
+**WRONG:** Add `freya-skia-safe` as a direct app dependency to import the same types.
+
+```rust
+use skia_safe::{Canvas, Paint};
+```
+
+Freya's reexports use the same Skia version as Freya, so your types stay compatible when Freya upgrades.
 
 ## Separate UI from logic
 

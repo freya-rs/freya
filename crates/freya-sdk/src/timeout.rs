@@ -17,12 +17,21 @@ impl Timeout {
         let mut elapsed = State::create(false);
         let instant = State::create(Instant::now());
 
+        let (reset, context) = ReactiveContext::new_for_task();
         spawn(async move {
             loop {
-                timer(duration).await;
-                if instant.read().elapsed() >= duration && !elapsed() {
-                    elapsed.set(true);
+                let remaining = duration.saturating_sub(instant.peek().elapsed());
+                if !remaining.is_zero() {
+                    timer(remaining).await;
+                    continue;
                 }
+
+                elapsed.set_if_modified(true);
+                // Recheck the elapsed flag on wake so only a reset starts another countdown.
+                while ReactiveContext::run(context.clone(), || *elapsed.read()) {
+                    reset.notified().await;
+                }
+                context.clear_subscriptions();
             }
         });
 
