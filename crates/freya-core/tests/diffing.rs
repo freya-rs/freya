@@ -2176,6 +2176,21 @@ fn replay_nested_keyed_layouts(history: &[NestedLayout]) {
     }
 }
 
+#[test]
+fn append_under_existing_and_new_parents_then_reorder() {
+    replay_nested_keyed_layouts(&[
+        vec![(1, vec![(0, 1, true)])],
+        vec![
+            (1, vec![(0, 2, true), (1, 2, false)]),
+            (2, vec![(2, 1, true)]),
+        ],
+        vec![
+            (2, vec![(2, 2, true)]),
+            (1, vec![(1, 2, false), (0, 1, true)]),
+        ],
+    ]);
+}
+
 /// The removed outer rect's old path equals the new path of the sibling whose
 /// children get reordered, which used to wipe those movements from the diff.
 #[test]
