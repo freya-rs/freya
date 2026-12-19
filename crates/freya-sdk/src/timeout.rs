@@ -17,7 +17,6 @@ impl Timeout {
         let mut elapsed = State::create(false);
         let instant = State::create(Instant::now());
 
-        let (reset, context) = ReactiveContext::new_for_task();
         spawn(async move {
             loop {
                 let remaining = duration.saturating_sub(instant.peek().elapsed());
@@ -27,11 +26,7 @@ impl Timeout {
                 }
 
                 elapsed.set_if_modified(true);
-                // Recheck the elapsed flag on wake so only a reset starts another countdown.
-                while ReactiveContext::run(context.clone(), || *elapsed.read()) {
-                    reset.notified().await;
-                }
-                context.clear_subscriptions();
+                ReactiveContext::wait_for(|| !*elapsed.read()).await;
             }
         });
 
