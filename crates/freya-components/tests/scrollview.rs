@@ -677,12 +677,12 @@ fn scroll_views_can_skip_keyboard_navigation_without_skipping_children() {
                         .height(Size::px(80.))
                         .length(1usize)
                         .item_size(50.)
-                        .focusable(Focusable::SkipNavigation)
+                        .a11y_focusable(Focusable::SkipNavigation)
                         .into_element()
                 } else {
                     ScrollView::new()
                         .height(Size::px(80.))
-                        .focusable(Focusable::SkipNavigation)
+                        .a11y_focusable(Focusable::SkipNavigation)
                         .child(Button::new().child("Inside"))
                         .into_element()
                 };

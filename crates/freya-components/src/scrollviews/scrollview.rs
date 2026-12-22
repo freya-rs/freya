@@ -166,7 +166,7 @@ impl ScrollView {
     }
 
     /// Set whether the element can receive keyboard focus. See [`Focusable`].
-    pub fn focusable(mut self, focusable: impl Into<Focusable>) -> Self {
+    pub fn a11y_focusable(mut self, focusable: impl Into<Focusable>) -> Self {
         self.focusable = focusable.into();
         self
     }

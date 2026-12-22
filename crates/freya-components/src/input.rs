@@ -890,6 +890,11 @@ impl Component for Input {
                     } else {
                         Direction::Horizontal
                     })
+                    .a11y_focusable(if self.enabled {
+                        Focusable::SkipNavigation
+                    } else {
+                        Focusable::Disabled
+                    })
                     .show_scrollbar(self.multiline)
                     .on_sized(move |e: Event<SizedEventData>| viewport_area.set_if_modified(e.area))
                     .child(
