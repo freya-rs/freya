@@ -31,8 +31,8 @@ use torin::prelude::CursorPoint;
 use tray_icon::TrayIcon;
 #[cfg(feature = "accessibility")]
 use winit::dpi::{
-    LogicalPosition,
-    LogicalSize,
+    PhysicalPosition,
+    PhysicalSize,
 };
 use winit::{
     application::ApplicationHandler,
@@ -1205,8 +1205,8 @@ impl WinitRenderer {
                                 crate::integration::update_ime(
                                     app.window.as_ref(),
                                     ime_allowed,
-                                    LogicalPosition::new(area.min_x(), area.min_y()),
-                                    LogicalSize::new(area.width(), area.height()),
+                                    PhysicalPosition::new(area.min_x(), area.min_y()),
+                                    PhysicalSize::new(area.width(), area.height()),
                                 );
 
                                 #[cfg(feature = "accessibility")]
