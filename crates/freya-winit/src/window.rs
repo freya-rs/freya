@@ -54,8 +54,9 @@ use torin::prelude::{
 use winit::platform::android::ActiveEventLoopExtAndroid;
 use winit::{
     dpi::{
-        LogicalPosition,
         LogicalSize,
+        PhysicalPosition,
+        PhysicalSize,
     },
     event::ElementState,
     event_loop::ActiveEventLoop,
@@ -267,8 +268,8 @@ impl AppWindow {
         crate::integration::update_ime(
             self.window.as_ref(),
             ime_allowed,
-            LogicalPosition::new(area.min_x(), area.min_y()),
-            LogicalSize::new(area.width(), area.height()),
+            PhysicalPosition::new(area.min_x(), area.min_y()),
+            PhysicalSize::new(area.width(), area.height()),
         );
     }
 
