@@ -27,7 +27,7 @@ freya = { git = "https://github.com/freya-rs/freya", branch = "main" }
 Pre-release:
 
 ```toml
-freya = "0.6.0-alpha.5"
+freya = "0.6.0-alpha.6"
 ```
 
 ### Trying it out 🚀
