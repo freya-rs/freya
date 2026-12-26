@@ -218,6 +218,23 @@
     feature = "gpu"
 ))]
 mod gl;
+#[cfg(all(
+    target_os = "windows",
+    target_arch = "x86_64",
+    target_env = "msvc",
+    feature = "gpu"
+))]
+pub(crate) mod gl_program_cache;
+#[cfg(any(
+    test,
+    all(
+        target_os = "windows",
+        target_arch = "x86_64",
+        target_env = "msvc",
+        feature = "gpu"
+    )
+))]
+mod gl_program_store;
 #[cfg(all(target_os = "macos", feature = "gpu"))]
 mod metal;
 mod software;
@@ -531,6 +548,17 @@ impl GraphicsDriver {
                 sw.present(size, window, render);
                 Ok(())
             }
+        }
+    }
+
+    pub fn warm_up_program(&mut self) -> bool {
+        match self {
+            #[cfg(all(
+                any(target_os = "linux", target_os = "windows", target_os = "android"),
+                feature = "gpu"
+            ))]
+            Self::OpenGl(driver) => driver.warm_up_program(),
+            _ => false,
         }
     }
 
