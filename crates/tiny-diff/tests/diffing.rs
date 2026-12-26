@@ -117,6 +117,31 @@ fn mounting_adds_descendants_in_preorder() {
 }
 
 #[test]
+fn additions_follow_path_order_when_siblings_move() {
+    let previous = branch(0, vec![leaf(1), branch(2, vec![leaf(3)])]);
+    let current = branch(
+        0,
+        vec![
+            branch(4, vec![leaf(5)]),
+            branch(2, vec![leaf(3), leaf(6)]),
+            leaf(1),
+            leaf(7),
+        ],
+    );
+    let changes = compare(current, previous);
+    assert_eq!(changes.moved.get(&[][..]), Some(&vec![(0, 2)]));
+    assert_eq!(
+        changes.added,
+        vec![
+            Box::<[u32]>::from([0]),
+            Box::<[u32]>::from([0, 0]),
+            Box::<[u32]>::from([1, 1]),
+            Box::<[u32]>::from([3]),
+        ]
+    );
+}
+
+#[test]
 fn removing_a_branch_only_removes_its_root() {
     let changes = compare(tree(&[]), branch(255, vec![branch(1, vec![leaf(2)])]));
     assert_eq!(paths(&changes.removed), vec![vec![0]]);
