@@ -1359,21 +1359,10 @@ impl WinitRenderer {
                     source: device,
                     ..
                 } => {
-                    const WHEEL_SPEED_MODIFIER: f64 = 53.0;
-                    const TOUCHPAD_SPEED_MODIFIER: f64 = 2.0;
-
-                    let (delta_x, delta_y, delta) = match delta {
-                        MouseScrollDelta::LineDelta(x, y) => (
-                            x as f64 * WHEEL_SPEED_MODIFIER,
-                            y as f64 * WHEEL_SPEED_MODIFIER,
-                            WheelDelta::Line,
-                        ),
-                        MouseScrollDelta::PixelDelta(position) => (
-                            position.x * TOUCHPAD_SPEED_MODIFIER,
-                            position.y * TOUCHPAD_SPEED_MODIFIER,
-                            WheelDelta::Pixel,
-                        ),
-                        _ => return,
+                    let Some((delta_x, delta_y, delta)) =
+                        wheel_delta(delta, app.effective_scale_factor())
+                    else {
+                        return;
                     };
 
                     let source = match device {
@@ -1500,6 +1489,43 @@ impl WinitRenderer {
             app.driver = Some(driver);
             app.window.request_redraw();
         }
+    }
+}
+
+fn wheel_delta(delta: MouseScrollDelta, scale_factor: f64) -> Option<(f64, f64, WheelDelta)> {
+    const WHEEL_SPEED_MODIFIER: f64 = 53.0;
+    const TOUCHPAD_SPEED_MODIFIER: f64 = 2.0;
+
+    match delta {
+        MouseScrollDelta::LineDelta(x, y) => Some((
+            x as f64 * WHEEL_SPEED_MODIFIER,
+            y as f64 * WHEEL_SPEED_MODIFIER,
+            WheelDelta::Line,
+        )),
+        MouseScrollDelta::PixelDelta(position) => {
+            let position = position.to_logical::<f64>(scale_factor);
+            Some((
+                position.x * TOUCHPAD_SPEED_MODIFIER,
+                position.y * TOUCHPAD_SPEED_MODIFIER,
+                WheelDelta::Pixel,
+            ))
+        }
+        _ => None,
+    }
+}
+
+#[test]
+fn wheel_distance_is_independent_of_display_scale() {
+    for scale in [1.0, 1.5, 2.0] {
+        let physical = winit::dpi::LogicalPosition::new(2.5, -7.0).to_physical(scale);
+        assert_eq!(
+            wheel_delta(MouseScrollDelta::PixelDelta(physical), scale),
+            Some((5.0, -14.0, WheelDelta::Pixel))
+        );
+        assert_eq!(
+            wheel_delta(MouseScrollDelta::LineDelta(1.0, -0.125), scale),
+            Some((53.0, -6.625, WheelDelta::Line))
+        );
     }
 }
 
