@@ -817,7 +817,7 @@ impl WinitRenderer {
             return;
         }
 
-        let mut needs_recovery = false;
+        let mut recovery_error = None;
         if let Some(app) = self.windows.get_mut(&window_id) {
             let mut platform_events = Vec::new();
             self.plugins.send(
@@ -1154,7 +1154,7 @@ impl WinitRenderer {
                             tracing::warn!(
                                 "Graphics driver lost ({error:?}), rebuilding on the same window"
                             );
-                            needs_recovery = true;
+                            recovery_error = Some(error);
                         }
 
                         if presentation_started {
@@ -1246,7 +1246,7 @@ impl WinitRenderer {
                         tracing::warn!(
                             "Graphics driver lost while resizing ({error:?}), rebuilding on the same window"
                         );
-                        needs_recovery = true;
+                        recovery_error = Some(error);
                     }
 
                     app.window.request_redraw();
@@ -1480,13 +1480,16 @@ impl WinitRenderer {
             }
         }
 
-        if needs_recovery && let Some(app) = self.windows.get_mut(&window_id) {
+        if let Some(error) = recovery_error
+            && let Some(app) = self.windows.get_mut(&window_id)
+        {
             drop(app.driver.take());
             let driver = GraphicsDriver::recover_reusing_window(
                 event_loop,
                 app.window.as_ref(),
                 self.gpu_resource_cache_limit,
                 app.window_attributes.transparent(),
+                error,
             );
             tracing::info!("Recovered onto the {} driver", driver.name());
             self.plugins.send(
