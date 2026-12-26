@@ -38,6 +38,7 @@ all-crossplatform-cpu = [
   "remote-asset",
   "plot",
   "gif",
+  "avif",
   "material-design",
   "calendar",
   "sdk",
@@ -80,6 +81,7 @@ all-tests = [
   "remote-asset",
   "plot",
   "gif",
+  "avif",
   "material-design",
   "calendar",
   "markdown",
@@ -109,6 +111,7 @@ serde = ["freya-core/serde"]
 metrics = ["winit"]
 plot = ["dep:plotters", "dep:freya-plotters-backend"]
 gif = ["freya-components/gif"]
+avif = ["freya-components/avif"]
 video = ["dep:freya-video"]
 calendar = ["freya-components/calendar"]
 markdown = ["dep:freya-markdown"]

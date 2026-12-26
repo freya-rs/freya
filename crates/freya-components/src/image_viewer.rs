@@ -17,6 +17,8 @@ use freya_core::{
     elements::image::*,
     prelude::*,
 };
+#[cfg(feature = "avif")]
+use freya_engine::prelude::AlphaType;
 use freya_engine::prelude::{
     Paint,
     SkData,
@@ -37,6 +39,8 @@ use crate::{
 };
 
 /// Supported image sources for [`ImageViewer`].
+///
+/// > AVIF images require the `avif` feature to be enabled.
 ///
 /// ### URI
 ///
@@ -214,8 +218,10 @@ impl ImageSource {
         let _decode_permit = DECODE_LIMIT.acquire().await;
         let bytes = self.clone().bytes().await?;
         thread(move || {
-            let image = SkImage::from_encoded(unsafe { SkData::new_bytes(&bytes) })
-                .context("Failed to decode Image.")?;
+            let image = SkImage::from_encoded(unsafe { SkData::new_bytes(&bytes) });
+            #[cfg(feature = "avif")]
+            let image = image.or_else(|| Self::decode_avif(&bytes));
+            let image = image.context("Failed to decode Image.")?;
             let image = image.make_raster_image(None, None).unwrap_or(image);
             let image = decode_size
                 .and_then(|target| Self::downsample(&image, target, &sampling_mode))
@@ -223,6 +229,24 @@ impl ImageSource {
             Ok((image, bytes))
         })
         .await
+    }
+
+    /// Decode the first image of an AVIF file into sRGB.
+    #[cfg(feature = "avif")]
+    fn decode_avif(bytes: &[u8]) -> Option<SkImage> {
+        // `DECODE_LIMIT` already runs several decodes in parallel.
+        let options = heifer::Options::new()
+            .with_max_threads(1)
+            .with_fallback_to_coded_color(true);
+        let decoded = heifer::decode_srgb_rgba8(bytes, &options).ok()?;
+        let (width, height) = (decoded.width, decoded.height);
+        let pixels =
+            ImageHandle::from_rgba(width, height, decoded.data.into(), AlphaType::Unpremul)?;
+
+        // Copy the pixels because the image from `from_rgba` only borrows them.
+        let mut surface = raster_n32_premul((width as i32, height as i32))?;
+        surface.canvas().draw_image(&pixels.image, (0, 0), None);
+        Some(surface.image_snapshot())
     }
 
     fn downsample(

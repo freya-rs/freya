@@ -22,6 +22,7 @@ router = ["dep:freya-router"]
 remote-asset = ["dep:reqwest", "dep:url"]
 docs = []
 gif = ["dep:gif"]
+avif = ["dep:heifer"]
 calendar = ["dep:chrono"]
 titlebar = []
 zoom-shortcuts = []
@@ -61,6 +62,11 @@ anyhow = { workspace = true }
 # GIF
 gif = { version = "0.13.3", optional = true }
 
+# AVIF
+heifer = { version = "1.10.0", default-features = false, features = [
+  "avif",
+], optional = true }
+
 # Accessibility
 accesskit = { workspace = true }
 
@@ -69,6 +75,7 @@ freya = { path = "../freya", features = [
   "radio",
   "markdown",
   "gif",
+  "avif",
   "remote-asset",
   "calendar",
 ] }
