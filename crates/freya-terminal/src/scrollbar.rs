@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use freya_components::scrollviews::{
     Axis,
+    SCROLLBAR_MARGIN,
     ScrollBar,
     ScrollBarContext,
     ScrollBarThumbEvents,
@@ -22,9 +23,6 @@ use crate::handle::{
     Scrollback,
     TerminalHandle,
 };
-
-// Freya adds a three-pixel inset at each end of the track.
-const TRACK_INSET: f64 = 3.;
 
 #[derive(PartialEq)]
 pub(crate) struct TerminalScrollbar {
@@ -160,7 +158,7 @@ struct Track {
 impl Track {
     fn new(scrollback: Scrollback, viewport_height: f32) -> Option<Self> {
         let viewport_height = f64::from(viewport_height);
-        let track_height = viewport_height - 2. * TRACK_INSET;
+        let track_height = viewport_height - 2. * f64::from(SCROLLBAR_MARGIN);
         if scrollback.history == 0 || scrollback.rows == 0 || track_height <= 12. {
             return None;
         }
@@ -179,7 +177,7 @@ impl Track {
     }
 
     fn thumb_travel(&self) -> f64 {
-        self.viewport_height - 2. * TRACK_INSET - self.thumb_height
+        self.viewport_height - 2. * f64::from(SCROLLBAR_MARGIN) - self.thumb_height
     }
 
     fn thumb_offset(&self) -> f32 {
@@ -187,7 +185,8 @@ impl Track {
     }
 
     fn scrollback_offset(&self, thumb_top: f64) -> usize {
-        let progress = ((thumb_top - TRACK_INSET) / self.thumb_travel()).clamp(0., 1.);
+        let progress =
+            ((thumb_top - f64::from(SCROLLBAR_MARGIN)) / self.thumb_travel()).clamp(0., 1.);
         ((1. - progress) * self.history as f64).round() as usize
     }
 }
