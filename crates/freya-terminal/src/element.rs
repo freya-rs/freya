@@ -43,6 +43,7 @@ use crate::{
     colors::Palette,
     handle::TerminalHandle,
     rendering::Renderer,
+    scrollbar::TerminalScrollbar,
 };
 
 /// Cached layout measurements and font for text drawing.
@@ -66,6 +67,7 @@ pub struct Terminal {
     background: Color,
     selection_color: Color,
     palette: Option<Palette>,
+    show_scrollbar: bool,
     on_measured: Option<EventHandler<(f32, f32)>>,
     event_handlers: EventHandlers,
 }
@@ -78,6 +80,7 @@ impl PartialEq for Terminal {
             && self.foreground == other.foreground
             && self.background == other.background
             && self.palette == other.palette
+            && self.show_scrollbar == other.show_scrollbar
             && self.event_handlers.len() == other.event_handlers.len()
     }
 }
@@ -96,6 +99,7 @@ impl Terminal {
             background: (10, 10, 10).into(),
             selection_color: (60, 179, 214, 0.3).into(),
             palette: None,
+            show_scrollbar: true,
             on_measured: None,
             event_handlers: EventHandlers::default(),
         }
@@ -109,6 +113,12 @@ impl Terminal {
     /// Sets the 16 ANSI colors, the cursor and the cursor text.
     pub fn palette(mut self, palette: Palette) -> Self {
         self.palette = Some(palette);
+        self
+    }
+
+    /// Shows the interactive scrollbar when the terminal has scrollback.
+    pub fn show_scrollbar(mut self, show_scrollbar: bool) -> Self {
+        self.show_scrollbar = show_scrollbar;
         self
     }
 
@@ -296,7 +306,6 @@ impl ElementExt for Terminal {
         let term = self.handle.term();
         let screen_lines = term.screen_lines();
         let display_offset = term.display_offset();
-        let total_scrollback = term.history_size();
 
         let mut paint = Paint::default();
         paint.set_anti_alias(true);
@@ -346,19 +355,20 @@ impl ElementExt for Terminal {
                 }
             }
         }
-
-        if total_scrollback > 0 {
-            renderer.render_scrollbar(display_offset, total_scrollback, screen_lines);
-        }
     }
 }
 
 impl From<Terminal> for Element {
     fn from(value: Terminal) -> Self {
+        let children = if value.show_scrollbar {
+            vec![TerminalScrollbar::new(value.handle.clone()).into_element()]
+        } else {
+            Vec::new()
+        };
         Element::Element {
             key: DiffKey::None,
             element: Rc::new(value),
-            elements: Vec::new().into(),
+            elements: children.into(),
         }
     }
 }

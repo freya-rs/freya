@@ -10,6 +10,7 @@ use std::{
 
 use freya_core::prelude::{
     Platform,
+    PlatformWindow,
     TaskHandle,
     UseId,
     spawn_in_window,
@@ -46,7 +47,10 @@ use rio_vt::{
     },
 };
 use tiny_cache::FifoCache;
-use tiny_notify::ArcNotify;
+use tiny_notify::{
+    ArcNotify,
+    BroadcastNotify,
+};
 
 use crate::{
     backends::{
@@ -172,6 +176,30 @@ pub struct TerminalHandle {
     pub(crate) cleaner: Rc<TerminalCleaner>,
     /// Notifier that signals each time new output is received from the backend.
     pub(crate) output_notifier: ArcNotify,
+    pub(crate) scrollback_changed: BroadcastNotify,
+    window: PlatformWindow,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) struct Scrollback {
+    pub(crate) rows: usize,
+    pub(crate) history: usize,
+    pub(crate) offset: usize,
+}
+
+impl Scrollback {
+    fn from_grid(term: &Crosswords<TerminalEvents>) -> Self {
+        let history = if term.mode().contains(Mode::ALT_SCREEN) {
+            0
+        } else {
+            term.history_size()
+        };
+        Self {
+            rows: term.screen_lines(),
+            history,
+            offset: term.display_offset().min(history),
+        }
+    }
 }
 
 impl PartialEq for TerminalHandle {
@@ -194,6 +222,7 @@ impl TerminalHandle {
 
         let closer_notifier = ArcNotify::new();
         let output_notifier = ArcNotify::new();
+        let scrollback_changed = BroadcastNotify::new();
         let events = TerminalEvents {
             backend: backend.clone(),
             on_event: Rc::new(RefCell::new(None)),
@@ -216,23 +245,33 @@ impl TerminalHandle {
             modifiers: Modifiers::empty(),
         }));
 
-        let platform = Platform::get().current_window();
+        let window = Platform::get().current_window();
         let task = spawn_in_window({
+            let window = window.clone();
             let term = term.clone();
             let backend = backend.clone();
             let closer_notifier = closer_notifier.clone();
             let output_notifier = output_notifier.clone();
+            let scrollback_changed = scrollback_changed.clone();
             async move {
                 let mut processor = Processor::default();
                 while let Some(bytes) = receiver.next().await {
-                    processor.advance(&mut *term.borrow_mut(), &bytes);
+                    let mut term = term.borrow_mut();
+                    let scrollback = Scrollback::from_grid(&term);
+                    processor.advance(&mut *term, &bytes);
+                    let changed = Scrollback::from_grid(&term) != scrollback;
+                    drop(term);
+
+                    if changed {
+                        scrollback_changed.notify();
+                    }
                     output_notifier.notify();
-                    platform.request_redraw();
+                    window.request_redraw();
                 }
                 // Output ended, drop the backend and notify observers.
                 *backend.borrow_mut() = None;
                 closer_notifier.notify();
-                platform.request_redraw();
+                window.request_redraw();
             }
         });
 
@@ -250,6 +289,8 @@ impl TerminalHandle {
             backend,
             inner,
             output_notifier,
+            scrollback_changed,
+            window,
         })
     }
 
@@ -280,7 +321,11 @@ impl TerminalHandle {
         self.write_raw(data)?;
         let mut term = self.term.borrow_mut();
         term.selection = None;
-        term.scroll_display(Scroll::Bottom);
+        if term.display_offset() != 0 {
+            term.scroll_display(Scroll::Bottom);
+            self.scrollback_changed.notify();
+            self.window.request_redraw();
+        }
         self.inner.borrow_mut().last_write_time = Instant::now();
         Ok(())
     }
@@ -403,9 +448,12 @@ impl TerminalHandle {
             backend.resize(rows, cols);
         }
 
-        self.term
-            .borrow_mut()
-            .resize(CrosswordsSize::new(cols as usize, rows as usize));
+        let mut term = self.term.borrow_mut();
+        let scrollback = Scrollback::from_grid(&term);
+        term.resize(CrosswordsSize::new(cols as usize, rows as usize));
+        if Scrollback::from_grid(&term) != scrollback {
+            self.scrollback_changed.notify();
+        }
         self.row_cache.borrow_mut().set_capacity(rows as usize);
     }
 
@@ -424,8 +472,23 @@ impl TerminalHandle {
         if term.mode().contains(Mode::ALT_SCREEN) {
             return;
         }
+        let offset = term.display_offset();
         term.scroll_display(target);
-        Platform::get().current_window().request_redraw();
+        if term.display_offset() != offset {
+            self.scrollback_changed.notify();
+            self.window.request_redraw();
+        }
+    }
+
+    pub(crate) fn scrollback(&self) -> Scrollback {
+        Scrollback::from_grid(&self.term())
+    }
+
+    pub(crate) fn set_scrollback_offset(&self, offset: usize) {
+        let scrollback = self.scrollback();
+        let offset = offset.min(scrollback.history);
+        let delta = offset as i64 - scrollback.offset as i64;
+        self.scroll(delta.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32);
     }
 
     /// Current working directory reported via OSC 7.
