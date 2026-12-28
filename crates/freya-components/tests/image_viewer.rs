@@ -15,6 +15,7 @@ use freya_core::elements::{
     image::ImageElement,
     label::LabelElement,
 };
+use freya_engine::prelude::SkImage;
 use freya_testing::prelude::*;
 
 #[test]
@@ -376,4 +377,98 @@ pub fn image_viewer_source_change_clears_previous_asset() {
         "1",
         "the previous source should be evicted after switching, leaving only the new one"
     );
+}
+
+/// Mount an [`ImageViewer`] over a black background and wait until its image is rendered.
+fn launch_loaded_image(source: ImageSource, width: f32, height: f32) -> TestingRunner {
+    let mut test = launch_test(move || {
+        rect().background(Color::BLACK).child(
+            ImageViewer::new(source.clone())
+                .a11y_alt("AVIF")
+                .width(Size::px(width))
+                .height(Size::px(height)),
+        )
+    });
+    test.wait_until(Duration::from_secs(6), |test| {
+        test.query(&find::role_and_name(AccessibilityRole::Image, "AVIF"))
+            .find()
+            .is_some()
+    });
+    test
+}
+
+fn snapshot(test: &mut TestingRunner) -> SkImage {
+    SkImage::from_encoded(test.render())
+        .and_then(|image| image.make_raster_image(None, None))
+        .unwrap()
+}
+
+/// Assert a rendered color with some tolerance for rounding.
+fn assert_color(snapshot: &SkImage, position: (i32, i32), expected: (u8, u8, u8)) {
+    let color = snapshot.peek_pixels().unwrap().get_color(position);
+    let difference = color
+        .r()
+        .abs_diff(expected.0)
+        .max(color.g().abs_diff(expected.1))
+        .max(color.b().abs_diff(expected.2));
+    assert!(
+        difference <= 2,
+        "expected {expected:?} at {position:?} but got {color:?}"
+    );
+}
+
+#[test]
+pub fn image_viewer_renders_translucent_avif() {
+    // Blocks of 16 pixels in transparent red, opaque green and half transparent blue.
+    let avif = include_bytes!("./fixtures/translucent.avif");
+    // Some encoders write the generic HEIF brand first.
+    let mut generic_brand = avif.to_vec();
+    generic_brand[8..12].copy_from_slice(b"mif1");
+
+    for bytes in [avif.to_vec(), generic_brand] {
+        let source = ImageSource::from(bytes::Bytes::from(bytes));
+        let mut test = launch_loaded_image(source, 96., 32.);
+
+        let snapshot = snapshot(&mut test);
+        assert_color(&snapshot, (8, 16), (0, 0, 0));
+        assert_color(&snapshot, (48, 16), (0, 255, 0));
+        assert_color(&snapshot, (88, 16), (0, 0, 128));
+
+        // The hidden red must not bleed into the edge of the green block.
+        let pixels = snapshot.peek_pixels().unwrap();
+        assert!((24..40).all(|x| pixels.get_color((x, 16)).r() == 0));
+    }
+}
+
+#[test]
+pub fn image_viewer_downsamples_rotated_10_bit_avif() {
+    // Stored as 32x16 with orange on the left and blue on the right.
+    let source = ImageSource::from(include_bytes!("./fixtures/rotated_10_bit.avif"));
+    let mut test = launch_loaded_image(source, 8., 16.);
+
+    let image = test
+        .query(&find::role_and_name(AccessibilityRole::Image, "AVIF"))
+        .get()
+        .downcast::<ImageElement>()
+        .unwrap()
+        .image_handle
+        .image
+        .clone();
+    assert_eq!((image.width(), image.height()), (8, 16));
+
+    let snapshot = snapshot(&mut test);
+    assert_color(&snapshot, (4, 4), (20, 60, 200));
+    assert_color(&snapshot, (4, 12), (200, 60, 20));
+}
+
+#[test]
+pub fn image_viewer_reports_truncated_avif() {
+    let avif: &[u8] = include_bytes!("./fixtures/translucent.avif");
+    let source = ImageSource::from(&avif[..avif.len() - 40]);
+    let mut test = launch_test(move || ImageViewer::new(source.clone()));
+
+    let error = find::text("Failed to decode Image.");
+    test.wait_until(Duration::from_secs(6), |test| {
+        test.query(&error).find().is_some()
+    });
 }
