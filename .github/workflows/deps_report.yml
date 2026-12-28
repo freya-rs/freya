@@ -35,10 +35,7 @@ jobs:
       with:
         fetch-depth: 2
         submodules: true
-    - name: Install linux dependencies
-      if: runner.os == 'Linux'
-      background: true
-      run: sudo apt update && sudo apt install build-essential libssl-dev pkg-config libudev-dev libasound2-dev liblzma-dev libfontconfig1-dev libfreetype6-dev libegl1-mesa-dev libgl1-mesa-dev libgles2-mesa-dev libwayland-dev
+    - uses: ./
     - name: Install Rust toolchain
       uses: actions-rust-lang/setup-rust-toolchain@46268bd060767258de96ed93c1251119784f2ab6 # v1
     - name: Install just
@@ -51,8 +48,6 @@ jobs:
         shared-key: "deps-report-${{ matrix.runner }}"
         save-if: ${{ github.ref == 'refs/heads/main' }}
 
-    - name: Wait for setup
-      wait-all:
     - name: Build with default features
       run: just bd
 
