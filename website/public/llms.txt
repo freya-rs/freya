@@ -76,7 +76,7 @@ fn app() -> impl IntoElement {
 
 - [Stable Documentation](https://docs.rs/freya/latest/freya/): Official Rust API documentation
 - [Development Setup](https://docs.rs/freya/latest/freya/_docs/development_setup/index.html): Getting started guide
-- [Continuous Integration](https://github.com/freya-rs/freya/blob/main/crates/freya/src/_docs/ci.rs): Use a released tag such as `freya-rs/freya-action@v1.0.0` before building to install Freya's native desktop dependencies on Ubuntu runners
+- [Continuous Integration](https://github.com/freya-rs/freya/blob/main/crates/freya/src/_docs/ci.rs): Use a released tag such as `freya-rs/freya-action@v0.1.0` before building to install Freya's native desktop dependencies on Ubuntu runners
 - [Theming guide (main branch)](https://github.com/marc2332/freya/blob/main/crates/freya/src/_docs/theming.rs): Built-in themes, shared variables, and custom component themes
 
 ## Release Candidate docs

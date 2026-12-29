@@ -6,7 +6,7 @@
 //! your workflow after checking out your app and setting up Rust:
 //!
 //! ```yaml
-//! - uses: freya-rs/freya-action@v1.0.0
+//! - uses: freya-rs/freya-action@v0.1.0
 //! - run: cargo build --locked
 //! ```
 //!
