@@ -8,12 +8,10 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/rust_nightly.yml'
-      - 'action.yml'
       - 'crates/freya-winit/tests/smoke.rs'
   pull_request:
     paths:
       - '.github/workflows/rust_nightly.yml'
-      - 'action.yml'
       - 'crates/freya-winit/tests/smoke.rs'
 
 permissions:
@@ -55,7 +53,7 @@ jobs:
         uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
         with:
           tool: just
-      - uses: ./
+      - uses: freya-rs/freya-action@82d3dd2abdba410ab1bc2a017f8e1d1f2e4ed758
       - name: Install Linux test dependencies
         run: sudo apt-get install -y ffmpeg xvfb xauth fonts-noto-color-emoji
       - name: Remove unused programs
@@ -111,7 +109,7 @@ jobs:
         uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
         with:
           tool: just
-      - uses: ./
+      - uses: freya-rs/freya-action@82d3dd2abdba410ab1bc2a017f8e1d1f2e4ed758
       - name: Install Linux smoke test dependencies
         if: runner.os == 'Linux'
         run: sudo apt-get install -y xvfb xauth fonts-noto-color-emoji

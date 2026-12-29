@@ -47,7 +47,7 @@ jobs:
         with:
           fetch-depth: 2
           submodules: true
-      - uses: ./
+      - uses: freya-rs/freya-action@82d3dd2abdba410ab1bc2a017f8e1d1f2e4ed758
       - name: Install stable rust toolchain
         uses: actions-rust-lang/setup-rust-toolchain@46268bd060767258de96ed93c1251119784f2ab6 # v1
         with:

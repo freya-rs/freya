@@ -25,7 +25,7 @@ jobs:
       with:
         fetch-depth: 2
         submodules: true
-    - uses: ./
+    - uses: freya-rs/freya-action@82d3dd2abdba410ab1bc2a017f8e1d1f2e4ed758
     - name: Install Rust toolchain
       uses: actions-rust-lang/setup-rust-toolchain@46268bd060767258de96ed93c1251119784f2ab6 # v1
     - name: Install just
@@ -68,7 +68,7 @@ jobs:
         toolchain: ${{ steps.nightly.outputs.toolchain }}
         rustflags: ''
         cache-save-if: ${{ github.ref == 'refs/heads/main' }}
-    - uses: ./
+    - uses: freya-rs/freya-action@82d3dd2abdba410ab1bc2a017f8e1d1f2e4ed758
     - name: Check workspace features individually
       run: just c-features --locked
 

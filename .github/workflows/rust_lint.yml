@@ -24,7 +24,7 @@ jobs:
       with:
         fetch-depth: 2
         submodules: true
-    - uses: ./
+    - uses: freya-rs/freya-action@82d3dd2abdba410ab1bc2a017f8e1d1f2e4ed758
     - name: Install just
       uses: taiki-e/install-action@b1bff72f9b577aab3eca17ec2d85fb5926c2c457 # v2.90.19
       with:

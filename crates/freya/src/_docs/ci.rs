@@ -2,11 +2,11 @@
 //!
 //! ## GitHub Actions
 //!
-//! Add [Setup Freya](https://github.com/freya-rs/freya/blob/main/action.yml) to
+//! Add [Freya Action](https://github.com/freya-rs/freya-action) to
 //! your workflow after checking out your app and setting up Rust:
 //!
 //! ```yaml
-//! - uses: freya-rs/freya@setup-freya-v1.0.0
+//! - uses: freya-rs/freya-action@v1.0.0
 //! - run: cargo build --locked
 //! ```
 //!
