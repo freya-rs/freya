@@ -65,7 +65,7 @@ tc:
     cargo nextest run --workspace --exclude examples --exclude web --exclude freya-web --features all-tests
 
 t-components:
-    cargo nextest run --package freya-components --features freya/gif,freya/markdown
+    cargo nextest run --package freya-components --features freya/gif,freya/avif,freya/markdown
 
 t-core:
    cargo nextest run --package freya-core --package ragnarok
