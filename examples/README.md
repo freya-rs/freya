@@ -261,7 +261,7 @@ These live in their own folders because they use opt-in features.
 
 | Example | Description |
 | --- | --- |
-| [`ai-chat`](./ai-chat) | Chat with an OpenAI model through rig, showing markdown replies and selectable messages. |
+| [`ai-chat`](./ai-chat) | Set `OPENAI_API_KEY` to chat with an OpenAI model through Rig. Replies render as markdown and messages are selectable. |
 | [`android`](./android) | Android demo app with five routed tabs and animated route transitions. |
 | [`component_video`](./component_video) | Video player with play, pause, seek and volume controls and a time label. |
 | [`feature_camera`](./feature_camera) | Lists available cameras in a sidebar and shows the selected camera feed. |

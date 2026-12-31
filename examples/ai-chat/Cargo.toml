@@ -8,5 +8,8 @@ workspace = true
 
 [dependencies]
 freya = { workspace = true, features = ["markdown"] }
-rig-core = "0.32.0"
+rig-core = { version = "0.43.0", default-features = false, features = [
+  "reqwest",
+  "rustls",
+] }
 tokio = { workspace = true, features = ["rt", "rt-multi-thread", "time"] }

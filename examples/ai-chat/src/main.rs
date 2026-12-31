@@ -4,13 +4,9 @@
 )]
 
 use freya::prelude::*;
-use rig::{
-    client::{
-        CompletionClient,
-        ProviderClient,
-    },
-    completion::Prompt,
-    providers::openai,
+use rig_core::{
+    completion::CompletionRequest,
+    providers::openai::OpenAI,
 };
 use tokio::runtime::Builder;
 
@@ -57,24 +53,22 @@ fn app() -> impl IntoElement {
         // Clear input
         *input_value.write() = String::new();
 
-        // Add AI response using rig-core
         spawn(async move {
-            let client = openai::Client::from_env();
-            let agent = client.agent("gpt-5.2").build();
-            match agent.prompt(&user_message).await {
-                Ok(response) => {
-                    messages.write().push(Message {
-                        role: Role::AI,
-                        content: response,
-                    });
-                }
-                Err(e) => {
-                    messages.write().push(Message {
-                        role: Role::AI,
-                        content: format!("Error: {}", e),
-                    });
-                }
-            }
+            let content = match OpenAI::from_env() {
+                Ok(client) => match client
+                    .completion("gpt-5.2")
+                    .call(CompletionRequest::new(user_message))
+                    .await
+                {
+                    Ok(response) => response.text(),
+                    Err(error) => format!("Error: {error}"),
+                },
+                Err(error) => format!("Error: {error}"),
+            };
+            messages.write().push(Message {
+                role: Role::AI,
+                content,
+            });
         });
     };
 
