@@ -135,6 +135,7 @@ impl AccessibilityTree {
     /// Initialize the Accessibility Tree
     pub fn init(&mut self, tree: &mut Tree, title: &str) -> TreeUpdate {
         let requested_focus = tree.accessibility_diff.requested_focus.take();
+        let requested_unfocus = tree.accessibility_diff.requested_unfocus.take();
         tree.accessibility_diff.clear();
 
         let mut nodes = vec![];
@@ -157,9 +158,7 @@ impl AccessibilityTree {
             self.focused_id = ACCESSIBILITY_ROOT_ID;
         }
 
-        if let Some(requested_focus) = requested_focus {
-            self.focus_node_with_strategy(requested_focus, tree);
-        }
+        self.apply_focus_requests(requested_focus, requested_unfocus, tree);
 
         TreeUpdate {
             tree_id: TreeId::ROOT,
@@ -188,6 +187,7 @@ impl AccessibilityTree {
         events_sender: &futures_channel::mpsc::UnboundedSender<EventsChunk>,
     ) -> FxHashSet<NodeId> {
         let requested_focus = tree.accessibility_diff.requested_focus.take();
+        let requested_unfocus = tree.accessibility_diff.requested_unfocus.take();
         let removed_ids = std::mem::take(&mut tree.accessibility_diff.removed);
         let mut added_or_updated_ids =
             std::mem::take(&mut tree.accessibility_diff.added_or_updated);
@@ -245,14 +245,12 @@ impl AccessibilityTree {
             .unwrap_or(ACCESSIBILITY_ROOT_ID);
         }
 
-        if let Some(requested_focus) = requested_focus {
-            let previous_focus = self.focused_id;
-            self.focus_node_with_strategy(requested_focus, tree);
-            if self.focused_id != previous_focus
-                && let Some(node_id) = self.focused_node_id()
-            {
-                self.scroll_to(node_id, tree, events_sender);
-            }
+        let previous_focus = self.focused_id;
+        self.apply_focus_requests(requested_focus, requested_unfocus, tree);
+        if self.focused_id != previous_focus
+            && let Some(node_id) = self.focused_node_id()
+        {
+            self.scroll_to(node_id, tree, events_sender);
         }
 
         added_or_updated_ids
@@ -309,6 +307,25 @@ impl AccessibilityTree {
             })
     }
 
+    fn apply_focus_requests(
+        &mut self,
+        requested_focus: Option<AccessibilityFocusStrategy>,
+        requested_unfocus: Option<AccessibilityId>,
+        tree: &mut Tree,
+    ) {
+        let previous_focus = self.focused_id;
+        let keep_focus = requested_focus == Some(AccessibilityFocusStrategy::Node(previous_focus));
+        if let Some(strategy) = requested_focus {
+            self.focus_node_with_strategy(strategy, tree);
+        }
+        if !keep_focus
+            && self.focused_id == previous_focus
+            && let Some(id) = requested_unfocus
+        {
+            self.focus_node_with_strategy(AccessibilityFocusStrategy::Unfocus(id), tree);
+        }
+    }
+
     /// Focus a Node given the strategy.
     pub fn focus_node_with_strategy(
         &mut self,
@@ -318,6 +335,13 @@ impl AccessibilityTree {
         if let AccessibilityFocusStrategy::Node(id) = strategy {
             if self.can_focus(id, tree) {
                 self.focused_id = id;
+            }
+            return;
+        }
+
+        if let AccessibilityFocusStrategy::Unfocus(id) = strategy {
+            if self.focused_id == id {
+                self.focused_id = ACCESSIBILITY_ROOT_ID;
             }
             return;
         }

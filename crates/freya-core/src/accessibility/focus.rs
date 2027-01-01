@@ -6,10 +6,7 @@ use keyboard_types::{
 
 use crate::{
     accessibility::id::AccessibilityId,
-    integration::{
-        ACCESSIBILITY_ROOT_ID,
-        AccessibilityGenerator,
-    },
+    integration::AccessibilityGenerator,
     lifecycle::reactive::use_reactive,
     platform::{
         NavigationMode,
@@ -54,7 +51,7 @@ pub trait AccessibilityIdExt {
     /// Request focus to be moved to the linked node.
     fn request_focus(&self);
 
-    /// Request focus to be cleared from the linked node.
+    /// Clear focus from the linked node if it still has focus and was not explicitly refocused.
     fn request_unfocus(&self);
 
     /// Generate a unique [`AccessibilityId`]. Prefer [`use_a11y`] for component-scoped ids.
@@ -82,7 +79,7 @@ impl AccessibilityIdExt for AccessibilityId {
 
         if *platform.focused_accessibility_id.peek() == *self {
             platform.send(WindowCommand::FocusAccessibilityNode(
-                AccessibilityFocusStrategy::Node(ACCESSIBILITY_ROOT_ID),
+                AccessibilityFocusStrategy::Unfocus(*self),
             ));
         }
     }

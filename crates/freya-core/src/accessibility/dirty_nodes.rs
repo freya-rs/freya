@@ -5,12 +5,16 @@ use rustc_hash::{
 
 use crate::{
     node_id::NodeId,
-    prelude::AccessibilityFocusStrategy,
+    prelude::{
+        AccessibilityFocusStrategy,
+        AccessibilityId,
+    },
 };
 
 #[derive(Default)]
 pub struct AccessibilityDirtyNodes {
     pub requested_focus: Option<AccessibilityFocusStrategy>,
+    pub requested_unfocus: Option<AccessibilityId>,
     pub requested_auto_focus: Option<AccessibilityFocusStrategy>,
     pub added_or_updated: FxHashSet<NodeId>,
     pub removed: FxHashMap<NodeId, NodeId>,
@@ -18,7 +22,10 @@ pub struct AccessibilityDirtyNodes {
 
 impl AccessibilityDirtyNodes {
     pub fn request_focus(&mut self, strategy: AccessibilityFocusStrategy) {
-        self.requested_focus = Some(strategy);
+        match strategy {
+            AccessibilityFocusStrategy::Unfocus(id) => self.requested_unfocus = Some(id),
+            strategy => self.requested_focus = Some(strategy),
+        }
     }
 
     pub fn request_auto_focus(&mut self, strategy: AccessibilityFocusStrategy) {
@@ -35,6 +42,7 @@ impl AccessibilityDirtyNodes {
 
     pub fn clear(&mut self) {
         self.requested_focus.take();
+        self.requested_unfocus.take();
         self.requested_auto_focus.take();
         self.added_or_updated.clear();
         self.removed.clear();

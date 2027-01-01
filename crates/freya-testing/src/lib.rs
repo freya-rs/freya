@@ -155,7 +155,7 @@ pub struct TestingRunner {
     events_receiver: futures_channel::mpsc::UnboundedReceiver<EventsChunk>,
     events_sender: futures_channel::mpsc::UnboundedSender<EventsChunk>,
 
-    requested_focus_strategy: Rc<RefCell<Option<AccessibilityFocusStrategy>>>,
+    requested_focus_strategies: Rc<RefCell<Vec<AccessibilityFocusStrategy>>>,
     pending_fonts: PendingFonts,
 
     font_provider: TypefaceFontProvider,
@@ -224,8 +224,7 @@ impl TestingRunner {
         let tree = Tree::default();
         let tree = Rc::new(RefCell::new(tree));
 
-        let requested_focus_strategy: Rc<RefCell<Option<AccessibilityFocusStrategy>>> =
-            Rc::new(RefCell::new(None));
+        let requested_focus_strategies = Rc::new(RefCell::new(Vec::new()));
 
         let mut font_collection = FontCollection::new();
         let def_mgr = FontMgr::default();
@@ -250,7 +249,7 @@ impl TestingRunner {
         }));
 
         let platform = runner.run_in({
-            let requested_focus_strategy = requested_focus_strategy.clone();
+            let requested_focus_strategies = requested_focus_strategies.clone();
             || PlatformWindow {
                 id: 0,
                 focused_accessibility_id: State::create(ACCESSIBILITY_ROOT_ID),
@@ -268,7 +267,7 @@ impl TestingRunner {
                 sender: Rc::new(move |command| {
                     match command {
                         WindowCommand::FocusAccessibilityNode(strategy) => {
-                            requested_focus_strategy.borrow_mut().replace(strategy);
+                            requested_focus_strategies.borrow_mut().push(strategy);
                         }
                         WindowCommand::Erased(command) => {
                             if let Ok(command) = command.0.downcast::<PlatformDragCommand>() {
@@ -307,7 +306,7 @@ impl TestingRunner {
             events_receiver,
             events_sender,
 
-            requested_focus_strategy,
+            requested_focus_strategies,
             pending_fonts,
 
             font_provider: provider,
@@ -419,9 +418,9 @@ impl TestingRunner {
         self.runner.handle_events_immediately()
     }
 
-    /// Prepare a pending focus request for the next accessibility update.
+    /// Prepare pending focus requests for the next accessibility update.
     pub fn process_focus_strategy(&mut self) {
-        if let Some(strategy) = self.requested_focus_strategy.borrow_mut().take() {
+        for strategy in self.requested_focus_strategies.borrow_mut().drain(..) {
             self.tree
                 .borrow_mut()
                 .accessibility_diff
@@ -461,7 +460,7 @@ impl TestingRunner {
                 .apply_mutations(mutations, self.scale_factor as f32)
         });
         if let Some(strategy) = result.auto_focus {
-            self.requested_focus_strategy.borrow_mut().replace(strategy);
+            self.requested_focus_strategies.borrow_mut().push(strategy);
         }
         let pending_fonts = self.pending_fonts.take();
         if !pending_fonts.is_empty() {

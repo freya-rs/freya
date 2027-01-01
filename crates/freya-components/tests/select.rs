@@ -3,10 +3,14 @@ use std::time::Duration;
 use freya::prelude::*;
 use freya_testing::prelude::*;
 
-fn two_selects_app() -> impl IntoElement {
+fn input_and_two_selects_app() -> impl IntoElement {
+    let value = use_state(String::new);
+
     rect()
+        .expanded()
         .horizontal()
         .spacing(6.)
+        .child(Input::new(value))
         .child(
             Select::new()
                 .selected_item("Select A")
@@ -23,17 +27,40 @@ fn two_selects_app() -> impl IntoElement {
 
 #[test]
 pub fn pointer_switches_between_selects_after_focus_lands() {
-    let mut test = launch_test(two_selects_app);
-    test.sync_and_update();
+    let mut test = launch_test(input_and_two_selects_app);
+    let root_focus = test.sync_and_update().focus;
+    let input_id = test
+        .query(&find::role(AccessibilityRole::TextInput))
+        .get()
+        .element()
+        .accessibility()
+        .a11y_id
+        .unwrap();
+    let select_a_id = test
+        .query(&find::role(AccessibilityRole::ListBox))
+        .first()
+        .unwrap()
+        .element()
+        .accessibility()
+        .a11y_id
+        .unwrap();
+    let outside = (350., 350.);
+
+    test.press_key(Key::Named(NamedKey::Tab));
+    assert_eq!(test.sync_and_update().focus, input_id);
+    test.click_at(outside);
+    assert_eq!(test.sync_and_update().focus, root_focus);
 
     let item_a = find::text("A Item 1");
     let item_b = find::text("B Item 1");
+    test.press_key(Key::Named(NamedKey::Tab));
+    assert_eq!(test.sync_and_update().focus, input_id);
     test.click(&find::text("Select A"));
+    assert_eq!(test.sync_and_update().focus, select_a_id);
     test.wait_until(Duration::from_secs(1), |test| {
         test.query(&item_a).find().is_some()
     });
 
-    let outside = (350., 350.);
     test.press_at(test.query(&find::text("Select A")).get().center());
     test.move_cursor_to(outside);
     test.release_at(outside);
