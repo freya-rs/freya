@@ -53,10 +53,13 @@ fn initialization_preserves_pending_focus() {
 #[test]
 fn disabled_nodes_reject_focus_and_release_existing_focus() {
     let input_id = AccessibilityId(100);
+    let other_id = AccessibilityId(101);
     let (mut test, mut enabled) = TestingRunner::new(
         move || {
             let enabled = use_consume::<State<bool>>();
-            rect().a11y_id(input_id).a11y_focusable(*enabled.read())
+            rect()
+                .child(rect().a11y_id(input_id).a11y_focusable(*enabled.read()))
+                .child(rect().a11y_id(other_id).a11y_focusable(true))
         },
         (300., 300.).into(),
         |runner| runner.provide_root_context(|| State::create(false)),
@@ -73,6 +76,20 @@ fn disabled_nodes_reject_focus_and_release_existing_focus() {
     assert_eq!(test.sync_and_update().focus, input_id);
 
     enabled.set(false);
+    assert_eq!(test.sync_and_update().focus, ACCESSIBILITY_ROOT_ID);
+
+    test.run_in(|| other_id.request_focus());
+    assert_eq!(test.sync_and_update().focus, other_id);
+
+    test.run_in(|| other_id.request_unfocus());
+    test.process_focus_strategy();
+    assert!(test.send_accessibility_action(action_request(AccessibilityAction::Focus, other_id)));
+    assert_eq!(test.commit_accessibility().focus, other_id);
+
+    test.run_in(|| {
+        input_id.request_focus();
+        other_id.request_unfocus();
+    });
     assert_eq!(test.sync_and_update().focus, ACCESSIBILITY_ROOT_ID);
 }
 
@@ -149,6 +166,15 @@ fn removing_the_focused_node_focuses_the_nearest_scrollable_ancestor() {
 
     test.run_in(|| surviving_id.request_focus());
     assert_eq!(test.sync_and_update().focus, surviving_id);
+
+    show_child.set(true);
+    test.sync_and_update();
+    test.run_in(|| {
+        focused_id.request_focus();
+        surviving_id.request_unfocus();
+    });
+    show_child.set(false);
+    assert_eq!(test.sync_and_update().focus, ACCESSIBILITY_ROOT_ID);
 }
 
 #[test]

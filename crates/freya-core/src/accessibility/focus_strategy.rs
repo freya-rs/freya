@@ -11,6 +11,8 @@ pub enum AccessibilityFocusStrategy {
     Forward(AccessibilityFocusMovement),
     Backward(AccessibilityFocusMovement),
     Node(accesskit::NodeId),
+    /// Clear focus from this node if it still has focus and was not explicitly refocused.
+    Unfocus(accesskit::NodeId),
     FirstInGroup(accesskit::NodeId),
 }
 
