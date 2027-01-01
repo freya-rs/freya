@@ -47,11 +47,7 @@ jobs:
         with:
           fetch-depth: 2
           submodules: true
-      - name: Install linux dependencies
-        if: runner.os == 'Linux'
-        background: true
-        run: |
-          sudo apt update && sudo apt install build-essential libssl-dev pkg-config libudev-dev libasound2-dev liblzma-dev libfontconfig1-dev libfreetype6-dev libegl1-mesa-dev libgl1-mesa-dev libgles2-mesa-dev libwayland-dev
+      - uses: freya-rs/freya-action@82d3dd2abdba410ab1bc2a017f8e1d1f2e4ed758
       - name: Install stable rust toolchain
         uses: actions-rust-lang/setup-rust-toolchain@46268bd060767258de96ed93c1251119784f2ab6 # v1
         with:
@@ -61,8 +57,6 @@ jobs:
         with:
           shared-key: "rust-${{ matrix.os }}"
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - name: Wait for setup
-        wait-all:
 
       - name: Build example
         shell: bash

@@ -53,6 +53,7 @@
 //! - [Android](https://github.com/freya-rs/freya/tree/main/examples/android)
 //! - [Web](https://github.com/freya-rs/freya/tree/main/examples/web)
 //! - [Development Setup](self::_docs::development_setup)
+//! - [Continuous Integration](self::_docs::ci)
 //! - [Extending Components](self::_docs::extending_components)
 //! - [Custom Elements](freya_core::element::ElementExt)
 //! - [Working with AI](self::_docs::ai)
