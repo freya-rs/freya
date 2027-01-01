@@ -3,6 +3,7 @@ use std::{
         Any,
         TypeId,
     },
+    borrow::Cow,
     cell::RefCell,
     cmp::Ordering,
     collections::VecDeque,
@@ -1046,16 +1047,14 @@ impl Runner {
         }
     }
 
-    /// Inserts an added node in `scope.nodes` and emits the matching mutation. Parents are
-    /// resolved by identity because paths in `scope.nodes` shift while a diff is applied.
+    /// Inserts a node and resolves its parent by identity when paths can shift.
     fn process_addition(
         &mut self,
         scope: &Rc<RefCell<Scope>>,
         added: &[u32],
         path_element: &PathElement,
         mutations: &mut Mutations,
-        parents_to_resync_scopes: &mut FxHashSet<Box<[u32]>>,
-        addition_parents: &mut AdditionParents,
+        mut addition_parents: Option<&mut AdditionParents>,
     ) {
         let (parent_node_id, index_inside_parent, insertion_path) = if added == [0] {
             let parent_id = scope.borrow().parent_id;
@@ -1063,12 +1062,10 @@ impl Runner {
             let parent_node_id = scope.borrow().parent_node_id_in_parent;
             let (parent_node_id, index_inside_parent) =
                 self.find_scope_root_parent_info(parent_id, parent_node_id, scope_id);
-            (parent_node_id, index_inside_parent, vec![0])
-        } else {
+            (parent_node_id, index_inside_parent, Cow::Borrowed(added))
+        } else if let Some(parents) = addition_parents.as_deref_mut() {
             let parent_path = &added[..added.len() - 1];
-            parents_to_resync_scopes.insert(Box::from(parent_path));
-
-            let (parent_node_id, cached_path) = addition_parents.get_mut(parent_path).unwrap();
+            let (parent_node_id, cached_path) = parents.get_mut(parent_path).unwrap();
             let parent_node_id = *parent_node_id;
 
             // Pre existing parents are found once and cached, added parents get cached on insertion
@@ -1092,7 +1089,20 @@ impl Runner {
                 })
                 .clone();
             insertion_path.push(added[added.len() - 1]);
-            (parent_node_id, added[added.len() - 1], insertion_path)
+            (
+                parent_node_id,
+                added[added.len() - 1],
+                Cow::Owned(insertion_path),
+            )
+        } else {
+            let (&index, parent) = added.split_last().expect("added nodes have a path");
+            let parent_node_id = scope
+                .borrow()
+                .nodes
+                .get(parent)
+                .expect("parent must exist")
+                .node_id;
+            (parent_node_id, index, Cow::Borrowed(added))
         };
 
         self.node_id_counter += 1;
@@ -1123,10 +1133,12 @@ impl Runner {
                     scope_id,
                 },
             );
-            addition_parents.insert(
-                Box::from(added),
-                (self.node_id_counter, Some(insertion_path)),
-            );
+            if let Some(parents) = addition_parents {
+                parents.insert(
+                    Box::from(added),
+                    (self.node_id_counter, Some(insertion_path.into_owned())),
+                );
+            }
         });
     }
 
@@ -1161,19 +1173,23 @@ impl Runner {
             moved_nodes.insert(parent.clone(), children);
         }
 
-        // Capture the identity of addition parents while their old tree paths are still valid
-        let mut addition_parents = FxHashMap::default();
-        for added in &diff.added {
-            if added.len() <= 1 {
-                continue;
-            }
-            let parent = &added[..added.len() - 1];
-            if addition_parents.contains_key(parent) {
-                continue;
-            }
-            let old_parent = resolve_old_path(parent, &diff.moved);
-            if let Some(node) = scope.borrow().nodes.get(&old_parent) {
-                addition_parents.insert(Box::from(parent), (node.node_id, None));
+        // Without removals or moves all existing nodes stay at their final paths.
+        let paths_can_shift = !diff.removed.is_empty() || !diff.moved.is_empty();
+        let mut addition_parents = AdditionParents::default();
+        if paths_can_shift {
+            for added in &diff.added {
+                if added.len() <= 1 {
+                    continue;
+                }
+                let parent = &added[..added.len() - 1];
+                if addition_parents.contains_key(parent) {
+                    continue;
+                }
+                parents_to_resync_scopes.insert(Box::from(parent));
+                let old_parent = resolve_old_path(parent, &diff.moved);
+                if let Some(node) = scope.borrow().nodes.get(&old_parent) {
+                    addition_parents.insert(Box::from(parent), (node.node_id, None));
+                }
             }
         }
 
@@ -1326,50 +1342,22 @@ impl Runner {
             });
         }
 
-        // Given some additions like:
-        // [
-        //     [0,2],
-        //     [0,1,0,1],
-        //     [0,1,0,2],
-        //     [0,3],
-        //     [0,1,5,8],
-        // ]
-        //
-        // We want them ordered like:
-        // [
-        //     [0,1,0,1],
-        //     [0,1,0,2],
-        //     [0,1,5,8],
-        //     [0,2],
-        //     [0,3],
-        // ]
-        //
-        // This way, no addition offsets the next additions in line.
-        for added in diff
-            .added
-            .iter()
-            .sorted_by(|a, b| {
-                for (x, y) in a.iter().zip(b.iter()) {
-                    match x.cmp(y) {
-                        Ordering::Equal => continue,
-                        non_eq => return non_eq.reverse(),
-                    }
-                }
-                b.len().cmp(&a.len())
-            })
-            .rev()
-        {
+        debug_assert!(diff.added.is_sorted());
+        for added in &diff.added {
             self.process_addition(
                 scope,
                 added,
                 path_element,
                 mutations,
-                &mut parents_to_resync_scopes,
-                &mut addition_parents,
+                paths_can_shift.then_some(&mut addition_parents),
             );
         }
 
-        let added: FxHashSet<&[u32]> = diff.added.iter().map(|path| path.as_ref()).collect();
+        let added: FxHashSet<&[u32]> = if paths_can_shift {
+            diff.added.iter().map(|path| path.as_ref()).collect()
+        } else {
+            FxHashSet::default()
+        };
 
         for (parent, movements) in diff.moved.into_iter().sorted_by(|(a, _), (b, _)| {
             for (x, y) in a.iter().zip(b.iter()) {
