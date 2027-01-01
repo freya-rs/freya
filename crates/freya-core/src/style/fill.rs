@@ -111,6 +111,34 @@ impl Fill {
         }
     }
 
+    /// Applies this fill as a background of the text.
+    pub fn apply_to_text_background(
+        &self,
+        text_style: &mut TextStyle,
+        area: Area,
+        text_style_state: &TextStyleState,
+        scale_factor: f64,
+    ) {
+        match self {
+            Self::Callback(callback) => {
+                text_style.clear_background_color();
+                callback.call(&mut RenderContext {
+                    target: RenderTarget::TextBackground(text_style),
+                    scale_factor,
+                    origin: area.origin,
+                    size: area.size,
+                    text_style_state,
+                });
+            }
+            _ => {
+                let mut paint = Paint::default();
+                paint.set_anti_alias(true);
+                self.apply_to_paint(&mut paint, area);
+                text_style.set_background_paint(&paint);
+            }
+        }
+    }
+
     pub fn render_callback(&self) -> Option<&RenderCallback> {
         match self {
             Self::Callback(callback) => Some(callback),

@@ -28,7 +28,8 @@ fn render_fill(fill: Fill) -> Vec<u8> {
                         .width(Size::px(250.))
                         .color(Color::GREEN)
                         .span("Solid ")
-                        .span(Span::new("callback").color(fill.clone())),
+                        .span(Span::new("callback text color").color(fill.clone()))
+                        .span(Span::new("callback text background").text_background(fill.clone())),
                 )
         },
         (600., 500.).into(),
@@ -53,7 +54,7 @@ fn callback_paint_matches_gradient_fill() {
 
         let origin = match &context.target {
             RenderTarget::Background { .. } => freya::torin::geometry::Point2D::zero(),
-            RenderTarget::TextStyle(_) => context.origin,
+            RenderTarget::TextStyle(_) | RenderTarget::TextBackground(_) => context.origin,
         };
         let mut paint = Paint::default();
         paint.set_anti_alias(true);

@@ -33,6 +33,7 @@ pub enum RenderTarget<'a> {
     },
     /// Set the text paint.
     TextStyle(&'a mut TextStyle),
+    TextBackground(&'a mut TextStyle),
 }
 
 /// Data for drawing a background or mask, or setting the text paint.
@@ -57,6 +58,9 @@ impl RenderContext<'_> {
             RenderTarget::TextStyle(text_style) => {
                 text_style.set_foreground_paint(paint);
             }
+            RenderTarget::TextBackground(text_style) => {
+                text_style.set_background_paint(paint);
+            }
         }
     }
 
@@ -72,6 +76,11 @@ impl RenderContext<'_> {
             RenderTarget::TextStyle(text_style) => {
                 text_style.clear_foreground_color();
                 text_style.set_color(color);
+            }
+            RenderTarget::TextBackground(text_style) => {
+                let mut paint = Paint::default();
+                paint.set_color(color);
+                text_style.set_background_paint(&paint);
             }
         }
     }

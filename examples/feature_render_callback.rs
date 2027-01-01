@@ -31,6 +31,9 @@ fn app() -> impl IntoElement {
             RenderTarget::TextStyle(text_style) => {
                 text_style.set_foreground_paint(&paint);
             }
+            RenderTarget::TextBackground(text_style) => {
+                text_style.set_background_paint(&paint);
+            }
         }
     });
 

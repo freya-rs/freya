@@ -953,6 +953,12 @@ where
         self
     }
 
+    /// Paint the background of the text with any [`Fill`]: a [`Color`], a gradient or a shader.
+    fn text_background(mut self, color: impl Into<Fill>) -> Self {
+        self.text_style_data_mut().text_background = Some(color.into());
+        self
+    }
+
     /// Set the horizontal alignment of the text. See [`TextAlign`].
     fn text_align(mut self, text_align: impl Into<TextAlign>) -> Self {
         self.text_style_data_mut().text_align = Some(text_align.into());

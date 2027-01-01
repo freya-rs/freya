@@ -516,6 +516,55 @@ impl ElementExt for ParagraphElement {
             )
         };
 
+        let mut cursor_paint = Paint::default();
+        cursor_paint.set_anti_alias(true);
+        cursor_paint.set_style(PaintStyle::Fill);
+        cursor_paint.set_color(self.cursor_style_data.color);
+
+        // Draw block cursor
+        if let Some(cursor_index) = self.cursor_index
+            && self.cursor_style == CursorStyle::Block
+        {
+            let mut cursor_rect = paragraph.cursor_rect(
+                &self.text(),
+                cursor_index,
+                context.text_style_state.text_align,
+            );
+            let width = (cursor_rect.right - cursor_rect.left).max(6.0);
+            cursor_rect.right = cursor_rect.left + width;
+            context
+                .canvas
+                .draw_rect(to_cursor_area(cursor_rect), &cursor_paint);
+        }
+
+        // Draw text
+        let origin = Point2D::new(inner_area.min_x(), inner_area.min_y() + vertical_offset);
+        paragraph.paint_at(context.canvas, origin.cast_unit());
+
+        let visible_highlights = self
+            .highlights
+            .iter()
+            .any(|highlight| highlight.0 != highlight.1);
+
+        // Draw cursor
+        if let Some(cursor_index) = self.cursor_index
+            && !visible_highlights
+            && self.cursor_style != CursorStyle::Block
+        {
+            let mut cursor_rect = paragraph.cursor_rect(
+                &self.text(),
+                cursor_index,
+                context.text_style_state.text_align,
+            );
+            match self.cursor_style {
+                CursorStyle::Underline => cursor_rect.top = cursor_rect.bottom - 2.,
+                _ => cursor_rect.right = cursor_rect.left + 2.,
+            }
+            context
+                .canvas
+                .draw_rect(to_cursor_area(cursor_rect), &cursor_paint);
+        }
+
         // Draw highlights
         for (from, to) in self.highlights.iter() {
             if from == to {
@@ -548,55 +597,6 @@ impl ElementExt for ParagraphElement {
                     .canvas
                     .draw_rect(to_cursor_area(rect), &highlights_paint);
             }
-        }
-
-        let visible_highlights = self
-            .highlights
-            .iter()
-            .any(|highlight| highlight.0 != highlight.1);
-
-        let mut cursor_paint = Paint::default();
-        cursor_paint.set_anti_alias(true);
-        cursor_paint.set_style(PaintStyle::Fill);
-        cursor_paint.set_color(self.cursor_style_data.color);
-
-        // Draw block cursor
-        if let Some(cursor_index) = self.cursor_index
-            && self.cursor_style == CursorStyle::Block
-        {
-            let mut cursor_rect = paragraph.cursor_rect(
-                &self.text(),
-                cursor_index,
-                context.text_style_state.text_align,
-            );
-            let width = (cursor_rect.right - cursor_rect.left).max(6.0);
-            cursor_rect.right = cursor_rect.left + width;
-            context
-                .canvas
-                .draw_rect(to_cursor_area(cursor_rect), &cursor_paint);
-        }
-
-        // Draw text
-        let origin = Point2D::new(inner_area.min_x(), inner_area.min_y() + vertical_offset);
-        paragraph.paint_at(context.canvas, origin.cast_unit());
-
-        // Draw cursor
-        if let Some(cursor_index) = self.cursor_index
-            && !visible_highlights
-            && self.cursor_style != CursorStyle::Block
-        {
-            let mut cursor_rect = paragraph.cursor_rect(
-                &self.text(),
-                cursor_index,
-                context.text_style_state.text_align,
-            );
-            match self.cursor_style {
-                CursorStyle::Underline => cursor_rect.top = cursor_rect.bottom - 2.,
-                _ => cursor_rect.right = cursor_rect.left + 2.,
-            }
-            context
-                .canvas
-                .draw_rect(to_cursor_area(cursor_rect), &cursor_paint);
         }
     }
 }
@@ -836,6 +836,14 @@ impl TextStyleState {
 
         self.color
             .apply_to_text_style(&mut text_style, fill_area, self, scale_factor);
+
+        self.text_background.apply_to_text_background(
+            &mut text_style,
+            fill_area,
+            self,
+            scale_factor,
+        );
+
         text_style.set_font_size(text_scale.physical_font_size(self.font_size));
         text_style.set_font_families(&font_families);
         text_style.set_font_style(FontStyle::new(
@@ -889,6 +897,14 @@ impl Span<'_> {
         span_style
             .color
             .apply_to_text_style(&mut text_style, fill_area, &span_style, scale_factor);
+
+        span_style.text_background.apply_to_text_background(
+            &mut text_style,
+            fill_area,
+            &span_style,
+            scale_factor,
+        );
+
         text_style.set_font_size(text_scale.physical_font_size(span_style.font_size));
         text_style.set_font_families(&font_families);
         text_style.set_font_style(FontStyle::new(

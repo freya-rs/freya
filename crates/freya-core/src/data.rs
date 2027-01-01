@@ -129,6 +129,7 @@ impl Default for CursorStyleData {
 pub struct TextStyleState {
     pub font_size: FontSize,
     pub color: Fill,
+    pub text_background: Fill,
     pub text_align: TextAlign,
     pub font_families: Vec<Cow<'static, str>>,
     pub text_height: TextHeightBehavior,
@@ -148,6 +149,7 @@ impl Default for TextStyleState {
         Self {
             font_size: FontSize::default(),
             color: Fill::Color(Color::BLACK),
+            text_background: Fill::Color(Color::TRANSPARENT),
             text_align: TextAlign::default(),
             font_families: Vec::new(),
             text_height: TextHeightBehavior::default(),
@@ -167,6 +169,11 @@ impl Default for TextStyleState {
 impl TextStyleState {
     pub fn from_data(parent: &TextStyleState, data: &TextStyleData) -> Self {
         let color = data.color.as_ref().unwrap_or(&parent.color).clone();
+        let text_background = data
+            .text_background
+            .as_ref()
+            .unwrap_or(&parent.text_background)
+            .clone();
         let text_align = data.text_align.unwrap_or(parent.text_align);
         let text_height = data.text_height.unwrap_or(parent.text_height);
         let text_decoration = data.text_decoration.unwrap_or(parent.text_decoration);
@@ -195,6 +202,7 @@ impl TextStyleState {
 
         Self {
             color,
+            text_background,
             text_align,
             text_height,
             text_overflow,
@@ -237,6 +245,7 @@ impl TextStyleState {
 #[derive(Debug, Clone, PartialEq, Default, Hash)]
 pub struct TextStyleData {
     pub color: Option<Fill>,
+    pub text_background: Option<Fill>,
     pub font_size: Option<FontSize>,
     pub font_families: Vec<Cow<'static, str>>,
     pub text_align: Option<TextAlign>,
