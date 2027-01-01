@@ -80,6 +80,7 @@ pub mod element;
 pub mod handle;
 pub mod parser;
 mod rendering;
+mod scrollbar;
 mod url;
 
 /// Prelude module for convenient imports.

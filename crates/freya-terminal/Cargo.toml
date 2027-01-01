@@ -17,7 +17,9 @@ default = ["pty"]
 pty = ["dep:portable-pty"]
 
 [dependencies]
+freya-components = { workspace = true }
 freya-core = { workspace = true }
+freya-sdk = { workspace = true }
 tiny-cache = { workspace = true }
 tiny-notify = { workspace = true }
 freya-engine = { workspace = true }
