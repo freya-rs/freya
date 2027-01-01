@@ -44,7 +44,7 @@ pub(crate) enum CachedRow {
     Paragraph(Paragraph),
 }
 
-/// Draws the terminal background, glyph runs, selection and cursor.
+/// Draws cell backgrounds, glyph runs, selection and cursor.
 pub(crate) struct Renderer<'a> {
     pub canvas: &'a Canvas,
     pub paint: &'a mut Paint,
@@ -66,19 +66,6 @@ pub(crate) struct Renderer<'a> {
 }
 
 impl Renderer<'_> {
-    pub fn render_background(&mut self) {
-        self.paint.set_color(self.background);
-        self.canvas.draw_rect(
-            SkRect::new(
-                self.area.min_x(),
-                self.area.min_y(),
-                self.area.max_x(),
-                self.area.max_y(),
-            ),
-            self.paint,
-        );
-    }
-
     /// Render one row: cell backgrounds, glyphs, hyperlink underlines, then any selection overlay.
     pub fn render_row(&mut self, row_idx: usize, row: &[TermCell], y: f32) {
         self.render_cell_backgrounds(row, y);

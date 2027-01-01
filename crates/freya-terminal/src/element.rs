@@ -22,6 +22,7 @@ use freya_core::{
     tree::DiffModifies,
 };
 use freya_engine::prelude::{
+    ClipOp,
     Font,
     FontEdging,
     FontHinting,
@@ -30,6 +31,8 @@ use freya_engine::prelude::{
     PaintStyle,
     ParagraphBuilder,
     ParagraphStyle,
+    PictureRecorder,
+    SkRect,
     TextStyle,
 };
 use rio_vt::ansi::CursorShape;
@@ -295,6 +298,34 @@ impl ElementExt for Terminal {
 
     fn render(&self, context: RenderContext) {
         let area = context.layout_node.visible_area();
+        let bounds = SkRect::from_wh(area.width(), area.height());
+        let canvas = context.canvas;
+        canvas.save();
+        canvas.translate((area.min_x(), area.min_y()));
+        canvas.clip_rect(bounds, ClipOp::Intersect, false);
+        canvas.draw_rect(bounds, Paint::default().set_color(self.background));
+
+        if !self.handle.term().synchronized_output() {
+            let mut recorder = PictureRecorder::new();
+            let recording = recorder.begin_recording(bounds, false);
+            recording.translate((-area.min_x(), -area.min_y()));
+            self.draw_frame(RenderContext {
+                canvas: recording,
+                ..context
+            });
+            *self.handle.frame.borrow_mut() = recorder.finish_recording_as_picture(None);
+        }
+
+        if let Some(frame) = self.handle.frame.borrow().as_ref() {
+            canvas.draw_picture(frame, None, None);
+        }
+        canvas.restore();
+    }
+}
+
+impl Terminal {
+    fn draw_frame(&self, context: RenderContext) {
+        let area = context.layout_node.visible_area();
         let measure = context
             .layout_node
             .data
@@ -330,8 +361,6 @@ impl ElementExt for Terminal {
             selection: term.selection.as_ref().and_then(|s| s.to_range(&*term)),
             display_offset,
         };
-
-        renderer.render_background();
 
         let mut row: Vec<TermCell> = Vec::with_capacity(term.columns());
         let mut y = area.min_y();

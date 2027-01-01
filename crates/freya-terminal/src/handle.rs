@@ -8,21 +8,31 @@ use std::{
     },
 };
 
-use freya_core::prelude::{
-    Platform,
-    PlatformWindow,
-    TaskHandle,
-    UseId,
-    spawn_in_window,
+use freya_core::{
+    io::timer::timer,
+    prelude::{
+        Platform,
+        PlatformWindow,
+        TaskHandle,
+        UseId,
+        spawn_in_window,
+    },
 };
-use futures_lite::StreamExt;
+use freya_engine::prelude::Picture;
+use futures_lite::{
+    StreamExt,
+    future,
+};
 use keyboard_types::{
     Key,
     Modifiers,
     NamedKey,
 };
 use rio_vt::{
-    ansi::CursorShape,
+    ansi::{
+        CursorShape,
+        mode::NamedPrivateMode,
+    },
     crosswords::{
         Crosswords,
         CrosswordsSize,
@@ -40,7 +50,10 @@ use rio_vt::{
         RioEvent,
         WindowId,
     },
-    performer::handler::Processor,
+    performer::handler::{
+        Handler,
+        Processor,
+    },
     selection::{
         Selection,
         SelectionType,
@@ -159,9 +172,8 @@ impl Drop for TerminalCleaner {
 pub struct TerminalHandle {
     /// Unique identifier for this terminal instance, used for `PartialEq`.
     pub(crate) id: TerminalId,
-    /// rio-vt's terminal model: grid, modes, scrollback. The renderer
-    /// borrows this directly during paint, so there is no parallel snapshot.
     pub(crate) term: Rc<RefCell<Crosswords<TerminalEvents>>>,
+    pub(crate) frame: Rc<RefCell<Option<Picture>>>,
     events: TerminalEvents,
     /// Keeps row drawing results alive across layout measurements.
     pub(crate) row_cache: Rc<RefCell<FifoCache<u64, CachedRow>>>,
@@ -255,19 +267,44 @@ impl TerminalHandle {
             let scrollback_changed = scrollback_changed.clone();
             async move {
                 let mut processor = Processor::default();
-                while let Some(bytes) = receiver.next().await {
+                loop {
+                    let deadline = term.borrow().sync_update_deadline();
+                    let bytes = if let Some(deadline) = deadline {
+                        let timeout = async {
+                            timer(deadline.saturating_duration_since(Instant::now())).await;
+                            None
+                        };
+                        let Some(bytes) =
+                            future::or(timeout, async { Some(receiver.next().await) }).await
+                        else {
+                            term.borrow_mut().end_sync_update();
+                            scrollback_changed.notify();
+                            window.request_redraw();
+                            continue;
+                        };
+                        bytes
+                    } else {
+                        receiver.next().await
+                    };
+                    let Some(bytes) = bytes else { break };
+
                     let mut term = term.borrow_mut();
                     let scrollback = Scrollback::from_grid(&term);
                     processor.advance(&mut *term, &bytes);
-                    let changed = Scrollback::from_grid(&term) != scrollback;
+                    let present = !term.synchronized_output();
+                    let changed = deadline.is_some() || Scrollback::from_grid(&term) != scrollback;
                     drop(term);
 
-                    if changed {
-                        scrollback_changed.notify();
-                    }
                     output_notifier.notify();
-                    window.request_redraw();
+                    if present {
+                        if changed {
+                            scrollback_changed.notify();
+                        }
+                        window.request_redraw();
+                    }
                 }
+                term.borrow_mut().end_sync_update();
+                scrollback_changed.notify();
                 // Output ended, drop the backend and notify observers.
                 *backend.borrow_mut() = None;
                 closer_notifier.notify();
@@ -284,6 +321,7 @@ impl TerminalHandle {
             }),
             id,
             term,
+            frame: Rc::default(),
             row_cache,
             events,
             backend,
@@ -450,8 +488,16 @@ impl TerminalHandle {
 
         let mut term = self.term.borrow_mut();
         let scrollback = Scrollback::from_grid(&term);
+        let sync_started = term.sync_update_started;
         term.resize(CrosswordsSize::new(cols as usize, rows as usize));
-        if Scrollback::from_grid(&term) != scrollback {
+        // Preserve the synchronization deadline that Rio clears on resize.
+        if let Some(started) = sync_started
+            && !term.synchronized_output()
+        {
+            term.set_private_mode(NamedPrivateMode::SyncUpdate.into());
+            term.sync_update_started = Some(started);
+        }
+        if !term.synchronized_output() && Scrollback::from_grid(&term) != scrollback {
             self.scrollback_changed.notify();
         }
         self.row_cache.borrow_mut().set_capacity(rows as usize);
