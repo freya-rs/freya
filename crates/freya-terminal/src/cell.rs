@@ -6,10 +6,7 @@ use rio_vt::{
     crosswords::{
         Crosswords,
         grid::ExtrasTable,
-        pos::{
-            Column,
-            Line,
-        },
+        pos::Line,
         square::{
             ContentTag,
             Square,
@@ -36,7 +33,12 @@ pub(crate) struct TermCell {
 }
 
 impl TermCell {
-    pub(crate) fn from_square(square: &Square, styles: &[Style], extras: &ExtrasTable) -> Self {
+    fn from_square(
+        square: &Square,
+        styles: &[Style],
+        extras: &ExtrasTable,
+        marks: &[char],
+    ) -> Self {
         let (style, extra) = match square.content_tag() {
             ContentTag::Codepoint => (
                 styles
@@ -75,9 +77,7 @@ impl TermCell {
             inverse: style.flags.contains(StyleFlags::INVERSE),
             wide: matches!(square.wide(), Wide::Wide),
             wide_spacer: matches!(square.wide(), Wide::Spacer | Wide::LeadingSpacer),
-            zerowidth: extra
-                .map(|extra| extra.zerowidth.clone())
-                .unwrap_or_default(),
+            zerowidth: marks.to_vec(),
             has_hyperlink: extra.is_some_and(|extra| extra.hyperlink.is_some()),
         }
     }
@@ -89,12 +89,23 @@ pub(crate) fn snapshot_row<T: EventListener>(
     viewport_row: usize,
     cells: &mut Vec<TermCell>,
 ) {
-    let row = &term.grid[Line(viewport_row as i32 - term.display_offset() as i32)];
+    let row = term
+        .grid
+        .row(Line(viewport_row as i32 - term.display_offset() as i32));
     let styles = term.grid.styles();
     let extras = &term.grid.extras_table;
     cells.clear();
     cells.extend(
-        (0..term.columns())
-            .map(|column| TermCell::from_square(&row[Column(column)], styles, extras)),
+        row.iter()
+            .take(term.columns())
+            .enumerate()
+            .map(|(column, square)| {
+                let marks = if square.has_grapheme() {
+                    row.marks().get(column)
+                } else {
+                    &[]
+                };
+                TermCell::from_square(square, styles, extras, marks)
+            }),
     );
 }
